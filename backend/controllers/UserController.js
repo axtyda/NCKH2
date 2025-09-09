@@ -30,6 +30,17 @@ const createUser = async (req, res) => {
   }
 };
 
+const getUserByUID = async (req, res) => {
+  try {
+    const { uid } = req.params;
+    const user = await User.findOne({ user_id: uid }).lean();
+    if (!user) return res.status(404).json({ error: "User not found" });
+    res.json(user);
+  } catch (err) {
+    res.status(400).json({ error: "Failed to fetch user by UID", details: String(err) });
+  }
+};
+
 const updateUser = async (req, res) => {
   try {
     const { id } = req.params;
@@ -58,6 +69,33 @@ const deleteUser = async (req, res) => {
   }
 };
 
-module.exports = { listUsers, getUserById, createUser, updateUser, deleteUser };
+const updateUserByUID = async (req, res) => {
+  try {
+    const { uid } = req.params;
+    const updates = req.body || {};
+
+    const user = await User.findOne({ user_id: uid });
+    if (!user) return res.status(404).json({ error: "User not found" });
+
+    user.set(updates);
+    const saved = await user.save();
+    res.json(saved);
+  } catch (err) {
+    res.status(400).json({ error: "Failed to update user by UID", details: String(err) });
+  }
+};
+
+const deleteUserByUID = async (req, res) => {
+  try {
+    const { uid } = req.params;
+    const deleted = await User.findOneAndDelete({ user_id: uid });
+    if (!deleted) return res.status(404).json({ error: "User not found" });
+    res.json({ success: true });
+  } catch (err) {
+    res.status(400).json({ error: "Failed to delete user by UID", details: String(err) });
+  }
+};
+
+module.exports = { listUsers, getUserById, createUser, updateUser, deleteUser, getUserByUID, updateUserByUID, deleteUserByUID };
 
 
