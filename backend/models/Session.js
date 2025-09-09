@@ -1,6 +1,8 @@
-const mongoose = require('mongoose');
+const mongoose = require("mongoose");
 
-const receiptSchema = new mongoose.Schema({
+const { Schema } = mongoose;
+
+const receiptSchema = new Schema({
     amount: {
         type: Number,
         required: true
@@ -16,7 +18,7 @@ const receiptSchema = new mongoose.Schema({
     }
 }, { _id: false });
 
-const billSchema = new mongoose.Schema({
+const billSchema = new Schema({
     currency: {
         type: String,
         enum: ['VND', 'USD'],
@@ -38,7 +40,7 @@ const billSchema = new mongoose.Schema({
     receipt: receiptSchema
 }, { _id: false });
 
-const sessionSchema = new mongoose.Schema({
+const sessionSchema = new Schema({
     RFID: {
         type: String,
         required: true,
@@ -46,8 +48,8 @@ const sessionSchema = new mongoose.Schema({
     },
     session_id: {
         type: String,
-        required: true,
-        unique: true
+        unique: true,
+        index: true
     },
     user_id: {
         type: String,
@@ -77,6 +79,19 @@ const sessionSchema = new mongoose.Schema({
         default: null
     },
     bill: billSchema
+}, {
+    timestamps: { createdAt: "created_at", updatedAt: "updated_at" }
+});
+
+// Generate session_id like "SES" + compact unique suffix if not provided
+sessionSchema.pre("save", function (next) {
+    if (!this.session_id) {
+        const suffix = this._id
+            ? this._id.toString().slice(-8)
+            : new mongoose.Types.ObjectId().toString().slice(-8);
+        this.session_id = `SES${suffix}`;
+    }
+    next();
 });
 
 const Session = mongoose.model('Session', sessionSchema);
