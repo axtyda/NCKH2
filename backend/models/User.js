@@ -25,8 +25,8 @@ const ProfileSchema = new Schema(
 const MembershipPlanSchema = new Schema(
   {
     status: { type: String, enum: ["yes", "no"], default: "no" },
-    // Storing plan name; integrate with Membership model later if needed
-    plan: { type: String, trim: true },
+    // Reference to Membership model
+    plan: { type: Schema.Types.ObjectId, ref: "Membership" },
     start_date: { type: Date },
     end_date: { type: Date }
   },
