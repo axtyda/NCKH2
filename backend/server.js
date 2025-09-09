@@ -16,10 +16,12 @@ app.use(express.json());
 const routeA = require("./routes/a");
 const routeB = require("./routes/b");
 const routeC = require("./routes/c");
+const userRoutes = require("./routes/users");
 
 app.use("/a", routeA);
 app.use("/b", routeB);
 app.use("/c", routeC);
+app.use("/users", userRoutes);
 
 // Health check route
 app.get("/", (req, res) => {
