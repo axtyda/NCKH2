@@ -13,13 +13,10 @@ app.use(cors());
 app.use(express.json());
 
 // Routes
-const routeA = require("./routes/a");
-const routeB = require("./routes/b");
-const routeC = require("./routes/c");
+const SystemLogRoute = require('./routes/SystemLogRoute');
 
-app.use("/a", routeA);
-app.use("/b", routeB);
-app.use("/c", routeC);
+app.use("/SystemLog", SystemLogRoute);
+
 
 // Health check route
 app.get("/", (req, res) => {
