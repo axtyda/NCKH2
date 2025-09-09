@@ -1,0 +1,12 @@
+const express = require("express");
+const router = express.Router();
+const MembershipController = require("../controllers/MembershipController");
+
+// Định nghĩa các route cho Membership
+router.get("/", MembershipController.getAllMemberships); // Lấy tất cả gói thành viên
+router.get("/:id", MembershipController.getMembershipById); // Lấy gói thành viên theo ID
+router.post("/", MembershipController.createMembership); // Tạo gói thành viên mới
+router.put("/:id", MembershipController.updateMembership); // Cập nhật gói thành viên
+router.delete("/:id", MembershipController.deleteMembership); // Xóa gói thành viên
+
+module.exports = router;

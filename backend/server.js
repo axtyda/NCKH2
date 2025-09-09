@@ -17,6 +17,13 @@ const SystemLogRoute = require('./routes/SystemLogRoute');
 
 app.use("/SystemLog", SystemLogRoute);
 
+const membershipRoutes = require("./routes/membershipRoutes");
+
+app.use("/api/memberships", membershipRoutes);
+
+const userRoutes = require("./routes/users");
+
+app.use("/users", userRoutes);
 
 // Health check route
 app.get("/", (req, res) => {
