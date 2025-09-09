@@ -14,11 +14,6 @@ const SlotSchema = new Schema(
       default: "available",
     },
     isOccupied: { type: Boolean, default: false },
-    currentVehicleId: {
-      type: Schema.Types.ObjectId,
-      ref: "Vehicle",
-      default: null,
-    },
     position: {
       row: { type: Number, required: true },
       column: { type: Number, required: true },
