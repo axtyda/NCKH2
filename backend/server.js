@@ -12,19 +12,8 @@ connectDB();
 app.use(cors());
 app.use(express.json());
 
-// Routes
-const routeA = require("./routes/a");
-const routeB = require("./routes/b");
-const routeC = require("./routes/c");
-
-app.use("/a", routeA);
-app.use("/b", routeB);
-app.use("/c", routeC);
-
-// Health check route
-app.get("/", (req, res) => {
-  res.json({ status: "ok" });
-});
+const sessionRoute = require("./routes/sessionRoute");
+app.use("/session", sessionRoute);
 
 const server = http.createServer(app);
 const PORT = process.env.PORT || 3000;

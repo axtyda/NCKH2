@@ -41,8 +41,7 @@ const billSchema = new mongoose.Schema({
 const sessionSchema = new mongoose.Schema({
     RFID: {
         type: String,
-        required: true,
-        unique: true
+        required: true
     },
     session_id: {
         type: String,
@@ -52,16 +51,17 @@ const sessionSchema = new mongoose.Schema({
     user_id: {
         type: String,
         required: true,
-        ref: 'User'
+        refPath: 'User.user_id'
     },
     lot_id: {
         type: String,
         required: true,
-        ref: 'Lot'
+        refPath: 'Lot.lot_id'
     },
     license_plate: {
         type: String,
-        required: true
+        required: true,
+        match: [/^[0-9]{2}[A-Z]-[0-9]{3}\.[0-9]{2}$/, 'Invalid license plate format']
     },
     status: {
         type: String,
