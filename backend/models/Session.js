@@ -1,9 +1,12 @@
-const mongoose = require('mongoose');
+const mongoose = require("mongoose");
 
-const receiptSchema = new mongoose.Schema({
+const { Schema } = mongoose;
+
+const receiptSchema = new Schema({
     amount: {
         type: Number,
-        required: true
+        required: true,
+        min: 0
     },
     method: {
         type: String,
@@ -16,7 +19,7 @@ const receiptSchema = new mongoose.Schema({
     }
 }, { _id: false });
 
-const billSchema = new mongoose.Schema({
+const billSchema = new Schema({
     currency: {
         type: String,
         enum: ['VND', 'USD'],
@@ -24,7 +27,8 @@ const billSchema = new mongoose.Schema({
     },
     amount: {
         type: Number,
-        default: 0
+        default: 0,
+        min: 0
     },
     status: {
         type: String,
@@ -35,33 +39,37 @@ const billSchema = new mongoose.Schema({
         type: Date,
         default: Date.now
     },
-    receipt: receiptSchema
+    receipt: {
+        type: receiptSchema,
+        required: false
+    }
 }, { _id: false });
 
-const sessionSchema = new mongoose.Schema({
+const sessionSchema = new Schema({
     RFID: {
         type: String,
-        required: true
+        required: true,
+        trim: true
     },
     session_id: {
         type: String,
-        required: true,
-        unique: true
+        unique: true,
+        index: true
     },
     user_id: {
         type: String,
-        required: true,
-        refPath: 'User.user_id'
+        required: true
     },
     lot_id: {
         type: String,
-        required: true,
-        refPath: 'Lot.lot_id'
+        required: true
     },
     license_plate: {
         type: String,
         required: true,
-        match: [/^[0-9]{2}[A-Z]-[0-9]{3}\.[0-9]{2}$/, 'Invalid license plate format']
+        trim: true,
+        uppercase: true,
+        match: [/^[0-9]{2}[A-Z]{1,2}-?[0-9]{3,4}\.?[0-9]{2}$/, 'Invalid license plate format']
     },
     status: {
         type: String,
@@ -76,7 +84,32 @@ const sessionSchema = new mongoose.Schema({
         type: Date,
         default: null
     },
-    bill: billSchema
+    bill: {
+        type: billSchema,
+        required: false
+    }
+}, {
+    timestamps:  true 
+});
+
+// Generate session_id like "SES" + compact unique suffix if not provided
+sessionSchema.pre("save", function (next) {
+    if (!this.session_id) {
+        const suffix = this._id
+            ? this._id.toString().slice(-8)
+            : new mongoose.Types.ObjectId().toString().slice(-8);
+        this.session_id = `SES${suffix}`;
+    }
+
+    if (this.end_time && this.end_time <= this.start_time) {
+        return next(new Error('end_time must be after start_time'));
+    }
+
+    if (this.bill && this.bill.receipt && this.bill.status !== 'paid') {
+        return next(new Error('Receipt only allowed for paid bills'));
+    }
+    
+    next();
 });
 
 const Session = mongoose.model('Session', sessionSchema);

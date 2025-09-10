@@ -2,14 +2,14 @@ const express = require('express');
 const router = express.Router();
 const {
   getAllSessions,
-  getSessionById,
+  getSessionBySessionId,
   createSession,
   updateSession,
   deleteSession
 } = require('../controllers/SessionController');
 
 router.get('/', getAllSessions); 
-router.get('/:id', getSessionById); 
+router.get('/:id', getSessionBySessionId); 
 router.post('/', createSession); 
 router.put('/:id', updateSession); 
 router.delete('/:id', deleteSession); 

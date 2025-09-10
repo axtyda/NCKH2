@@ -12,8 +12,33 @@ connectDB();
 app.use(cors());
 app.use(express.json());
 
-const sessionRoute = require("./routes/sessionRoute");
-app.use("/session", sessionRoute);
+// Routes
+const SystemLogRoute = require("./routes/SystemLogRoute");
+app.use("/SystemLog", SystemLogRoute);
+
+const membershipRoutes = require("./routes/MembershipRoutes");
+app.use("/api/memberships", membershipRoutes);
+
+const userRoutes = require("./routes/Users");
+app.use("/users", userRoutes);
+
+const adminRoutes = require("./routes/Admins");
+app.use("/api/admins", adminRoutes);
+
+const lotRoutes = require("./routes/LotRoutes");
+app.use("/api/lots", lotRoutes);
+
+const sessionRoutes = require("./routes/SessionRoutes");
+app.use("/api/sessions", sessionRoutes);
+
+
+
+
+
+// Health check route
+app.get("/", (req, res) => {
+  res.json({ status: "ok" });
+});
 
 const server = http.createServer(app);
 const PORT = process.env.PORT || 3000;
