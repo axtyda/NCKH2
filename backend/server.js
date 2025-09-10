@@ -13,7 +13,7 @@ app.use(cors());
 app.use(express.json());
 
 // Routes
-const SystemLogRoute = require('./routes/SystemLogRoute');
+const SystemLogRoute = require("./routes/SystemLogRoute");
 
 app.use("/SystemLog", SystemLogRoute);
 
@@ -24,6 +24,10 @@ app.use("/api/memberships", membershipRoutes);
 const userRoutes = require("./routes/users");
 
 app.use("/users", userRoutes);
+
+const adminRoutes = require("./routes/admins");
+
+app.use("/api/admins", adminRoutes);
 
 // Health check route
 app.get("/", (req, res) => {
