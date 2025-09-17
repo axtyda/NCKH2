@@ -13,17 +13,11 @@ app.use(cors());
 app.use(express.json());
 
 // Routes
-<<<<<<< HEAD
 const membershipRoutes = require("./routes/membershipRoutes");
 const nonMembershipRoutes = require("./routes/nonMembershipRoutes");
 
 app.use("/api/memberships", membershipRoutes);
 app.use("/api/non-memberships", nonMembershipRoutes);
-=======
-const userRoutes = require("./routes/users");
-
-app.use("/users", userRoutes);
->>>>>>> 81c0db45a2842cfea366a729bff5859d59fa88ca
 
 // Health check route
 app.get("/", (req, res) => {
