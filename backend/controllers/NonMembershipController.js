@@ -12,10 +12,10 @@ exports.getAllNonMemberships = async (req, res) => {
   }
 };
 
-// Lấy giao dịch không thuộc gói thành viên theo ID
+// Lấy giao dịch không thuộc gói thành viên theo non_membership_id
 exports.getNonMembershipById = async (req, res) => {
   try {
-    const nonMembership = await NonMembership.findById(req.params.id);
+    const nonMembership = await NonMembership.findOne({ non_membership_id: req.params.non_membership_id });
     if (!nonMembership) {
       return res
         .status(404)
@@ -48,12 +48,12 @@ exports.createNonMembership = async (req, res) => {
   }
 };
 
-// Cập nhật giao dịch không thuộc gói thành viên
+// Cập nhật giao dịch không thuộc gói thành viên theo non_membership_id
 exports.updateNonMembership = async (req, res) => {
   try {
     const { amount, currency } = req.body;
-    const nonMembership = await NonMembership.findByIdAndUpdate(
-      req.params.id,
+    const nonMembership = await NonMembership.findOneAndUpdate(
+      { non_membership_id: req.params.non_membership_id },
       { amount, currency },
       { new: true, runValidators: true }
     );
@@ -70,10 +70,10 @@ exports.updateNonMembership = async (req, res) => {
   }
 };
 
-// Xóa giao dịch không thuộc gói thành viên
+// Xóa giao dịch không thuộc gói thành viên theo non_membership_id
 exports.deleteNonMembership = async (req, res) => {
   try {
-    const nonMembership = await NonMembership.findByIdAndDelete(req.params.id);
+    const nonMembership = await NonMembership.findOneAndDelete({ non_membership_id: req.params.non_membership_id });
     if (!nonMembership) {
       return res
         .status(404)

@@ -19,15 +19,14 @@ const nonMembershipRoutes = require("./routes/nonMembershipRoutes");
 const SystemLogRoute = require("./routes/SystemLogRoute");
 app.use("/SystemLog", SystemLogRoute);
 
-const membershipRoutes = require("./routes/MembershipRoutes");
 app.use("/api/memberships", membershipRoutes);
 app.use("/api/non-memberships", nonMembershipRoutes);
 
 
-const userRoutes = require("./routes/Users");
+const userRoutes = require("./routes/users");
 app.use("/users", userRoutes);
 
-const adminRoutes = require("./routes/Admins");
+const adminRoutes = require("./routes/admins");
 app.use("/api/admins", adminRoutes);
 
 const lotRoutes = require("./routes/LotRoutes");
