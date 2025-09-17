@@ -5,7 +5,8 @@ const { Schema } = mongoose;
 const receiptSchema = new Schema({
     amount: {
         type: Number,
-        required: true
+        required: true,
+        min: 0
     },
     method: {
         type: String,
@@ -26,7 +27,8 @@ const billSchema = new Schema({
     },
     amount: {
         type: Number,
-        default: 0
+        default: 0,
+        min: 0
     },
     status: {
         type: String,
@@ -37,14 +39,17 @@ const billSchema = new Schema({
         type: Date,
         default: Date.now
     },
-    receipt: receiptSchema
+    receipt: {
+        type: receiptSchema,
+        required: false
+    }
 }, { _id: false });
 
 const sessionSchema = new Schema({
     RFID: {
         type: String,
         required: true,
-        unique: true
+        trim: true
     },
     session_id: {
         type: String,
@@ -53,17 +58,18 @@ const sessionSchema = new Schema({
     },
     user_id: {
         type: String,
-        required: true,
-        ref: 'User'
+        required: true
     },
     lot_id: {
         type: String,
-        required: true,
-        ref: 'Lot'
+        required: true
     },
     license_plate: {
         type: String,
-        required: true
+        required: true,
+        trim: true,
+        uppercase: true,
+        match: [/^[0-9]{2}[A-Z]{1,2}-?[0-9]{3,4}\.?[0-9]{2}$/, 'Invalid license plate format']
     },
     status: {
         type: String,
@@ -78,9 +84,12 @@ const sessionSchema = new Schema({
         type: Date,
         default: null
     },
-    bill: billSchema
+    bill: {
+        type: billSchema,
+        required: false
+    }
 }, {
-    timestamps: { createdAt: "created_at", updatedAt: "updated_at" }
+    timestamps:  true 
 });
 
 // Generate session_id like "SES" + compact unique suffix if not provided
@@ -91,6 +100,15 @@ sessionSchema.pre("save", function (next) {
             : new mongoose.Types.ObjectId().toString().slice(-8);
         this.session_id = `SES${suffix}`;
     }
+
+    if (this.end_time && this.end_time <= this.start_time) {
+        return next(new Error('end_time must be after start_time'));
+    }
+
+    if (this.bill && this.bill.receipt && this.bill.status !== 'paid') {
+        return next(new Error('Receipt only allowed for paid bills'));
+    }
+    
     next();
 });
 

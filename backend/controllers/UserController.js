@@ -2,6 +2,7 @@ const User = require("../models/User");
 
 const listUsers = async (req, res) => {
   try {
+    console.log(`${req.method} ${req.originalUrl}`);
     const users = await User.find().lean();
     res.json(users);
   } catch (err) {
@@ -11,6 +12,7 @@ const listUsers = async (req, res) => {
 
 const getUserById = async (req, res) => {
   try {
+    console.log(`${req.method} ${req.originalUrl}`);
     const { id } = req.params;
     const user = await User.findById(id).lean();
     if (!user) return res.status(404).json({ error: "User not found" });
@@ -22,6 +24,7 @@ const getUserById = async (req, res) => {
 
 const createUser = async (req, res) => {
   try {
+    console.log(`${req.method} ${req.originalUrl}`);
     const payload = req.body || {};
     const created = await User.create(payload);
     res.status(201).json(created);
@@ -32,6 +35,7 @@ const createUser = async (req, res) => {
 
 const getUserByUID = async (req, res) => {
   try {
+    console.log(`${req.method} ${req.originalUrl}`);
     const { uid } = req.params;
     const user = await User.findOne({ user_id: uid }).lean();
     if (!user) return res.status(404).json({ error: "User not found" });
@@ -43,6 +47,7 @@ const getUserByUID = async (req, res) => {
 
 const updateUser = async (req, res) => {
   try {
+    console.log(`${req.method} ${req.originalUrl}`);
     const { id } = req.params;
     const updates = req.body || {};
 
@@ -60,6 +65,7 @@ const updateUser = async (req, res) => {
 
 const deleteUser = async (req, res) => {
   try {
+    console.log(`${req.method} ${req.originalUrl}`);
     const { id } = req.params;
     const deleted = await User.findByIdAndDelete(id);
     if (!deleted) return res.status(404).json({ error: "User not found" });
@@ -71,6 +77,7 @@ const deleteUser = async (req, res) => {
 
 const updateUserByUID = async (req, res) => {
   try {
+    console.log(`${req.method} ${req.originalUrl}`);
     const { uid } = req.params;
     const updates = req.body || {};
 
@@ -87,6 +94,7 @@ const updateUserByUID = async (req, res) => {
 
 const deleteUserByUID = async (req, res) => {
   try {
+    console.log(`${req.method} ${req.originalUrl}`);
     const { uid } = req.params;
     const deleted = await User.findOneAndDelete({ user_id: uid });
     if (!deleted) return res.status(404).json({ error: "User not found" });

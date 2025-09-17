@@ -16,8 +16,25 @@ app.use(express.json());
 const membershipRoutes = require("./routes/membershipRoutes");
 const nonMembershipRoutes = require("./routes/nonMembershipRoutes");
 
+const SystemLogRoute = require("./routes/SystemLogRoute");
+app.use("/SystemLog", SystemLogRoute);
+
+const membershipRoutes = require("./routes/MembershipRoutes");
 app.use("/api/memberships", membershipRoutes);
 app.use("/api/non-memberships", nonMembershipRoutes);
+
+
+const userRoutes = require("./routes/Users");
+app.use("/users", userRoutes);
+
+const adminRoutes = require("./routes/Admins");
+app.use("/api/admins", adminRoutes);
+
+const lotRoutes = require("./routes/LotRoutes");
+app.use("/api/lots", lotRoutes);
+
+const sessionRoutes = require("./routes/SessionRoutes");
+app.use("/api/sessions", sessionRoutes);
 
 // Health check route
 app.get("/", (req, res) => {
