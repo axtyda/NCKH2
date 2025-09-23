@@ -45,6 +45,29 @@ const billSchema = new Schema({
     }
 }, { _id: false });
 
+const anprSchema = new Schema({
+    plate: { type: String, uppercase: true, trim: true },
+    confidence: { type: Number, min: 0, max: 1 },
+    candidates: { type: [String], default: [] }
+}, { _id: false });
+
+const mediaSchema = new Schema({
+    entry_image_url: { type: String },
+    entry_image_hash: { type: String },
+    entry_image_taken_at: { type: Date },
+    exit_image_url: { type: String },
+    exit_image_hash: { type: String },
+    exit_image_taken_at: { type: Date }
+}, { _id: false });
+
+const reviewSchema = new Schema({
+    needs_review: { type: Boolean, default: false },
+    reviewed: { type: Boolean, default: false },
+    reviewer_admin_id: { type: String },
+    reviewed_at: { type: Date },
+    notes: { type: String }
+}, { _id: false });
+
 const sessionSchema = new Schema({
     RFID: {
         type: String,
@@ -66,7 +89,7 @@ const sessionSchema = new Schema({
     },
     license_plate: {
         type: String,
-        required: true,
+        required: false,
         trim: true,
         uppercase: true,
         match: [/^[0-9]{2}[A-Z]{1,2}-?[0-9]{3,4}\.?[0-9]{2}$/, 'Invalid license plate format']
@@ -87,7 +110,16 @@ const sessionSchema = new Schema({
     bill: {
         type: billSchema,
         required: false
-    }
+    },
+    // ANPR recognition details
+    anpr: { type: anprSchema },
+    // Media captured at entry/exit
+    media: { type: mediaSchema },
+    // Human review state
+    review: { type: reviewSchema },
+    // Gate/device metadata
+    gate_id: { type: String, trim: true },
+    device_id: { type: String, trim: true }
 }, {
     timestamps:  true 
 });
