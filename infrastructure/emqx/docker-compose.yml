@@ -1,0 +1,67 @@
+version: "3.8"
+
+services:
+  emqx:
+    image: emqx/emqx:5.7.1
+    container_name: emqx
+    restart: unless-stopped
+    env_file:
+      - ./.env
+    environment:
+      # Disable anonymous access; require auth
+      - EMQX_ALLOW_ANONYMOUS=false
+
+      # Dashboard admin
+      - EMQX_DASHBOARD__DEFAULT_USERNAME=${EMQX_DASHBOARD_USER}
+      - EMQX_DASHBOARD__DEFAULT_PASSWORD=${EMQX_DASHBOARD_PASS}
+
+      # Enable username/password authentication using built-in DB
+      - EMQX_AUTHENTICATION__1__MECHANISM=password_based
+      - EMQX_AUTHENTICATION__1__BACKEND=built_in_database
+      - EMQX_AUTHENTICATION__1__USER_ID_TYPE=username
+
+      # Authorization (ACL) from file; deny by default
+      - EMQX_AUTHORIZATION__NO_MATCH=deny
+      - EMQX_AUTHORIZATION__SOURCES__1__TYPE=file
+      - EMQX_AUTHORIZATION__SOURCES__1__ENABLE=true
+      - EMQX_AUTHORIZATION__SOURCES__1__PATH=/opt/emqx/etc/acl.conf
+
+      # Enable TLS listener on 8883 (EMQX v5 env keys)
+      - EMQX_LISTENERS__SSL__DEFAULT__ENABLED=true
+      - EMQX_LISTENERS__SSL__DEFAULT__BIND=0.0.0.0:8883
+      - EMQX_LISTENERS__SSL__DEFAULT__SSL_OPTIONS__CERTFILE=/opt/emqx/certs/server.crt
+      - EMQX_LISTENERS__SSL__DEFAULT__SSL_OPTIONS__KEYFILE=/opt/emqx/certs/server.key
+
+      # Enable WSS listener on 8084 with same certs
+      - EMQX_LISTENERS__WSS__DEFAULT__ENABLED=true
+      - EMQX_LISTENERS__WSS__DEFAULT__BIND=0.0.0.0:8084
+      - EMQX_LISTENERS__WSS__DEFAULT__SSL_OPTIONS__CERTFILE=/opt/emqx/certs/server.crt
+      - EMQX_LISTENERS__WSS__DEFAULT__SSL_OPTIONS__KEYFILE=/opt/emqx/certs/server.key
+
+    ports:
+      - "1883:1883"    # MQTT (plain, keep for LAN/testing)
+      - "8883:8883"    # MQTT over TLS
+      - "8083:8083"    # MQTT over WebSocket
+      - "8084:8084"    # MQTT over Secure WebSocket (WSS)
+      - "18083:18083"  # Dashboard
+    volumes:
+      - ./conf/acl.conf:/opt/emqx/etc/acl.conf:ro
+      - ./certs:/opt/emqx/certs:ro
+      - ./data:/opt/emqx/data
+      - ./log:/opt/emqx/log
+
+    healthcheck:
+      test: ["CMD", "emqx_ctl", "status"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+    # If you need to set timezone, uncomment:
+    # environment:
+    #   - TZ=UTC
+
+networks:
+  default:
+    name: emqx_net
+
+
