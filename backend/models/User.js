@@ -48,7 +48,9 @@ const UserSchema = new Schema(
     // Encrypted hash
     password: { type: String, required: true },
 
-    guest_type: { type: String, trim: true }
+    guest_type: { type: String, trim: true },
+    // Personal RFID cards for members only
+    rfid_cards: { type: [String], default: [], index: true }
   },
   {
     timestamps: { createdAt: "created_at", updatedAt: "updated_at" }

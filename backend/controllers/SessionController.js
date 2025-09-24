@@ -2,6 +2,8 @@
 const Session = require('../models/Session');
 const User = require('../models/User');
 const Lot = require('../models/Lot');
+const NonMembership = require('../models/NonMembership');
+const GuestCard = require('../models/GuestCard');
 
 // Helper: populate sessions array (bulk fetch users & lots by custom id fields)
 async function attachUserAndLotToSessions(sessions) {
@@ -33,29 +35,59 @@ const createSession = async (req, res) => {
     const sessionData = req.body || {};
 
     // Validate required fields
-    if (!sessionData.user_id) {
-      return res.status(400).json({ message: 'Missing user_id' });
-    }
     if (!sessionData.lot_id) {
       return res.status(400).json({ message: 'Missing lot_id' });
     }
     if (!sessionData.RFID) {
       return res.status(400).json({ message: 'Missing RFID' });
     }
-    if (!sessionData.license_plate) {
-      return res.status(400).json({ message: 'Missing license_plate' });
-    }
 
-    // Validate user existence by user_id (custom string field)
-    const user = await User.findOne({ user_id: sessionData.user_id });
-    if (!user) {
-      return res.status(404).json({ message: 'User not found' });
+    // If user_id not provided, infer from RFID vs GuestCard
+    let user;
+    if (sessionData.user_id) {
+      user = await User.findOne({ user_id: sessionData.user_id });
+      if (!user) {
+        return res.status(404).json({ message: 'User not found' });
+      }
+    } else {
+      // Check GuestCard first
+      const gc = await GuestCard.findOne({ card_id: sessionData.RFID, status: 'active' });
+      if (gc) {
+        // Treat as guest: require caller to provide a guest user_id, or use a default guest account
+        const guestUserId = process.env.DEFAULT_GUEST_USER_ID;
+        if (!guestUserId) {
+          return res.status(400).json({ message: 'Guest card used but DEFAULT_GUEST_USER_ID is not configured' });
+        }
+        user = await User.findOne({ user_id: guestUserId });
+        if (!user) {
+          return res.status(500).json({ message: 'Configured DEFAULT_GUEST_USER_ID not found' });
+        }
+      } else {
+        // Not a guest card. Find a member with this RFID in rfid_cards
+        user = await User.findOne({ rfid_cards: sessionData.RFID });
+        if (!user) {
+          return res.status(400).json({ message: 'Unknown RFID card' });
+        }
+        // Ensure only members have personal cards
+        const now = new Date();
+        const mp = user.membership_plan || {};
+        const active = mp.status === 'yes' && (!mp.start_date || mp.start_date <= now) && (!mp.end_date || now <= mp.end_date);
+        if (!active) {
+          return res.status(400).json({ message: 'RFID belongs to a non-active member; use GuestCard instead' });
+        }
+      }
     }
 
     // Validate lot existence by lot_id (custom string field)
     const lot = await Lot.findOne({ lot_id: sessionData.lot_id });
     if (!lot) {
       return res.status(404).json({ message: 'Lot not found' });
+    }
+
+    // Capacity check: reject when lot is full based on ongoing sessions
+    const ongoingCount = await Session.countDocuments({ lot_id: lot.lot_id, status: 'ongoing' });
+    if (typeof lot.capacity === 'number' && ongoingCount >= lot.capacity) {
+      return res.status(409).json({ message: 'Lot is full' });
     }
 
     // Create session, ensure we store user_id/lot_id as string from the confirmed records
@@ -294,3 +326,337 @@ module.exports = {
   updateSession,
   deleteSession
 };
+
+// Attach plate and entry media immediately after entry trigger
+const attachPlate = async (req, res) => {
+  try {
+    console.log(`${req.method} ${req.originalUrl}`);
+    const { session_id } = req.params;
+    const { license_plate, anpr = {}, media = {}, gate_id, device_id } = req.body || {};
+
+    if (!session_id) {
+      return res.status(400).json({ message: 'Missing session_id parameter' });
+    }
+
+    const session = await Session.findOne({ session_id });
+    if (!session) {
+      return res.status(404).json({ message: 'Session not found' });
+    }
+
+    if (license_plate) {
+      session.license_plate = license_plate;
+    }
+
+    // Update ANPR details
+    if (anpr && (anpr.plate || anpr.confidence != null || Array.isArray(anpr.candidates))) {
+      session.anpr = {
+        plate: anpr.plate != null ? String(anpr.plate).toUpperCase() : session.anpr?.plate,
+        confidence: anpr.confidence != null ? anpr.confidence : session.anpr?.confidence,
+        candidates: Array.isArray(anpr.candidates) ? anpr.candidates : session.anpr?.candidates
+      };
+    }
+
+    // Update media (entry image)
+    if (media && (media.entry_image_url || media.entry_image_hash || media.entry_image_taken_at)) {
+      session.media = {
+        ...(session.media || {}),
+        entry_image_url: media.entry_image_url || session.media?.entry_image_url,
+        entry_image_hash: media.entry_image_hash || session.media?.entry_image_hash,
+        entry_image_taken_at: media.entry_image_taken_at || session.media?.entry_image_taken_at
+      };
+    }
+
+    if (gate_id) session.gate_id = gate_id;
+    if (device_id) session.device_id = device_id;
+
+    // needs_review if low confidence or no plate
+    const confidence = session.anpr?.confidence;
+    const plateVal = session.license_plate || session.anpr?.plate;
+    const threshold = Number(process.env.ANPR_CONFIDENCE_THRESHOLD || 0.8);
+    const needsReview = !plateVal || (typeof confidence === 'number' && confidence < threshold);
+    session.review = {
+      ...(session.review || {}),
+      needs_review: needsReview,
+      reviewed: needsReview ? false : session.review?.reviewed || false
+    };
+
+    const saved = await session.save();
+    return res.status(200).json({
+      message: 'Plate/media attached',
+      data: saved
+    });
+  } catch (error) {
+    console.error('Attach plate error:', error);
+    if (error.name === 'ValidationError') {
+      return res.status(400).json({ message: 'Validation error', error: error.message });
+    }
+    return res.status(500).json({ message: 'Error attaching plate/media', error: error.message });
+  }
+};
+
+// Calculate bill at exit: compute fee, store exit image, return bill for review
+const calculateExitBill = async (req, res) => {
+  try {
+    console.log(`${req.method} ${req.originalUrl}`);
+    const { session_id } = req.params;
+    const { amount, rate_per_hour, media = {} } = req.body || {};
+
+    if (!session_id) {
+      return res.status(400).json({ message: 'Missing session_id parameter' });
+    }
+
+    const session = await Session.findOne({ session_id });
+    if (!session) {
+      return res.status(404).json({ message: 'Session not found' });
+    }
+
+    if (session.status === 'complete') {
+      return res.status(400).json({ message: 'Session already completed' });
+    }
+
+    const endTime = new Date();
+    const startTime = session.start_time || new Date();
+    const ms = Math.max(0, endTime - startTime);
+
+    // Membership-aware billing: cover fee if membership is active
+    const user = await User.findOne({ user_id: session.user_id }).lean();
+    const now = new Date();
+    const mp = user && user.membership_plan ? user.membership_plan : null;
+    const membershipActive = !!(mp && mp.status === 'yes' && (!mp.start_date || mp.start_date <= now) && (!mp.end_date || now <= mp.end_date));
+
+    let computedAmount = 0;
+    let requirePayment = true;
+    if (membershipActive) {
+      // Covered by membership
+      computedAmount = 0;
+      requirePayment = false;
+    } else {
+      // Compute amount by provided fixed amount or hourly rate
+      const providedAmount = Number(amount);
+      if (providedAmount >= 0) {
+        computedAmount = providedAmount;
+      } else {
+        // Try explicit rate_per_hour, then env, then NonMembership rate card (Option C)
+        let rate = Number(rate_per_hour ?? process.env.RATE_PER_HOUR);
+        let currency = (session.bill && session.bill.currency) || 'VND';
+        if (!(rate > 0)) {
+          const rateCard = await NonMembership.findOne({ currency: 'VND' }).sort({ createAt: -1 }).lean();
+          if (rateCard && typeof rateCard.amount === 'number' && rateCard.amount > 0) {
+            rate = rateCard.amount;
+            currency = rateCard.currency || 'VND';
+          }
+        }
+        if (!(rate > 0)) {
+          return res.status(400).json({ message: 'Provide amount or rate_per_hour (or set RATE_PER_HOUR or create NonMembership rate card)' });
+        }
+        const hours = Math.ceil(ms / (60 * 60 * 1000));
+        computedAmount = hours * rate;
+        session.bill = { ...(session.bill || {}), currency };
+      }
+    }
+
+    // Save exit image
+    if (media && (media.exit_image_url || media.exit_image_hash || media.exit_image_taken_at)) {
+      session.media = {
+        ...(session.media || {}),
+        exit_image_url: media.exit_image_url || session.media?.exit_image_url,
+        exit_image_hash: media.exit_image_hash || session.media?.exit_image_hash,
+        exit_image_taken_at: media.exit_image_taken_at || new Date()
+      };
+    }
+
+    // Update bill amount and save exit image, but keep session ongoing
+    session.bill = {
+      ...(session.bill || {}),
+      amount: computedAmount,
+      status: 'unpaid'
+    };
+
+    const saved = await session.save();
+    return res.status(200).json({
+      message: 'Bill calculated',
+      data: {
+        session_id: saved.session_id,
+        bill: saved.bill,
+        requires_payment: requirePayment,
+        end_time: endTime
+      }
+    });
+  } catch (error) {
+    console.error('Calculate exit bill error:', error);
+    if (error.name === 'ValidationError') {
+      return res.status(400).json({ message: 'Validation error', error: error.message });
+    }
+    return res.status(500).json({ message: 'Error calculating bill', error: error.message });
+  }
+};
+
+// Process payment for a session
+const processPayment = async (req, res) => {
+  try {
+    console.log(`${req.method} ${req.originalUrl}`);
+    const { session_id } = req.params;
+    const { method, payment_data = {} } = req.body || {};
+
+    if (!session_id) {
+      return res.status(400).json({ message: 'Missing session_id parameter' });
+    }
+
+    const session = await Session.findOne({ session_id });
+    if (!session) {
+      return res.status(404).json({ message: 'Session not found' });
+    }
+
+    if (session.status === 'complete') {
+      return res.status(400).json({ message: 'Session already completed' });
+    }
+
+    if (!session.bill || session.bill.status !== 'unpaid') {
+      return res.status(400).json({ message: 'No unpaid bill found' });
+    }
+
+    // Check if payment is required
+    const user = await User.findOne({ user_id: session.user_id }).lean();
+    const now = new Date();
+    const mp = user && user.membership_plan ? user.membership_plan : null;
+    const membershipActive = !!(mp && mp.status === 'yes' && (!mp.start_date || mp.start_date <= now) && (!mp.end_date || now <= mp.end_date));
+
+    if (!membershipActive) {
+      // Guest/non-member: validate payment method
+      if (!method || !['card', 'cash', 'qr', 'nfc', 'visa', 'local_bank'].includes(method)) {
+        return res.status(400).json({ message: 'Invalid or missing payment method' });
+      }
+
+      // Here you would integrate with actual payment gateways
+      // For now, we'll simulate successful payment
+      const paymentResult = {
+        success: true,
+        transaction_id: `TXN-${Date.now()}`,
+        gateway_response: payment_data
+      };
+
+      if (!paymentResult.success) {
+        return res.status(400).json({ message: 'Payment failed', details: paymentResult });
+      }
+
+      // Update bill with payment info
+      session.bill.receipt = {
+        amount: session.bill.amount,
+        method,
+        transaction_id: paymentResult.transaction_id,
+        createdAt: new Date()
+      };
+    }
+
+    // Mark bill as paid
+    session.bill.status = 'paid';
+    await session.save();
+
+    return res.status(200).json({
+      message: 'Payment processed successfully',
+      data: {
+        session_id: session.session_id,
+        bill: session.bill,
+        payment_result: membershipActive ? { covered_by_membership: true } : paymentResult
+      }
+    });
+  } catch (error) {
+    console.error('Process payment error:', error);
+    return res.status(500).json({ message: 'Error processing payment', error: error.message });
+  }
+};
+
+// Complete session after successful payment
+const completeSession = async (req, res) => {
+  try {
+    console.log(`${req.method} ${req.originalUrl}`);
+    const { session_id } = req.params;
+
+    if (!session_id) {
+      return res.status(400).json({ message: 'Missing session_id parameter' });
+    }
+
+    const session = await Session.findOne({ session_id });
+    if (!session) {
+      return res.status(404).json({ message: 'Session not found' });
+    }
+
+    if (session.status === 'complete') {
+      return res.status(400).json({ message: 'Session already completed' });
+    }
+
+    if (!session.bill || session.bill.status !== 'paid') {
+      return res.status(400).json({ message: 'Bill must be paid before completing session' });
+    }
+
+    // Complete the session
+    session.end_time = new Date();
+    session.status = 'complete';
+    await session.save();
+
+    return res.status(200).json({
+      message: 'Session completed successfully',
+      data: session
+    });
+  } catch (error) {
+    console.error('Complete session error:', error);
+    return res.status(500).json({ message: 'Error completing session', error: error.message });
+  }
+};
+
+// Guest entry: creates a guest session with temp RFID, validates lot capacity
+const guestEntry = async (req, res) => {
+  try {
+    console.log(`${req.method} ${req.originalUrl}`);
+    const { RFID, user_id, lot_id, gate_id, device_id } = req.body || {};
+
+    if (!RFID) {
+      return res.status(400).json({ message: 'Missing RFID' });
+    }
+    if (!user_id) {
+      return res.status(400).json({ message: 'Missing user_id' });
+    }
+    if (!lot_id) {
+      return res.status(400).json({ message: 'Missing lot_id' });
+    }
+
+    // Validate user (guest user expected) and lot by custom ids
+    const [user, lot] = await Promise.all([
+      User.findOne({ user_id }),
+      Lot.findOne({ lot_id })
+    ]);
+    if (!user) return res.status(404).json({ message: 'User not found' });
+    if (!lot) return res.status(404).json({ message: 'Lot not found' });
+
+    // Capacity check
+    const ongoingCount = await Session.countDocuments({ lot_id: lot.lot_id, status: 'ongoing' });
+    if (typeof lot.capacity === 'number' && ongoingCount >= lot.capacity) {
+      return res.status(409).json({ message: 'Lot is full' });
+    }
+
+    const session = new Session({
+      RFID,
+      user_id: user.user_id,
+      lot_id: lot.lot_id,
+      gate_id: gate_id || undefined,
+      device_id: device_id || undefined,
+      bill: { currency: 'VND', status: 'unpaid', amount: 0 }
+    });
+
+    const created = await session.save();
+    const resp = created.toObject ? created.toObject() : created;
+    resp.user = user;
+    resp.lot = lot;
+
+    return res.status(201).json({ message: 'Guest session created', data: resp });
+  } catch (error) {
+    console.error('Guest entry error:', error);
+    return res.status(500).json({ message: 'Error creating guest session', error: error.message });
+  }
+};
+
+module.exports.attachPlate = attachPlate;
+module.exports.calculateExitBill = calculateExitBill;
+module.exports.processPayment = processPayment;
+module.exports.completeSession = completeSession;
+module.exports.guestEntry = guestEntry;
