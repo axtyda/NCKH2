@@ -6,7 +6,7 @@ router.post('/createSystemLog', SystemLogController.createSystemLog);
 
 router.get('/getAllSystemLog', SystemLogController.getAllSystemLogs);
 
-router.get('/getSystemLog', SystemLogController.getSystemLogById);
+router.get('/getSystemLog/:id', SystemLogController.getSystemLogById);
 
 router.put('/updateSystemLog', SystemLogController.updateSystemLog);
 

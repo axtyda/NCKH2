@@ -30,7 +30,18 @@ const adminRoutes = require("./routes/admins");
 app.use("/api/admins", adminRoutes);
 
 const lotRoutes = require("./routes/LotRoutes");
+const zoneRoutes = require("./routes/zoneRoutes");
+const deviceRoutes = require("./routes/deviceRoutes");
+const kioskRoutes = require("./routes/kioskRoutes");
+const guidanceRoutes = require("./routes/guidanceRoutes");
+const layoutTemplateRoutes = require("./routes/layoutTemplateRoutes");
+
+app.use("/api/lots/:lot_id/zones", zoneRoutes);
+app.use("/api/layout-templates", layoutTemplateRoutes);
 app.use("/api/lots", lotRoutes);
+app.use("/api/devices", deviceRoutes);
+app.use("/api/kiosks", kioskRoutes);
+app.use("/api/guidance", guidanceRoutes);
 
 const sessionRoutes = require("./routes/SessionRoutes");
 app.use("/api/sessions", sessionRoutes);
@@ -41,6 +52,17 @@ app.get("/", (req, res) => {
 });
 
 const server = http.createServer(app);
+
+// WebSocket for real-time updates (slot occupancy, device control, kiosk override)
+const { attachSocket } = require("./services/socketService");
+const io = attachSocket(server);
+app.set("io", io);
+
+// MQTT (optional): set MQTT_ENABLED=true and MQTT_BROKER_URL
+const mqttService = require("./services/mqttService");
+mqttService.setIo(io);
+mqttService.connect();
+
 const PORT = process.env.PORT || 3000;
 
 server.listen(PORT, () => {

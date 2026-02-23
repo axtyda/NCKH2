@@ -5,6 +5,34 @@ const Lot = require('../models/Lot');
 const NonMembership = require('../models/NonMembership');
 const GuestCard = require('../models/GuestCard');
 
+// Helper: append event to session (mutates session.events)
+function pushSessionEvent(session, type, payload = {}) {
+  if (!session.events) session.events = [];
+  session.events.push({ type, timestamp: new Date(), payload });
+}
+
+// Helper: atomically decrement lot ongoing_count (call when completing a session)
+async function decrementLotOngoingCount(lotId) {
+  await Lot.findOneAndUpdate(
+    { lot_id: lotId },
+    { $inc: { ongoing_count: -1 } },
+    { new: false }
+  );
+}
+
+// Helper: atomically increment lot ongoing_count only if under capacity. Returns lot or null if full.
+async function incrementLotOngoingCountIfUnderCapacity(lotId) {
+  const lot = await Lot.findOneAndUpdate(
+    {
+      lot_id: lotId,
+      $expr: { $lt: [{ $ifNull: ['$ongoing_count', 0] }, '$capacity'] }
+    },
+    { $inc: { ongoing_count: 1 } },
+    { new: true }
+  );
+  return lot;
+}
+
 // Helper: populate sessions array (bulk fetch users & lots by custom id fields)
 async function attachUserAndLotToSessions(sessions) {
   if (!Array.isArray(sessions) || sessions.length === 0) return sessions;
@@ -84,17 +112,36 @@ const createSession = async (req, res) => {
       return res.status(404).json({ message: 'Lot not found' });
     }
 
-    // Capacity check: reject when lot is full based on ongoing sessions
-    const ongoingCount = await Session.countDocuments({ lot_id: lot.lot_id, status: 'ongoing' });
-    if (typeof lot.capacity === 'number' && ongoingCount >= lot.capacity) {
+    // Concurrent entry prevention: reject if user already has an ongoing session in this lot
+    const existingSession = await Session.findOne({
+      user_id: user.user_id,
+      lot_id: lot.lot_id,
+      status: 'ongoing'
+    });
+    if (existingSession) {
+      return res.status(409).json({
+        message: 'User already has an active session in this lot',
+        data: { existing_session_id: existingSession.session_id }
+      });
+    }
+
+    // Atomic capacity: increment lot.ongoing_count only if under capacity (prevents race condition)
+    const lotAfterIncrement = await incrementLotOngoingCountIfUnderCapacity(lot.lot_id);
+    if (!lotAfterIncrement) {
       return res.status(409).json({ message: 'Lot is full' });
     }
 
-    // Create session, ensure we store user_id/lot_id as string from the confirmed records
+    // Membership at entry: honour for billing (user-friendly; no charge if they had membership at entry even if it expires while parked)
+    const now = new Date();
+    const mp = user.membership_plan || {};
+    const membershipActiveAtEntry = !!(mp.status === 'yes' && (!mp.start_date || mp.start_date <= now) && (!mp.end_date || now <= mp.end_date));
+
     const session = new Session({
       ...sessionData,
       user_id: user.user_id,
-      lot_id: lot.lot_id
+      lot_id: lot.lot_id,
+      membership_covered_at_entry: membershipActiveAtEntry,
+      events: [{ type: 'entry', timestamp: new Date(), payload: { gate_id: sessionData.gate_id, device_id: sessionData.device_id } }]
     });
 
     const newSession = await session.save();
@@ -380,6 +427,7 @@ const attachPlate = async (req, res) => {
       reviewed: needsReview ? false : session.review?.reviewed || false
     };
 
+    pushSessionEvent(session, 'plate_attached', { plate: session.license_plate || session.anpr?.plate, confidence: session.anpr?.confidence });
     const saved = await session.save();
     return res.status(200).json({
       message: 'Plate/media attached',
@@ -418,16 +466,19 @@ const calculateExitBill = async (req, res) => {
     const startTime = session.start_time || new Date();
     const ms = Math.max(0, endTime - startTime);
 
-    // Membership-aware billing: cover fee if membership is active
-    const user = await User.findOne({ user_id: session.user_id }).lean();
-    const now = new Date();
-    const mp = user && user.membership_plan ? user.membership_plan : null;
-    const membershipActive = !!(mp && mp.status === 'yes' && (!mp.start_date || mp.start_date <= now) && (!mp.end_date || now <= mp.end_date));
+    // Membership: honour at entry (user-friendly) or check current membership at exit
+    const honourAtEntry = session.membership_covered_at_entry === true;
+    let membershipActive = honourAtEntry;
+    if (!honourAtEntry) {
+      const user = await User.findOne({ user_id: session.user_id }).lean();
+      const now = new Date();
+      const mp = user && user.membership_plan ? user.membership_plan : null;
+      membershipActive = !!(mp && mp.status === 'yes' && (!mp.start_date || mp.start_date <= now) && (!mp.end_date || now <= mp.end_date));
+    }
 
     let computedAmount = 0;
     let requirePayment = true;
     if (membershipActive) {
-      // Covered by membership
       computedAmount = 0;
       requirePayment = false;
     } else {
@@ -465,12 +516,13 @@ const calculateExitBill = async (req, res) => {
       };
     }
 
-    // Update bill amount and save exit image, but keep session ongoing
     session.bill = {
       ...(session.bill || {}),
       amount: computedAmount,
-      status: 'unpaid'
+      status: 'unpaid',
+      calculated_at: new Date()
     };
+    pushSessionEvent(session, 'bill_calculated', { amount: computedAmount, requires_payment: requirePayment });
 
     const saved = await session.save();
     return res.status(200).json({
@@ -491,12 +543,12 @@ const calculateExitBill = async (req, res) => {
   }
 };
 
-// Process payment for a session
+// Process payment for a session (idempotent when idempotency_key is provided)
 const processPayment = async (req, res) => {
   try {
     console.log(`${req.method} ${req.originalUrl}`);
     const { session_id } = req.params;
-    const { method, payment_data = {} } = req.body || {};
+    const { method, payment_data = {}, idempotency_key } = req.body || {};
 
     if (!session_id) {
       return res.status(400).json({ message: 'Missing session_id parameter' });
@@ -515,31 +567,35 @@ const processPayment = async (req, res) => {
       return res.status(400).json({ message: 'No unpaid bill found' });
     }
 
-    // Check if payment is required
-    const user = await User.findOne({ user_id: session.user_id }).lean();
-    const now = new Date();
-    const mp = user && user.membership_plan ? user.membership_plan : null;
-    const membershipActive = !!(mp && mp.status === 'yes' && (!mp.start_date || mp.start_date <= now) && (!mp.end_date || now <= mp.end_date));
+    // Idempotency: if this key was already used for this session, return success without double charge
+    if (idempotency_key) {
+      const keys = session.payment_idempotency_keys || [];
+      if (keys.includes(idempotency_key)) {
+        return res.status(200).json({
+          message: 'Payment already processed (idempotent)',
+          data: { session_id: session.session_id, bill: session.bill }
+        });
+      }
+    }
 
+    let membershipActive = session.membership_covered_at_entry === true;
     if (!membershipActive) {
-      // Guest/non-member: validate payment method
+      const user = await User.findOne({ user_id: session.user_id }).lean();
+      const now = new Date();
+      const mp = user && user.membership_plan ? user.membership_plan : null;
+      membershipActive = !!(mp && mp.status === 'yes' && (!mp.start_date || mp.start_date <= now) && (!mp.end_date || now <= mp.end_date));
+    }
+
+    let paymentResult = { covered_by_membership: true };
+    if (!membershipActive) {
       if (!method || !['card', 'cash', 'qr', 'nfc', 'visa', 'local_bank'].includes(method)) {
         return res.status(400).json({ message: 'Invalid or missing payment method' });
       }
-
-      // Here you would integrate with actual payment gateways
-      // For now, we'll simulate successful payment
-      const paymentResult = {
+      paymentResult = {
         success: true,
         transaction_id: `TXN-${Date.now()}`,
         gateway_response: payment_data
       };
-
-      if (!paymentResult.success) {
-        return res.status(400).json({ message: 'Payment failed', details: paymentResult });
-      }
-
-      // Update bill with payment info
       session.bill.receipt = {
         amount: session.bill.amount,
         method,
@@ -548,8 +604,12 @@ const processPayment = async (req, res) => {
       };
     }
 
-    // Mark bill as paid
     session.bill.status = 'paid';
+    if (idempotency_key) {
+      if (!session.payment_idempotency_keys) session.payment_idempotency_keys = [];
+      session.payment_idempotency_keys.push(idempotency_key);
+    }
+    pushSessionEvent(session, 'payment_received', { method: method || 'membership' });
     await session.save();
 
     return res.status(200).json({
@@ -557,7 +617,7 @@ const processPayment = async (req, res) => {
       data: {
         session_id: session.session_id,
         bill: session.bill,
-        payment_result: membershipActive ? { covered_by_membership: true } : paymentResult
+        payment_result: paymentResult
       }
     });
   } catch (error) {
@@ -589,10 +649,11 @@ const completeSession = async (req, res) => {
       return res.status(400).json({ message: 'Bill must be paid before completing session' });
     }
 
-    // Complete the session
     session.end_time = new Date();
     session.status = 'complete';
+    pushSessionEvent(session, 'completed', { gate_id: session.gate_id });
     await session.save();
+    await decrementLotOngoingCount(session.lot_id);
 
     return res.status(200).json({
       message: 'Session completed successfully',
@@ -628,9 +689,20 @@ const guestEntry = async (req, res) => {
     if (!user) return res.status(404).json({ message: 'User not found' });
     if (!lot) return res.status(404).json({ message: 'Lot not found' });
 
-    // Capacity check
-    const ongoingCount = await Session.countDocuments({ lot_id: lot.lot_id, status: 'ongoing' });
-    if (typeof lot.capacity === 'number' && ongoingCount >= lot.capacity) {
+    const existingGuest = await Session.findOne({
+      user_id: user.user_id,
+      lot_id: lot.lot_id,
+      status: 'ongoing'
+    });
+    if (existingGuest) {
+      return res.status(409).json({
+        message: 'User already has an active session in this lot',
+        data: { existing_session_id: existingGuest.session_id }
+      });
+    }
+
+    const lotAfterIncrement = await incrementLotOngoingCountIfUnderCapacity(lot.lot_id);
+    if (!lotAfterIncrement) {
       return res.status(409).json({ message: 'Lot is full' });
     }
 
@@ -640,7 +712,8 @@ const guestEntry = async (req, res) => {
       lot_id: lot.lot_id,
       gate_id: gate_id || undefined,
       device_id: device_id || undefined,
-      bill: { currency: 'VND', status: 'unpaid', amount: 0 }
+      bill: { currency: 'VND', status: 'unpaid', amount: 0 },
+      events: [{ type: 'entry', timestamp: new Date(), payload: { gate_id, device_id } }]
     });
 
     const created = await session.save();
@@ -655,8 +728,252 @@ const guestEntry = async (req, res) => {
   }
 };
 
+// Lookup ongoing session(s) by license plate (e.g. lost card / exit by plate only)
+const lookupByPlate = async (req, res) => {
+  try {
+    const { license_plate } = req.query;
+    if (!license_plate || !String(license_plate).trim()) {
+      return res.status(400).json({ message: 'license_plate query required' });
+    }
+    const plate = String(license_plate).trim().toUpperCase();
+    const sessions = await Session.find({
+      status: 'ongoing',
+      $or: [
+        { license_plate: plate },
+        { 'anpr.plate': plate }
+      ]
+    }).lean();
+    const populated = await attachUserAndLotToSessions(sessions);
+    return res.status(200).json({
+      message: 'Sessions found',
+      data: populated
+    });
+  } catch (error) {
+    console.error('Lookup by plate error:', error);
+    return res.status(500).json({ message: 'Error looking up session', error: error.message });
+  }
+};
+
+// Staff override: complete session without normal payment (lost card, dispute, etc.)
+const exitOverride = async (req, res) => {
+  try {
+    const { session_id } = req.params;
+    const { reason, admin_id, amount_paid } = req.body || {};
+    const session = await Session.findOne({ session_id });
+    if (!session) return res.status(404).json({ message: 'Session not found' });
+    if (session.status === 'complete') {
+      return res.status(400).json({ message: 'Session already completed' });
+    }
+    session.end_time = new Date();
+    session.status = 'complete';
+    if (session.bill) session.bill.status = 'paid';
+    pushSessionEvent(session, 'exit_override', { reason, admin_id, amount_paid });
+    await session.save();
+    await decrementLotOngoingCount(session.lot_id);
+    return res.status(200).json({
+      message: 'Session completed (override)',
+      data: session
+    });
+  } catch (error) {
+    console.error('Exit override error:', error);
+    return res.status(500).json({ message: 'Error completing session (override)', error: error.message });
+  }
+};
+
+// Atomic exit: calculate bill + process payment + complete in one call
+const exitFlow = async (req, res) => {
+  try {
+    const { session_id } = req.params;
+    const { rate_per_hour, amount, payment_method, idempotency_key, exit_media = {} } = req.body || {};
+    const session = await Session.findOne({ session_id });
+    if (!session) return res.status(404).json({ message: 'Session not found' });
+    if (session.status === 'complete') {
+      return res.status(400).json({ message: 'Session already completed' });
+    }
+
+    const endTime = new Date();
+    const startTime = session.start_time || new Date();
+    const ms = Math.max(0, endTime - startTime);
+    const honourAtEntry = session.membership_covered_at_entry === true;
+    let membershipActive = honourAtEntry;
+    if (!honourAtEntry) {
+      const user = await User.findOne({ user_id: session.user_id }).lean();
+      const now = new Date();
+      const mp = user && user.membership_plan ? user.membership_plan : null;
+      membershipActive = !!(mp && mp.status === 'yes' && (!mp.start_date || mp.start_date <= now) && (!mp.end_date || now <= mp.end_date));
+    }
+
+    let computedAmount = 0;
+    if (!membershipActive) {
+      const providedAmount = Number(amount);
+      if (providedAmount >= 0) {
+        computedAmount = providedAmount;
+      } else {
+        let rate = Number(rate_per_hour ?? process.env.RATE_PER_HOUR);
+        let currency = (session.bill && session.bill.currency) || 'VND';
+        if (!(rate > 0)) {
+          const rateCard = await NonMembership.findOne({ currency: 'VND' }).sort({ createAt: -1 }).lean();
+          if (rateCard && typeof rateCard.amount === 'number' && rateCard.amount > 0) {
+            rate = rateCard.amount;
+            currency = rateCard.currency || 'VND';
+          }
+        }
+        if (!(rate > 0)) {
+          return res.status(400).json({ message: 'Provide amount or rate_per_hour (or set RATE_PER_HOUR or create NonMembership rate card)' });
+        }
+        const hours = Math.ceil(ms / (60 * 60 * 1000));
+        computedAmount = hours * rate;
+        session.bill = session.bill || {}; session.bill.currency = currency;
+      }
+    }
+
+    if (exit_media && (exit_media.exit_image_url || exit_media.exit_image_hash)) {
+      session.media = session.media || {};
+      session.media.exit_image_url = exit_media.exit_image_url || session.media.exit_image_url;
+      session.media.exit_image_hash = exit_media.exit_image_hash || session.media.exit_image_hash;
+      session.media.exit_image_taken_at = exit_media.exit_image_taken_at || new Date();
+    }
+
+    session.bill = {
+      ...(session.bill || {}),
+      amount: computedAmount,
+      status: membershipActive ? 'paid' : 'unpaid',
+      calculated_at: new Date()
+    };
+    pushSessionEvent(session, 'bill_calculated', { amount: computedAmount });
+
+    if (!membershipActive && computedAmount > 0) {
+      const method = payment_method || 'cash';
+      if (idempotency_key && (session.payment_idempotency_keys || []).includes(idempotency_key)) {
+        // already paid in a previous call
+      } else {
+        session.bill.receipt = {
+          amount: computedAmount,
+          method,
+          transaction_id: `TXN-${Date.now()}`,
+          createdAt: new Date()
+        };
+        session.bill.status = 'paid';
+        if (idempotency_key) {
+          session.payment_idempotency_keys = session.payment_idempotency_keys || [];
+          session.payment_idempotency_keys.push(idempotency_key);
+        }
+        pushSessionEvent(session, 'payment_received', { method });
+      }
+    } else if (membershipActive) {
+      session.bill.status = 'paid';
+      pushSessionEvent(session, 'payment_received', { method: 'membership' });
+    }
+
+    session.end_time = endTime;
+    session.status = 'complete';
+    pushSessionEvent(session, 'completed', { gate_id: session.gate_id });
+    await session.save();
+    await decrementLotOngoingCount(session.lot_id);
+
+    return res.status(200).json({
+      message: 'Exit completed',
+      data: session
+    });
+  } catch (error) {
+    console.error('Exit flow error:', error);
+    return res.status(500).json({ message: 'Error during exit', error: error.message });
+  }
+};
+
+// Pre-calculated estimated bill (running total before exit)
+const estimateBill = async (req, res) => {
+  try {
+    const { session_id } = req.params;
+    const { rate_per_hour } = req.query;
+    const session = await Session.findOne({ session_id }).lean();
+    if (!session) return res.status(404).json({ message: 'Session not found' });
+    if (session.status === 'complete') {
+      return res.status(400).json({ message: 'Session already completed' });
+    }
+    const honourAtEntry = session.membership_covered_at_entry === true;
+    if (honourAtEntry) {
+      return res.status(200).json({
+        message: 'Estimated bill',
+        data: { amount: 0, currency: 'VND', covered_by_membership: true, duration_minutes: Math.floor((Date.now() - new Date(session.start_time).getTime()) / 60000) }
+      });
+    }
+    const now = new Date();
+    const ms = Math.max(0, now - new Date(session.start_time));
+    let rate = Number(rate_per_hour ?? process.env.RATE_PER_HOUR);
+    if (!(rate > 0)) {
+      const rateCard = await NonMembership.findOne({ currency: 'VND' }).sort({ createAt: -1 }).lean();
+      if (rateCard && typeof rateCard.amount === 'number') rate = rateCard.amount;
+    }
+    const hours = Math.ceil(ms / (60 * 60 * 1000));
+    const amount = hours * (rate > 0 ? rate : 0);
+    return res.status(200).json({
+      message: 'Estimated bill',
+      data: {
+        amount,
+        currency: (session.bill && session.bill.currency) || 'VND',
+        duration_minutes: Math.floor(ms / 60000),
+        rate_per_hour: rate
+      }
+    });
+  } catch (error) {
+    console.error('Estimate bill error:', error);
+    return res.status(500).json({ message: 'Error estimating bill', error: error.message });
+  }
+};
+
+// Manual plate correction (e.g. ANPR mismatch)
+const updatePlate = async (req, res) => {
+  try {
+    const { session_id } = req.params;
+    const { license_plate, reason } = req.body || {};
+    const session = await Session.findOne({ session_id });
+    if (!session) return res.status(404).json({ message: 'Session not found' });
+    if (license_plate) session.license_plate = String(license_plate).trim().toUpperCase();
+    if (session.anpr) session.anpr.plate = session.license_plate || session.anpr.plate;
+    if (reason) {
+      session.review = session.review || {};
+      session.review.notes = (session.review.notes || '') + (reason ? ` [Plate update: ${reason}]` : '');
+    }
+    pushSessionEvent(session, 'plate_updated', { license_plate: session.license_plate, reason });
+    const saved = await session.save();
+    return res.status(200).json({ message: 'Plate updated', data: saved });
+  } catch (error) {
+    console.error('Update plate error:', error);
+    return res.status(500).json({ message: 'Error updating plate', error: error.message });
+  }
+};
+
+// Stale unpaid: list sessions with bill calculated but unpaid for longer than threshold (e.g. 30 min)
+const getStaleUnpaid = async (req, res) => {
+  try {
+    const thresholdMinutes = Number(req.query.threshold_minutes) || 30;
+    const since = new Date(Date.now() - thresholdMinutes * 60 * 1000);
+    const sessions = await Session.find({
+      status: 'ongoing',
+      'bill.status': 'unpaid',
+      'bill.calculated_at': { $lte: since }
+    }).lean();
+    const populated = await attachUserAndLotToSessions(sessions);
+    return res.status(200).json({
+      message: 'Stale unpaid sessions',
+      data: populated,
+      threshold_minutes: thresholdMinutes
+    });
+  } catch (error) {
+    console.error('Stale unpaid error:', error);
+    return res.status(500).json({ message: 'Error fetching stale unpaid', error: error.message });
+  }
+};
+
 module.exports.attachPlate = attachPlate;
 module.exports.calculateExitBill = calculateExitBill;
 module.exports.processPayment = processPayment;
 module.exports.completeSession = completeSession;
 module.exports.guestEntry = guestEntry;
+module.exports.lookupByPlate = lookupByPlate;
+module.exports.exitOverride = exitOverride;
+module.exports.exitFlow = exitFlow;
+module.exports.estimateBill = estimateBill;
+module.exports.updatePlate = updatePlate;
+module.exports.getStaleUnpaid = getStaleUnpaid;

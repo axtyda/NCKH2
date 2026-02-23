@@ -1,0 +1,27 @@
+const express = require("express");
+const router = express.Router({ mergeParams: true });
+const {
+  getZones,
+  createZone,
+  getZoneById,
+  updateZone,
+  deleteZone,
+  getSlots,
+  updateSlot,
+} = require("../controllers/ZoneController");
+const occupancyRoutes = require("./occupancyRoutes");
+
+// Zones under lot
+router.get("/", getZones);
+router.post("/", createZone);
+
+// Slots and occupancy (more specific than :zone_id)
+router.get("/:zone_id/slots", getSlots);
+router.patch("/:zone_id/slots/:slot_id", updateSlot);
+router.use("/:zone_id/slots/:slot_id/occupancy", occupancyRoutes);
+
+router.get("/:zone_id", getZoneById);
+router.put("/:zone_id", updateZone);
+router.delete("/:zone_id", deleteZone);
+
+module.exports = router;

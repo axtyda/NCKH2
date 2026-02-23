@@ -1,0 +1,785 @@
+{
+  "info": {
+    "name": "Parking Lot Management API",
+    "description": "Full API tests for the parking lot management system backend.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "base_url", "value": "http://localhost:3000" }
+  ],
+  "item": [
+    {
+      "name": "Health",
+      "item": [
+        {
+          "name": "Health check",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{base_url}}/", "host": ["{{base_url}}"], "path": [""] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Body has status ok', () => { const j = pm.response.json(); pm.expect(j).to.have.property('status', 'ok'); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Lots",
+      "item": [
+        {
+          "name": "Get all lots",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/lots?page=1&limit=10", "host": ["{{base_url}}"], "path": ["api", "lots"], "query": [{ "key": "page", "value": "1" }, { "key": "limit", "value": "10" }] }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }]
+        },
+        {
+          "name": "Create lot",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"lotName\": \"Main Parking\",\n  \"address\": \"123 Street, City\",\n  \"capacity\": 100\n}"
+            },
+            "url": { "raw": "{{base_url}}/api/lots", "host": ["{{base_url}}"], "path": ["api", "lots"] }
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                "const j = pm.response.json(); if (j.data && j.data.lot_id) { pm.environment.set('lot_id', j.data.lot_id); }"
+              ],
+              "type": "text/javascript"
+            }
+          }]
+        },
+        {
+          "name": "Get lot by ID",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/lots/{{lot_id}}", "host": ["{{base_url}}"], "path": ["api", "lots", "{{lot_id}}"] }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }]
+        },
+        {
+          "name": "Update lot",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"lotName\": \"Main Parking Updated\",\n  \"capacity\": 120\n}" },
+            "url": { "raw": "{{base_url}}/api/lots/{{lot_id}}", "host": ["{{base_url}}"], "path": ["api", "lots", "{{lot_id}}"] }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }]
+        }
+      ]
+    },
+    {
+      "name": "Zones",
+      "item": [
+        {
+          "name": "Get zones",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/lots/{{lot_id}}/zones", "host": ["{{base_url}}"], "path": ["api", "lots", "{{lot_id}}", "zones"] }
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                "const j = pm.response.json(); if (j.data && j.data[0] && (j.data[0].zone_id || j.data[0].zoneID)) { pm.environment.set('zone_id', j.data[0].zone_id || j.data[0].zoneID); }"
+              ],
+              "type": "text/javascript"
+            }
+          }]
+        },
+        {
+          "name": "Create zone",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"zoneName\": \"Zone A\",\n  \"floor\": 1,\n  \"totalSpace\": 20,\n  \"dimensions\": { \"rows\": 4, \"cols\": 5 },\n  \"mapLayout\": {\n    \"row\": 4,\n    \"column\": 5,\n    \"layoutData\": [],\n    \"slots\": [\n      { \"slotNumber\": \"A-1\", \"slot_id\": \"A-1\", \"slot_type\": \"regular\", \"status\": \"available\", \"isOccupied\": false, \"position\": { \"row\": 1, \"column\": 1 } }\n    ]\n  }\n}\n"
+            },
+            "url": { "raw": "{{base_url}}/api/lots/{{lot_id}}/zones", "host": ["{{base_url}}"], "path": ["api", "lots", "{{lot_id}}", "zones"] }
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                "const j = pm.response.json(); if (j.data && j.data.zone_id) pm.environment.set('zone_id', j.data.zone_id);"
+              ],
+              "type": "text/javascript"
+            }
+          }]
+        },
+        {
+          "name": "Get zone by ID",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/lots/{{lot_id}}/zones/{{zone_id}}", "host": ["{{base_url}}"], "path": ["api", "lots", "{{lot_id}}", "zones", "{{zone_id}}"] }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }]
+        },
+        {
+          "name": "Get slots",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/lots/{{lot_id}}/zones/{{zone_id}}/slots", "host": ["{{base_url}}"], "path": ["api", "lots", "{{lot_id}}", "zones", "{{zone_id}}", "slots"] }
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                "const j = pm.response.json(); if (j.data && j.data[0] && (j.data[0].slot_id || j.data[0].slotNumber)) pm.environment.set('slot_id', j.data[0].slot_id || j.data[0].slotNumber);"
+              ],
+              "type": "text/javascript"
+            }
+          }]
+        },
+        {
+          "name": "Update slot",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"status\": \"available\",\n  \"slot_type\": \"regular\"\n}" },
+            "url": { "raw": "{{base_url}}/api/lots/{{lot_id}}/zones/{{zone_id}}/slots/{{slot_id}}", "host": ["{{base_url}}"], "path": ["api", "lots", "{{lot_id}}", "zones", "{{zone_id}}", "slots", "{{slot_id}}"] }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }]
+        },
+        {
+          "name": "Update zone",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"zoneName\": \"Zone A Updated\",\n  \"totalSpace\": 25\n}" },
+            "url": { "raw": "{{base_url}}/api/lots/{{lot_id}}/zones/{{zone_id}}", "host": ["{{base_url}}"], "path": ["api", "lots", "{{lot_id}}", "zones", "{{zone_id}}"] }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }]
+        }
+      ]
+    },
+    {
+      "name": "Occupancy",
+      "item": [
+        {
+          "name": "Report occupancy",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"occupied\",\n  \"detection_confidence\": 0.95,\n  \"sensor_id\": \"sensor_01\",\n  \"detector_id\": \"det_01\"\n}"
+            },
+            "url": { "raw": "{{base_url}}/api/lots/{{lot_id}}/zones/{{zone_id}}/slots/{{slot_id}}/occupancy", "host": ["{{base_url}}"], "path": ["api", "lots", "{{lot_id}}", "zones", "{{zone_id}}", "slots", "{{slot_id}}", "occupancy"] }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 201', () => pm.response.to.have.status(201));"], "type": "text/javascript" } }]
+        },
+        {
+          "name": "Get occupancy history",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/lots/{{lot_id}}/zones/{{zone_id}}/slots/{{slot_id}}/occupancy?page=1&limit=10", "host": ["{{base_url}}"], "path": ["api", "lots", "{{lot_id}}", "zones", "{{zone_id}}", "slots", "{{slot_id}}", "occupancy"], "query": [{ "key": "page", "value": "1" }, { "key": "limit", "value": "10" }] }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }]
+        }
+      ]
+    },
+    {
+      "name": "Devices",
+      "item": [
+        {
+          "name": "Create device",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"ANPR Camera 1\",\n  \"target\": { \"kind\": \"gate\", \"lot_id\": \"{{lot_id}}\" },\n  \"status\": { \"type\": \"active\" }\n}"
+            },
+            "url": { "raw": "{{base_url}}/api/devices", "host": ["{{base_url}}"], "path": ["api", "devices"] }
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                "const j = pm.response.json(); if (j.data && j.data.device_id) pm.environment.set('device_id', j.data.device_id);"
+              ],
+              "type": "text/javascript"
+            }
+          }]
+        },
+        {
+          "name": "Get all devices",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/devices", "host": ["{{base_url}}"], "path": ["api", "devices"] }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }]
+        },
+        {
+          "name": "Get device by ID",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/devices/{{device_id}}", "host": ["{{base_url}}"], "path": ["api", "devices", "{{device_id}}"] }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }]
+        },
+        {
+          "name": "Device control",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"command\": \"open_gate\",\n  \"params\": { \"duration_ms\": 5000 }\n}" },
+            "url": { "raw": "{{base_url}}/api/devices/{{device_id}}/control", "host": ["{{base_url}}"], "path": ["api", "devices", "{{device_id}}", "control"] }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }]
+        },
+        {
+          "name": "Get device status",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/devices/{{device_id}}/status", "host": ["{{base_url}}"], "path": ["api", "devices", "{{device_id}}", "status"] }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }]
+        },
+        {
+          "name": "Report telemetry",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"metrics\": {\n    \"uptime\": 3600,\n    \"last_event\": \"gate_opened\",\n    \"error_count\": 0,\n    \"temperature\": 42.5\n  }\n}"
+            },
+            "url": { "raw": "{{base_url}}/api/devices/{{device_id}}/telemetry", "host": ["{{base_url}}"], "path": ["api", "devices", "{{device_id}}", "telemetry"] }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 201', () => pm.response.to.have.status(201));"], "type": "text/javascript" } }]
+        },
+        {
+          "name": "Update device",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"ANPR Camera 1 Updated\"\n}" },
+            "url": { "raw": "{{base_url}}/api/devices/{{device_id}}", "host": ["{{base_url}}"], "path": ["api", "devices", "{{device_id}}"] }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }]
+        }
+      ]
+    },
+    {
+      "name": "Kiosks",
+      "item": [
+        {
+          "name": "Create kiosk",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"device_id\": \"{{device_id}}\",\n  \"lot_id\": \"{{lot_id}}\",\n  \"zone_id\": \"{{zone_id}}\",\n  \"kiosk_type\": \"entry\"\n}"
+            },
+            "url": { "raw": "{{base_url}}/api/kiosks", "host": ["{{base_url}}"], "path": ["api", "kiosks"] }
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                "const j = pm.response.json(); if (j.data && j.data.kiosk_id) pm.environment.set('kiosk_id', j.data.kiosk_id);"
+              ],
+              "type": "text/javascript"
+            }
+          }]
+        },
+        {
+          "name": "Get all kiosks",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{base_url}}/api/kiosks", "host": ["{{base_url}}"], "path": ["api", "kiosks"] } },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }]
+        },
+        {
+          "name": "Scan RFID",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"RFID\": \"CARD001\"\n}" },
+            "url": { "raw": "{{base_url}}/api/kiosks/{{kiosk_id}}/scan-rfid", "host": ["{{base_url}}"], "path": ["api", "kiosks", "{{kiosk_id}}", "scan-rfid"] }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }]
+        },
+        {
+          "name": "Get available slots (kiosk)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/kiosks/{{kiosk_id}}/available-slots", "host": ["{{base_url}}"], "path": ["api", "kiosks", "{{kiosk_id}}", "available-slots"] }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }]
+        },
+        {
+          "name": "Manual override",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"action\": \"force_open_gate\",\n  \"payload\": { \"operator_admin_id\": \"ADM001\" }\n}" },
+            "url": { "raw": "{{base_url}}/api/kiosks/{{kiosk_id}}/manual-override", "host": ["{{base_url}}"], "path": ["api", "kiosks", "{{kiosk_id}}", "manual-override"] }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }]
+        }
+      ]
+    },
+    {
+      "name": "Guidance",
+      "item": [
+        {
+          "name": "Get available slots",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/guidance/lots/{{lot_id}}/available-slots", "host": ["{{base_url}}"], "path": ["api", "guidance", "lots", "{{lot_id}}", "available-slots"] }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }]
+        },
+        {
+          "name": "Assign slot",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"preferred_slot_type\": \"regular\"\n}" },
+            "url": { "raw": "{{base_url}}/api/guidance/lots/{{lot_id}}/assign-slot", "host": ["{{base_url}}"], "path": ["api", "guidance", "lots", "{{lot_id}}", "assign-slot"] }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }]
+        },
+        {
+          "name": "Get route",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/guidance/lots/{{lot_id}}/route?slot_id={{slot_id}}", "host": ["{{base_url}}"], "path": ["api", "guidance", "lots", "{{lot_id}}", "route"], "query": [{ "key": "slot_id", "value": "{{slot_id}}" }] }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }]
+        }
+      ]
+    },
+    {
+      "name": "Layout Templates",
+      "item": [
+        {
+          "name": "Get all templates",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{base_url}}/api/layout-templates", "host": ["{{base_url}}"], "path": ["api", "layout-templates"] } },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }]
+        },
+        {
+          "name": "Create template",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"template_id\": \"grid_10x20\",\n  \"layout_type\": \"grid\",\n  \"dimensions\": { \"rows\": 10, \"cols\": 20 },\n  \"slot_pattern\": []\n}"
+            },
+            "url": { "raw": "{{base_url}}/api/layout-templates", "host": ["{{base_url}}"], "path": ["api", "layout-templates"] }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 201', () => pm.response.to.have.status(201));"], "type": "text/javascript" } }]
+        },
+        {
+          "name": "Get template by ID",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/layout-templates/grid_10x20", "host": ["{{base_url}}"], "path": ["api", "layout-templates", "grid_10x20"] }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }]
+        }
+      ]
+    },
+    {
+      "name": "Memberships",
+      "item": [
+        {
+          "name": "Get all memberships",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{base_url}}/api/memberships", "host": ["{{base_url}}"], "path": ["api", "memberships"] } },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }]
+        },
+        {
+          "name": "Create membership",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Monthly\",\n  \"stat\": { \"duration\": 1, \"price\": 200000 }\n}" },
+            "url": { "raw": "{{base_url}}/api/memberships", "host": ["{{base_url}}"], "path": ["api", "memberships"] }
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                "const j = pm.response.json(); if (j.data) { if (j.data.membership_id) pm.environment.set('membership_id', j.data.membership_id); if (j.data._id) pm.environment.set('membership_plan_id', j.data._id); }"
+              ],
+              "type": "text/javascript"
+            }
+          }]
+        },
+        {
+          "name": "Get membership by ID",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/memberships/{{membership_id}}", "host": ["{{base_url}}"], "path": ["api", "memberships", "{{membership_id}}"] }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }]
+        },
+        {
+          "name": "Update membership",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Monthly Plus\",\n  \"stat\": { \"duration\": 1, \"price\": 250000 }\n}" },
+            "url": { "raw": "{{base_url}}/api/memberships/{{membership_id}}", "host": ["{{base_url}}"], "path": ["api", "memberships", "{{membership_id}}"] }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }]
+        }
+      ]
+    },
+    {
+      "name": "Non-Memberships",
+      "item": [
+        {
+          "name": "Get all non-memberships",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{base_url}}/api/non-memberships", "host": ["{{base_url}}"], "path": ["api", "non-memberships"] } },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }]
+        },
+        {
+          "name": "Create non-membership (rate card)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"amount\": 10000,\n  \"currency\": \"VND\"\n}" },
+            "url": { "raw": "{{base_url}}/api/non-memberships", "host": ["{{base_url}}"], "path": ["api", "non-memberships"] }
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                "const j = pm.response.json(); if (j.data && j.data.non_membership_id) pm.environment.set('non_membership_id', j.data.non_membership_id);"
+              ],
+              "type": "text/javascript"
+            }
+          }]
+        },
+        {
+          "name": "Get non-membership by ID",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/non-memberships/{{non_membership_id}}", "host": ["{{base_url}}"], "path": ["api", "non-memberships", "{{non_membership_id}}"] }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }]
+        }
+      ]
+    },
+    {
+      "name": "Users",
+      "item": [
+        {
+          "name": "List users",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{base_url}}/users", "host": ["{{base_url}}"], "path": ["users"] } },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }]
+        },
+        {
+          "name": "Create user",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_name\": \"user001\",\n  \"password\": \"secret123\",\n  \"profile\": { \"full_name\": \"John Doe\", \"phone\": 901234567, \"email\": \"john@example.com\" },\n  \"rfid_cards\": [\"CARD001\"],\n  \"membership_plan\": { \"status\": \"yes\", \"plan\": \"{{membership_plan_id}}\", \"start_date\": \"2025-01-01\", \"end_date\": \"2026-12-31\" }\n}"
+            },
+            "url": { "raw": "{{base_url}}/users", "host": ["{{base_url}}"], "path": ["users"] }
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                "const j = pm.response.json(); if (j.user_id) pm.environment.set('user_id', j.user_id);"
+              ],
+              "type": "text/javascript"
+            }
+          }]
+        },
+        {
+          "name": "Get user by UID",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{base_url}}/users/{{user_id}}", "host": ["{{base_url}}"], "path": ["users", "{{user_id}}"] }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }]
+        },
+        {
+          "name": "Update user by UID",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"profile\": { \"full_name\": \"John Doe Updated\" }\n}" },
+            "url": { "raw": "{{base_url}}/users/{{user_id}}", "host": ["{{base_url}}"], "path": ["users", "{{user_id}}"] }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }]
+        }
+      ]
+    },
+    {
+      "name": "Admins",
+      "item": [
+        {
+          "name": "Create admin",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_name\": \"admin1\",\n  \"password\": \"admin123\",\n  \"profile\": {\n    \"full_name\": \"Admin User\",\n    \"phone\": 912345678,\n    \"email\": \"admin@example.com\",\n    \"address\": \"Admin St\",\n    \"sex\": \"male\",\n    \"date_of_birth\": \"1990-01-01\"\n  }\n}"
+            },
+            "url": { "raw": "{{base_url}}/api/admins", "host": ["{{base_url}}"], "path": ["api", "admins"] }
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                "const j = pm.response.json(); if (j.data && j.data.admin_id) pm.environment.set('admin_id', j.data.admin_id);"
+              ],
+              "type": "text/javascript"
+            }
+          }]
+        },
+        {
+          "name": "Get all admins",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{base_url}}/api/admins", "host": ["{{base_url}}"], "path": ["api", "admins"] } },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }]
+        },
+        {
+          "name": "Get admin by ID",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/admins/{{admin_id}}", "host": ["{{base_url}}"], "path": ["api", "admins", "{{admin_id}}"] }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }]
+        },
+        {
+          "name": "Login admin",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"user_name\": \"admin1\",\n  \"password\": \"admin123\"\n}" },
+            "url": { "raw": "{{base_url}}/api/admins/login", "host": ["{{base_url}}"], "path": ["api", "admins", "login"] }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }]
+        }
+      ]
+    },
+    {
+      "name": "Sessions",
+      "item": [
+        {
+          "name": "Create session",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"lot_id\": \"{{lot_id}}\",\n  \"RFID\": \"CARD001\",\n  \"user_id\": \"{{user_id}}\"\n}"
+            },
+            "url": { "raw": "{{base_url}}/api/sessions", "host": ["{{base_url}}"], "path": ["api", "sessions"] }
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                "const j = pm.response.json(); if (j.data && j.data.session_id) pm.environment.set('session_id', j.data.session_id);"
+              ],
+              "type": "text/javascript"
+            }
+          }]
+        },
+        {
+          "name": "Get all sessions",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/sessions?page=1&limit=10", "host": ["{{base_url}}"], "path": ["api", "sessions"], "query": [{ "key": "page", "value": "1" }, { "key": "limit", "value": "10" }] }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }]
+        },
+        {
+          "name": "Get session by ID",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/sessions/{{session_id}}", "host": ["{{base_url}}"], "path": ["api", "sessions", "{{session_id}}"] }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }]
+        },
+        {
+          "name": "Attach plate",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"license_plate\": \"51A-12345\",\n  \"anpr\": { \"plate\": \"51A-12345\", \"confidence\": 0.92 },\n  \"media\": { \"entry_image_url\": \"https://example.com/entry.jpg\" }\n}"
+            },
+            "url": { "raw": "{{base_url}}/api/sessions/{{session_id}}/attach-plate", "host": ["{{base_url}}"], "path": ["api", "sessions", "{{session_id}}", "attach-plate"] }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }]
+        },
+        {
+          "name": "Calculate bill",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"amount\": 15000,\n  \"rate_per_hour\": 10000\n}" },
+            "url": { "raw": "{{base_url}}/api/sessions/{{session_id}}/calculate-bill", "host": ["{{base_url}}"], "path": ["api", "sessions", "{{session_id}}", "calculate-bill"] }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }]
+        },
+        {
+          "name": "Process payment",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"method\": \"cash\",\n  \"payment_data\": {}\n}" },
+            "url": { "raw": "{{base_url}}/api/sessions/{{session_id}}/payment", "host": ["{{base_url}}"], "path": ["api", "sessions", "{{session_id}}", "payment"] }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }]
+        },
+        {
+          "name": "Complete session",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/sessions/{{session_id}}/complete", "host": ["{{base_url}}"], "path": ["api", "sessions", "{{session_id}}", "complete"] }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }]
+        },
+        {
+          "name": "Guest entry",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"RFID\": \"GUEST_CARD_01\",\n  \"user_id\": \"{{user_id}}\",\n  \"lot_id\": \"{{lot_id}}\"\n}"
+            },
+            "url": { "raw": "{{base_url}}/api/sessions/guest-entry", "host": ["{{base_url}}"], "path": ["api", "sessions", "guest-entry"] }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 201 or 400/404', () => { const s = pm.response.code; pm.expect([201, 400, 404]).to.include(s); });"], "type": "text/javascript" } }]
+        }
+      ]
+    },
+    {
+      "name": "System Log",
+      "item": [
+        {
+          "name": "Create system log",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"admin_id\": \"{{admin_id}}\",\n  \"ip\": \"127.0.0.1\",\n  \"action\": {\n    \"type\": \"create\",\n    \"target\": \"user\",\n    \"oldValue\": null,\n    \"newValue\": { \"user_id\": \"UID001\" }\n  }\n}"
+            },
+            "url": { "raw": "{{base_url}}/SystemLog/createSystemLog", "host": ["{{base_url}}"], "path": ["SystemLog", "createSystemLog"] }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 201', () => pm.response.to.have.status(201));"], "type": "text/javascript" } }]
+        },
+        {
+          "name": "Get all system logs",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{base_url}}/SystemLog/getAllSystemLog", "host": ["{{base_url}}"], "path": ["SystemLog", "getAllSystemLog"] } },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                "const j = pm.response.json(); if (Array.isArray(j) && j[0] && j[0]._id) pm.environment.set('log_id', j[0]._id);"
+              ],
+              "type": "text/javascript"
+            }
+          }]
+        },
+        {
+          "name": "Get system log by ID",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{base_url}}/SystemLog/getSystemLog/{{log_id}}", "host": ["{{base_url}}"], "path": ["SystemLog", "getSystemLog", "{{log_id}}"] }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200, 400 or 404', () => { const s = pm.response.code; pm.expect([200, 400, 404]).to.include(s); });"], "type": "text/javascript" } }]
+        }
+      ]
+    },
+    {
+      "name": "Cleanup (optional)",
+      "item": [
+        {
+          "name": "Delete session",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/sessions/{{session_id}}", "host": ["{{base_url}}"], "path": ["api", "sessions", "{{session_id}}"] }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }]
+        },
+        {
+          "name": "Delete zone",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/lots/{{lot_id}}/zones/{{zone_id}}", "host": ["{{base_url}}"], "path": ["api", "lots", "{{lot_id}}", "zones", "{{zone_id}}"] }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }]
+        },
+        {
+          "name": "Delete lot",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": { "raw": "{{base_url}}/api/lots/{{lot_id}}", "host": ["{{base_url}}"], "path": ["api", "lots", "{{lot_id}}"] }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }]
+        }
+      ]
+    }
+  ]
+}

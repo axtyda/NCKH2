@@ -2,12 +2,19 @@ const mongoose = require("mongoose");
 const { Schema } = mongoose;
 
 /**
+ * Slot types for wayfinding and assignment
+ */
+const SLOT_TYPES = ["regular", "compact", "electric", "disabled", "VIP", "motorcycle"];
+
+/**
  * Slot Schema
  */
 const SlotSchema = new Schema(
   {
     slotID: { type: Schema.Types.ObjectId, auto: true },
+    slot_id: { type: String, trim: true }, // stable ID for API (e.g. SLOT-1-2-3)
     slotNumber: { type: String, required: true },
+    slot_type: { type: String, enum: SLOT_TYPES, default: "regular" },
     status: {
       type: String,
       enum: ["available", "unavailable", "reserved"],
@@ -58,6 +65,7 @@ const GateSchema = new Schema(
 const ZoneSchema = new Schema(
   {
     zoneID: { type: Schema.Types.ObjectId, auto: true },
+    zone_id: { type: String, trim: true }, // stable ID for API (e.g. ZONE-A-1)
     zoneName: { type: String, required: true },
     floor: { type: Number, required: true },
     totalSpace: { type: Number, required: true },
@@ -77,6 +85,8 @@ const LotSchema = new Schema(
     lotName: { type: String, required: true, trim: true },
     address: { type: String, required: true },
     capacity: { type: Number, required: true },
+    /** Atomic counter for concurrent entry; increment on session create, decrement on complete. Reconcile with actual ongoing session count if drift. */
+    ongoing_count: { type: Number, default: 0, min: 0 },
     zones: { type: [ZoneSchema], default: [] },
   },
   {

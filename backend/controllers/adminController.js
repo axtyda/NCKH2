@@ -67,11 +67,16 @@ exports.deleteAdmin = async (req, res) => {
   }
 };
 
-// Login admin
+// Login admin - accepts user_name or email
 exports.loginAdmin = async (req, res) => {
   try {
-    const { email, password } = req.body;
-    const admin = await Admin.findOne({ "profile.email": email });
+    const { user_name, email, password } = req.body || {};
+    if (!password)
+      return res.status(400).json({ success: false, message: "Password required" });
+
+    const admin = user_name
+      ? await Admin.findOne({ user_name })
+      : await Admin.findOne({ "profile.email": email });
     if (!admin)
       return res
         .status(401)

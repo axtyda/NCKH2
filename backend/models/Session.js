@@ -10,8 +10,8 @@ const receiptSchema = new Schema({
     },
     method: {
         type: String,
-        enum: ['card', 'cash', 'qr'],
         required: true
+        // e.g. card, cash, qr, nfc, visa, local_bank
     },
     createdAt: {
         type: Date,
@@ -39,6 +39,8 @@ const billSchema = new Schema({
         type: Date,
         default: Date.now
     },
+    /** When bill was calculated (for unpaid timeout / stale detection) */
+    calculated_at: { type: Date },
     receipt: {
         type: receiptSchema,
         required: false
@@ -119,7 +121,17 @@ const sessionSchema = new Schema({
     review: { type: reviewSchema },
     // Gate/device metadata
     gate_id: { type: String, trim: true },
-    device_id: { type: String, trim: true }
+    device_id: { type: String, trim: true },
+    /** If true, billing uses membership status at entry (user-friendly); no charge even if membership expires while parked */
+    membership_covered_at_entry: { type: Boolean, default: false },
+    /** Idempotency keys for payment requests to avoid double charge on retry */
+    payment_idempotency_keys: { type: [String], default: [] },
+    /** Audit trail of session state changes */
+    events: [{
+        type: { type: String, required: true },
+        timestamp: { type: Date, default: Date.now },
+        payload: { type: Schema.Types.Mixed }
+    }]
 }, {
     timestamps:  true 
 });

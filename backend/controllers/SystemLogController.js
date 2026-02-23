@@ -34,7 +34,10 @@ exports.getAllSystemLogs = async (req, res) => {
 
 exports.getSystemLogById = async (req, res) => {
   try {
-    const {_id} = req.body;
+    const _id = req.params.id || (req.body && req.body._id);
+
+    if (!_id)
+      return res.status(400).json({ message: "Log ID required (path or body)" });
 
     const log = await SystemLog.findById(_id);
 
