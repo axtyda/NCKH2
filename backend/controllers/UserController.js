@@ -10,18 +10,6 @@ const listUsers = async (req, res) => {
   }
 };
 
-const getUserById = async (req, res) => {
-  try {
-    console.log(`${req.method} ${req.originalUrl}`);
-    const { id } = req.params;
-    const user = await User.findById(id).lean();
-    if (!user) return res.status(404).json({ error: "User not found" });
-    res.json(user);
-  } catch (err) {
-    res.status(400).json({ error: "Failed to fetch user", details: String(err) });
-  }
-};
-
 const createUser = async (req, res) => {
   try {
     console.log(`${req.method} ${req.originalUrl}`);
@@ -42,36 +30,6 @@ const getUserByUID = async (req, res) => {
     res.json(user);
   } catch (err) {
     res.status(400).json({ error: "Failed to fetch user by UID", details: String(err) });
-  }
-};
-
-const updateUser = async (req, res) => {
-  try {
-    console.log(`${req.method} ${req.originalUrl}`);
-    const { id } = req.params;
-    const updates = req.body || {};
-
-    const user = await User.findById(id);
-    if (!user) return res.status(404).json({ error: "User not found" });
-
-    // Apply updates and save to trigger pre('save') hooks (e.g., password hashing)
-    user.set(updates);
-    const saved = await user.save();
-    res.json(saved);
-  } catch (err) {
-    res.status(400).json({ error: "Failed to update user", details: String(err) });
-  }
-};
-
-const deleteUser = async (req, res) => {
-  try {
-    console.log(`${req.method} ${req.originalUrl}`);
-    const { id } = req.params;
-    const deleted = await User.findByIdAndDelete(id);
-    if (!deleted) return res.status(404).json({ error: "User not found" });
-    res.json({ success: true });
-  } catch (err) {
-    res.status(400).json({ error: "Failed to delete user", details: String(err) });
   }
 };
 
@@ -104,6 +62,6 @@ const deleteUserByUID = async (req, res) => {
   }
 };
 
-module.exports = { listUsers, getUserById, createUser, updateUser, deleteUser, getUserByUID, updateUserByUID, deleteUserByUID };
+module.exports = { listUsers, createUser, getUserByUID, updateUserByUID, deleteUserByUID };
 
 

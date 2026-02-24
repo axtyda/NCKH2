@@ -88,6 +88,15 @@ const LotSchema = new Schema(
     /** Atomic counter for concurrent entry; increment on session create, decrement on complete. Reconcile with actual ongoing session count if drift. */
     ongoing_count: { type: Number, default: 0, min: 0 },
     zones: { type: [ZoneSchema], default: [] },
+    /** Lifecycle status: active lots are in use; archived lots are kept for history/analytics but should not accept new sessions. */
+    status: {
+      type: String,
+      enum: ['active', 'archived'],
+      default: 'active',
+      index: true
+    },
+    /** When the lot was archived (soft-deleted). Null for active lots. */
+    archived_at: { type: Date }
   },
   {
     timestamps: { createdAt: "created_at", updatedAt: "updated_at" },

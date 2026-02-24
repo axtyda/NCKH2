@@ -2,15 +2,15 @@ const SlotOccupancyHistory = require("../models/SlotOccupancyHistory");
 const Lot = require("../models/Lot");
 const {
   resolveLotZoneSlot,
-  getZoneFromLot,
-  getSlotFromZone,
   effectiveZoneId,
   effectiveSlotId,
 } = require("../lib/lotHelpers");
+const { slotArrayFilters } = require("../lib/lotConcurrency");
 
 /**
  * POST /api/lots/:lot_id/zones/:zone_id/slots/:slot_id/occupancy
- * Report occupancy from IoT sensor (or get history)
+ * Report occupancy from IoT sensor (or get history).
+ * Single read (resolve) then atomic Lot update for slot status — no second findOne/save (TOCTOU-safe).
  */
 const reportOccupancy = async (req, res) => {
   try {
@@ -49,29 +49,21 @@ const reportOccupancy = async (req, res) => {
     });
     await record.save();
 
-    // Update slot in lot document
-    const lotDoc = await Lot.findOne({ lot_id });
-    const zIndex = lotDoc.zones.findIndex(
-      (z) =>
-        (z.zone_id && z.zone_id === zone_id) ||
-        (z.zoneID && z.zoneID.toString() === zone_id)
+    // Atomic slot update (no second read/save — avoids TOCTOU)
+    const isOccupied = newStatus === "occupied";
+    const slotStatus = isOccupied ? "unavailable" : "available";
+
+    const updateResult = await Lot.updateOne(
+      { lot_id },
+      {
+        $set: {
+          "zones.$[z].mapLayout.slots.$[s].isOccupied": isOccupied,
+          "zones.$[z].mapLayout.slots.$[s].status": slotStatus,
+          "zones.$[z].lastUpdated": new Date(),
+        },
+      },
+      { arrayFilters: slotArrayFilters(zone_id, slot_id) }
     );
-    if (zIndex >= 0 && lotDoc.zones[zIndex].mapLayout && lotDoc.zones[zIndex].mapLayout.slots) {
-      const slots = lotDoc.zones[zIndex].mapLayout.slots;
-      const sIndex = slots.findIndex(
-        (s) =>
-          (s.slot_id && s.slot_id === slot_id) ||
-          (s.slotNumber === slot_id) ||
-          (s.slotID && s.slotID.toString() === slot_id)
-      );
-      if (sIndex >= 0) {
-        slots[sIndex].isOccupied = newStatus === "occupied";
-        slots[sIndex].status =
-          newStatus === "occupied" ? "unavailable" : "available";
-        lotDoc.zones[zIndex].lastUpdated = new Date();
-        await lotDoc.save();
-      }
-    }
 
     // Emit for WebSocket if available
     const io = req.app.get("io");

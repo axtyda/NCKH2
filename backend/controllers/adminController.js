@@ -1,4 +1,5 @@
 const Admin = require("../models/Admin");
+const jwt = require("jsonwebtoken");
 
 // Tạo admin mới
 exports.createAdmin = async (req, res) => {
@@ -35,19 +36,27 @@ exports.getAdminById = async (req, res) => {
   }
 };
 
-// Cập nhật admin
+// Allowed fields for update (whitelist; password is hashed via pre('save'))
+const UPDATE_ALLOWED = ["profile", "user_name", "password"];
+
+// Cập nhật admin — load document then save() so pre('save') hashes password
 exports.updateAdmin = async (req, res) => {
   try {
-    const admin = await Admin.findOneAndUpdate(
-      { admin_id: req.params.id },
-      req.body,
-      { new: true }
-    );
+    const admin = await Admin.findOne({ admin_id: req.params.id });
     if (!admin)
       return res
         .status(404)
         .json({ success: false, message: "Admin not found" });
-    res.json({ success: true, data: admin });
+
+    UPDATE_ALLOWED.forEach((key) => {
+      if (req.body[key] !== undefined) admin[key] = req.body[key];
+    });
+
+    await admin.save({ runValidators: true });
+
+    const data = admin.toObject ? admin.toObject() : { ...admin };
+    delete data.password;
+    res.json({ success: true, data });
   } catch (err) {
     res.status(400).json({ success: false, message: err.message });
   }
@@ -88,7 +97,20 @@ exports.loginAdmin = async (req, res) => {
         .status(401)
         .json({ success: false, message: "Invalid credentials" });
 
-    res.json({ success: true, message: "Login successful", data: admin });
+    const data = admin.toObject ? admin.toObject() : { ...admin };
+    delete data.password;
+
+    const secret = process.env.JWT_SECRET;
+    if (!secret) {
+      return res.status(500).json({ success: false, message: "Server misconfiguration" });
+    }
+    const token = jwt.sign(
+      { sub: admin.admin_id, role: "admin" },
+      secret,
+      { expiresIn: "1h", algorithm: "HS256" }
+    );
+
+    res.json({ success: true, message: "Login successful", data: { ...data, token } });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }

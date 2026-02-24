@@ -7,8 +7,10 @@ const {
   updateZone,
   deleteZone,
   getSlots,
+  createSlotStandalone,
   updateSlot,
 } = require("../controllers/ZoneController");
+const { requireAdmin } = require("../middleware/auth");
 const occupancyRoutes = require("./occupancyRoutes");
 
 // Zones under lot
@@ -17,6 +19,7 @@ router.post("/", createZone);
 
 // Slots and occupancy (more specific than :zone_id)
 router.get("/:zone_id/slots", getSlots);
+router.post("/:zone_id/slots", requireAdmin, createSlotStandalone);
 router.patch("/:zone_id/slots/:slot_id", updateSlot);
 router.use("/:zone_id/slots/:slot_id/occupancy", occupancyRoutes);
 

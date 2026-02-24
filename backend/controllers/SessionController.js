@@ -4,6 +4,7 @@ const User = require('../models/User');
 const Lot = require('../models/Lot');
 const NonMembership = require('../models/NonMembership');
 const GuestCard = require('../models/GuestCard');
+const { parseLimit, parsePage } = require('../lib/pagination');
 
 // Helper: append event to session (mutates session.events)
 function pushSessionEvent(session, type, payload = {}) {
@@ -186,8 +187,8 @@ const getAllSessions = async (req, res) => {
     const sortOrder = sort_order === 'asc' ? 1 : -1;
     const sort = { [sort_by]: sortOrder };
 
-    const pageNum = Math.max(1, parseInt(page, 10) || 1);
-    const limitNum = Math.max(1, parseInt(limit, 10) || 10);
+    const pageNum = parsePage(page, 1);
+    const { limit: limitNum } = parseLimit(limit, 10);
     const skip = (pageNum - 1) * limitNum;
 
     const [sessions, total] = await Promise.all([

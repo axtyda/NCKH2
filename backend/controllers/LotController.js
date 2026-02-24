@@ -1,5 +1,9 @@
 const Lot = require('../models/Lot');
 const mongoose = require('mongoose');
+const { parseLimit, parsePage } = require('../lib/pagination');
+
+/** Allowed sort fields for getAllLots (user-controlled sort_by is validated against this). */
+const ALLOWED_SORT_FIELDS = ['created_at', 'updated_at', 'lotName', 'lot_id', 'address', 'capacity', 'ongoing_count', 'status'];
 
 // Create Lot
 const createLot = async (req, res) => {
@@ -37,31 +41,46 @@ const getAllLots = async (req, res) => {
         const { 
             page = 1, 
             limit = 10,
-            sort_by = 'created_at',
-            sort_order = 'desc'
+            sort_by: rawSortBy = 'created_at',
+            sort_order = 'desc',
+            status: statusFilter
         } = req.query;
         
-        // Build sort
+        // Restrict sort field to allowlist to avoid sorting by arbitrary/unintended fields
+        const sort_by = typeof rawSortBy === 'string' && ALLOWED_SORT_FIELDS.includes(rawSortBy)
+            ? rawSortBy
+            : 'created_at';
         const sortOrder = sort_order === 'asc' ? 1 : -1;
         const sort = { [sort_by]: sortOrder };
+
+        // Pagination (cap limit via PAGINATION_MAX_LIMIT to prevent DoS)
+        const pageNum = parsePage(page, 1);
+        const { limit: limitNum } = parseLimit(limit, 10);
+        const skip = (pageNum - 1) * limitNum;
         
-        // Pagination
-        const skip = (parseInt(page) - 1) * parseInt(limit);
-        const limitNum = parseInt(limit);
-        
+        const query = {};
+        // By default, only return active lots; callers can opt-in to archived or all via status query.
+        if (statusFilter === 'archived') {
+            query.status = 'archived';
+        } else if (statusFilter === 'all') {
+            // no status filter
+        } else {
+            query.status = 'active';
+        }
+
         const [lots, total] = await Promise.all([
-            Lot.find({})
+            Lot.find(query)
                 .sort(sort)
                 .skip(skip)
                 .limit(limitNum),
-            Lot.countDocuments({})
+            Lot.countDocuments(query)
         ]);
         
         res.status(200).json({
             message: 'Lots retrieved successfully',
             data: lots,
             pagination: {
-                current_page: parseInt(page),
+                current_page: pageNum,
                 total_pages: Math.ceil(total / limitNum),
                 total_items: total,
                 items_per_page: limitNum
@@ -103,13 +122,20 @@ const getLotByLotId = async (req, res) => {
     }
 };
 
+/** Top-level lot fields that PUT /api/lots/:lot_id is allowed to update. Excludes zones (ZoneController), lot_id, ongoing_count (session logic), and timestamps. */
+const UPDATE_LOT_ALLOWED_FIELDS = ['lotName', 'address', 'capacity'];
+
 // Update Lot
 const updateLot = async (req, res) => {
     try {
         console.log(`${req.method} ${req.originalUrl}`);
         const { lot_id } = req.params;
-        const updateData = req.body;
-        
+        const body = req.body || {};
+        const updateData = {};
+        UPDATE_LOT_ALLOWED_FIELDS.forEach((key) => {
+            if (body[key] !== undefined) updateData[key] = body[key];
+        });
+
         // Check if lot exists
         const existingLot = await Lot.findOne({ lot_id });
         if (!existingLot) {
@@ -117,13 +143,13 @@ const updateLot = async (req, res) => {
                 message: 'Lot not found'
             });
         }
-        
+
         const lot = await Lot.findOneAndUpdate(
             { lot_id },
             updateData,
             { new: true, runValidators: true }
         );
-        
+
         res.status(200).json({
             message: 'Lot updated successfully',
             data: lot
@@ -150,11 +176,26 @@ const deleteLot = async (req, res) => {
                 message: 'Lot not found'
             });
         }
-        
-        await Lot.deleteOne({ lot_id });
-        
+
+        // If already archived, treat as idempotent archive operation
+        if (lot.status === 'archived') {
+            return res.status(200).json({
+                message: 'Lot already archived',
+                data: { lot_id: lot.lot_id, status: lot.status, archived_at: lot.archived_at }
+            });
+        }
+
+        lot.status = 'archived';
+        lot.archived_at = new Date();
+        await lot.save();
+
         res.status(200).json({
-            message: 'Lot deleted successfully'
+            message: 'Lot archived successfully',
+            data: {
+                lot_id: lot.lot_id,
+                status: lot.status,
+                archived_at: lot.archived_at
+            }
         });
     } catch (error) {
         console.error('Delete lot error:', error);

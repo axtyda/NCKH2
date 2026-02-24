@@ -1,8 +1,12 @@
 const SystemLog = require('../models/SystemLog');
+const { parseLimit, parsePage } = require('../lib/pagination');
 
 exports.createSystemLog = async (req, res) => {
   try {
-    const { admin_id, ip, action } = req.body;
+    const { admin_id, ip, action } = req.body || {};
+    if (!action || typeof action !== 'object') {
+      return res.status(400).json({ message: "Invalid request: action required" });
+    }
     const { type, target, oldValue, newValue } = action;
 
     const log = await SystemLog.create({
@@ -18,17 +22,36 @@ exports.createSystemLog = async (req, res) => {
 
     res.status(201).json(log);
   } catch (error) {
-    res.status(400).json({ message: "Error creating system log", error: error.message });
+    console.error('createSystemLog error:', error);
+    res.status(400).json({ message: "Error creating system log" });
   }
 };
 
 
 exports.getAllSystemLogs = async (req, res) => {
   try {
-    const logs = await SystemLog.find().sort({ createdAt: -1 }); // mới nhất trước
-    res.json(logs);
+    const { page = 1, limit = 50 } = req.query || {};
+    const pageNum = parsePage(page, 1);
+    const { limit: limitNum } = parseLimit(limit, 50);
+    const skip = (pageNum - 1) * limitNum;
+
+    const [logs, total] = await Promise.all([
+      SystemLog.find().sort({ createdAt: -1 }).skip(skip).limit(limitNum),
+      SystemLog.countDocuments()
+    ]);
+
+    res.json({
+      data: logs,
+      pagination: {
+        current_page: pageNum,
+        total_pages: limitNum > 0 ? Math.ceil(total / limitNum) : 0,
+        total_items: total,
+        items_per_page: limitNum
+      }
+    });
   } catch (error) {
-    res.status(500).json({ message: "Error fetching logs", error: error.message });
+    console.error('getAllSystemLogs error:', error);
+    res.status(500).json({ message: "Error fetching logs" });
   }
 };
 
@@ -45,7 +68,8 @@ exports.getSystemLogById = async (req, res) => {
 
     res.json(log);
   } catch (error) {
-    res.status(500).json({ message: "Error fetching log", error: error.message });
+    console.error('getSystemLogById error:', error);
+    res.status(500).json({ message: "Error fetching log" });
   }
 };
 
@@ -72,7 +96,8 @@ exports.updateSystemLog = async (req, res) => {
     await log.save();
     res.json(log);
   } catch (error) {
-    res.status(400).json({ message: "Error updating system log", error: error.message });
+    console.error('updateSystemLog error:', error);
+    res.status(400).json({ message: "Error updating system log" });
   }
 };
 
@@ -88,6 +113,7 @@ exports.deleteSystemLog = async (req, res) => {
 
     res.json({ message: "Log deleted successfully" });
   } catch (error) {
-    res.status(500).json({ message: "Error deleting log", error: error.message });
+    console.error('deleteSystemLog error:', error);
+    res.status(500).json({ message: "Error deleting log" });
   }
 };

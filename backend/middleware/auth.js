@@ -1,0 +1,52 @@
+const jwt = require("jsonwebtoken");
+
+/**
+ * Authenticate requests using JWT in Authorization: Bearer <token>.
+ * Sets req.user = { id, role } and returns 401 if missing or invalid.
+ */
+function authenticate(req, res, next) {
+  const header = req.headers.authorization;
+  if (!header || !header.startsWith("Bearer ")) {
+    return res.status(401).json({ success: false, message: "Missing or invalid authorization" });
+  }
+
+  const token = header.slice(7);
+  const secret = process.env.JWT_SECRET;
+  if (!secret) {
+    return res.status(500).json({ success: false, message: "Server misconfiguration" });
+  }
+
+  try {
+    const payload = jwt.verify(token, secret, { algorithms: ["HS256"] });
+    req.user = { id: payload.sub, role: payload.role };
+    next();
+  } catch (err) {
+    if (err.name === "TokenExpiredError") {
+      return res.status(401).json({ success: false, message: "Token expired" });
+    }
+    return res.status(401).json({ success: false, message: "Invalid token" });
+  }
+}
+
+/**
+ * Require req.user.role === 'admin'. Must run after authenticate.
+ * Returns 403 if user is not an admin.
+ */
+function requireAdmin(req, res, next) {
+  if (req.user && req.user.role === "admin") {
+    return next();
+  }
+  return res.status(403).json({ success: false, message: "Admin access required" });
+}
+
+/**
+ * Use for /api/admins: skip auth only for POST /login.
+ */
+function authUnlessAdminLogin(req, res, next) {
+  if (req.path === "/login" && req.method === "POST") {
+    return next();
+  }
+  return authenticate(req, res, next);
+}
+
+module.exports = { authenticate, requireAdmin, authUnlessAdminLogin };

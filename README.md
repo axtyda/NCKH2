@@ -33,8 +33,14 @@ MONGODB_URI=mongodb://localhost:27017/NCKH
 # Required for guest RFID entries (create a guest user and set its user_id here)
 DEFAULT_GUEST_USER_ID=G0000000000
 
+# Required for JWT auth (admin login). Use a long, random secret in production.
+JWT_SECRET=your-secret-key-here
+
 # Optional: server port (default 3000)
 PORT=3000
+
+# Optional: max items per page for list endpoints (lots, sessions, system logs). Default 100.
+# PAGINATION_MAX_LIMIT=100
 
 # Optional: MQTT for real-time device/slot updates
 # MQTT_ENABLED=true
@@ -52,7 +58,18 @@ Ensure MongoDB is running and reachable at `MONGODB_URI`.
 - **Local:** start MongoDB service or run `mongod`.
 - **Atlas:** use your connection string (include credentials if required).
 
-### 4. Run the server
+### 4. Create the first admin (one-time)
+
+All API routes except health and login require a valid JWT. To create the first admin account, run the seed script from the **backend** folder:
+
+```bash
+cd backend
+node scripts/seedAdmin.js
+```
+
+This creates an admin with **user_name** `admin` and **password** `admin123` (change these in the script or via env vars `SEED_ADMIN_USER`, `SEED_ADMIN_PASSWORD`, etc.). Then use **POST** `http://localhost:3000/api/admins/login` with that username/password to get a token; send it as `Authorization: Bearer <token>` on other requests.
+
+### 5. Run the server
 
 ```bash
 cd backend
@@ -72,11 +89,13 @@ backend/
 ├── mongodb.js          # MongoDB connection
 ├── .env                # Local config (not committed)
 ├── package.json
+├── middleware/         # Auth (JWT verification)
 ├── models/             # Mongoose schemas
 ├── controllers/        # Request handlers
 ├── routes/             # Express routers
+├── scripts/            # One-off scripts (e.g. seedAdmin.js)
 ├── lib/                # Helpers (e.g. lotHelpers)
-├── services/          # MQTT, Socket.io
+├── services/           # MQTT, Socket.io
 └── postman/            # Postman collection & environment
 ```
 
@@ -96,7 +115,7 @@ backend/
 | Memberships | `/api/memberships` | Membership plans |
 | Non-memberships | `/api/non-memberships` | Rate cards (e.g. hourly) |
 | Users | `/users` | Users (drivers, members) |
-| Admins | `/api/admins` | Admin CRUD and login |
+| Admins | `/api/admins` | Admin CRUD and login (JWT; create first admin via `node scripts/seedAdmin.js`) |
 | System log | `/SystemLog/*` | Audit logs |
 
 ## Postman tests

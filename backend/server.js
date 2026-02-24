@@ -5,6 +5,7 @@ const cors = require("cors");
 const http = require("http");
 
 const connectDB = require("./mongodb");
+const { authenticate, requireAdmin, authUnlessAdminLogin } = require("./middleware/auth");
 
 const app = express();
 connectDB();
@@ -12,44 +13,38 @@ connectDB();
 app.use(cors());
 app.use(express.json());
 
-// Routes
+// Health check (public)
+app.get("/", (req, res) => {
+  res.json({ status: "ok" });
+});
+
+// Routes (protected unless noted)
 const membershipRoutes = require("./routes/membershipRoutes");
 const nonMembershipRoutes = require("./routes/nonMembershipRoutes");
-
 const SystemLogRoute = require("./routes/SystemLogRoute");
-app.use("/SystemLog", SystemLogRoute);
-
-app.use("/api/memberships", membershipRoutes);
-app.use("/api/non-memberships", nonMembershipRoutes);
-
-
 const userRoutes = require("./routes/users");
-app.use("/users", userRoutes);
-
 const adminRoutes = require("./routes/admins");
-app.use("/api/admins", adminRoutes);
-
 const lotRoutes = require("./routes/LotRoutes");
 const zoneRoutes = require("./routes/zoneRoutes");
 const deviceRoutes = require("./routes/deviceRoutes");
 const kioskRoutes = require("./routes/kioskRoutes");
 const guidanceRoutes = require("./routes/guidanceRoutes");
 const layoutTemplateRoutes = require("./routes/layoutTemplateRoutes");
-
-app.use("/api/lots/:lot_id/zones", zoneRoutes);
-app.use("/api/layout-templates", layoutTemplateRoutes);
-app.use("/api/lots", lotRoutes);
-app.use("/api/devices", deviceRoutes);
-app.use("/api/kiosks", kioskRoutes);
-app.use("/api/guidance", guidanceRoutes);
-
 const sessionRoutes = require("./routes/SessionRoutes");
-app.use("/api/sessions", sessionRoutes);
 
-// Health check route
-app.get("/", (req, res) => {
-  res.json({ status: "ok" });
-});
+app.use("/SystemLog", authenticate, requireAdmin, SystemLogRoute);
+app.use("/api/memberships", authenticate, membershipRoutes);
+app.use("/api/non-memberships", authenticate, nonMembershipRoutes);
+app.use("/users", authenticate, userRoutes);
+// POST /api/admins/login is public; all other admin routes require auth
+app.use("/api/admins", authUnlessAdminLogin, adminRoutes);
+app.use("/api/lots/:lot_id/zones", authenticate, zoneRoutes);
+app.use("/api/layout-templates", authenticate, layoutTemplateRoutes);
+app.use("/api/lots", authenticate, lotRoutes);
+app.use("/api/devices", authenticate, deviceRoutes);
+app.use("/api/kiosks", authenticate, kioskRoutes);
+app.use("/api/guidance", authenticate, guidanceRoutes);
+app.use("/api/sessions", authenticate, sessionRoutes);
 
 const server = http.createServer(app);
 
