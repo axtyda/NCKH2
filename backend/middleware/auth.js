@@ -40,6 +40,19 @@ function requireAdmin(req, res, next) {
 }
 
 /**
+ * Require that req.user.role is one of the allowed roles.
+ * Returns 403 when the user is authenticated but not in the allowed roles.
+ */
+function requireRole(roles) {
+  return function roleMiddleware(req, res, next) {
+    if (req.user && roles.includes(req.user.role)) {
+      return next();
+    }
+    return res.status(403).json({ success: false, message: "Insufficient permissions" });
+  };
+}
+
+/**
  * Use for /api/admins: skip auth only for POST /login.
  */
 function authUnlessAdminLogin(req, res, next) {
@@ -49,4 +62,4 @@ function authUnlessAdminLogin(req, res, next) {
   return authenticate(req, res, next);
 }
 
-module.exports = { authenticate, requireAdmin, authUnlessAdminLogin };
+module.exports = { authenticate, requireAdmin, requireRole, authUnlessAdminLogin };

@@ -49,6 +49,14 @@ PORT=3000
 # Optional: billing
 # RATE_PER_HOUR=10000
 # ANPR_CONFIDENCE_THRESHOLD=0.8
+# MAX_MEMBERSHIP_COVERED_HOURS=0   # 0 or unset = unlimited; >0 caps membership-covered duration in hours
+
+# Optional: session rate limiting (per IP on /api/sessions)
+# SESSION_RATE_LIMIT_WINDOW_MS=60000  # 1 minute
+# SESSION_RATE_LIMIT_MAX=60           # max requests per window per IP
+
+# Optional: anomaly detection script thresholds
+# SESSION_STUCK_THRESHOLD_HOURS=24
 ```
 
 ### 3. MongoDB

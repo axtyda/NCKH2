@@ -6,7 +6,8 @@ const { Schema } = mongoose;
 const StatSchema = new Schema(
   {
     duration: { type: Number, required: true }, // Thời hạn (tháng)
-    price: { type: Number, required: true }, // Giá của gói thành viên
+    // Sử dụng Decimal128 để tránh lỗi làm tròn tiền tệ
+    price: { type: Schema.Types.Decimal128, required: true }, // Giá của gói thành viên
   },
   { _id: false }
 );
@@ -19,7 +20,7 @@ const MembershipSchema = new Schema(
     stat: { type: StatSchema, required: true }, // Chi tiết thời hạn và giá
   },
   {
-    timestamps: { createdAt: "created_at", updatedAt: false }, // Chỉ giữ created_at theo yêu cầu
+    timestamps: { createdAt: "created_at", updatedAt: "updated_at" }, // created_at + updated_at for auditing
   }
 );
 

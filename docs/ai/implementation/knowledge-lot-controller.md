@@ -68,7 +68,7 @@
 ### Related (same domain, not direct imports)
 
 - **SessionController:** Fetches lots by `lot_id` to populate session list (lots as lookup).
-- **ZoneController / zoneRoutes:** Mounted at `/api/lots/:lot_id/zones` — zones are sub-resources of a lot (Lot schema embeds `zones`).
+- **ZoneController / zoneRoutes:** Mounted at `/api/lots/:lot_id/zones` — zones are sub-resources of a lot (Lot schema embeds `zones`). ZoneController also provides **POST** `/api/lots/:lot_id/zones/:zone_id/slots` (admin only) to create a single slot in an existing zone (standalone slot creation); see `knowledge-lot-zone-slots.md` and `knowledge-zone-controller.md`.
 - **GuidanceController / KioskController:** Use lot (and its zones/slots) for available slots and wayfinding; they typically load a lot by `lot_id` via the Lot model or similar.
 
 ---
@@ -144,7 +144,7 @@ sequenceDiagram
 
 | Field | Value |
 |-------|--------|
-| **Date** | 2025-02-23 |
+| **Date** | 2026-02-24 (updated refs to zone/slot creation) |
 | **Depth** | 3 (controller → routes, model, pagination → env / mongoose) |
 | **Files touched** | backend/controllers/LotController.js, backend/models/Lot.js, backend/lib/pagination.js, backend/routes/LotRoutes.js, backend/server.js (referenced) |
 

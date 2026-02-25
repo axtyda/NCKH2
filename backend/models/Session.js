@@ -4,7 +4,8 @@ const { Schema } = mongoose;
 
 const receiptSchema = new Schema({
     amount: {
-        type: Number,
+        // Sử dụng Decimal128 cho số tiền để tránh lỗi làm tròn
+        type: Schema.Types.Decimal128,
         required: true,
         min: 0
     },
@@ -26,7 +27,8 @@ const billSchema = new Schema({
         default: 'VND'
     },
     amount: {
-        type: Number,
+        // Sử dụng Decimal128 cho số tiền để tránh lỗi làm tròn
+        type: Schema.Types.Decimal128,
         default: 0,
         min: 0
     },
@@ -34,6 +36,25 @@ const billSchema = new Schema({
         type: String,
         enum: ['unpaid', 'paid'],
         default: 'unpaid'
+    },
+    /** Snapshot of the rate used (if any) when the bill was calculated */
+    rate_per_hour_used: {
+        type: Number
+    },
+    /**
+     * Where the amount came from:
+     * - membership: covered by membership (amount should be 0)
+     * - fixed: explicit amount provided by caller
+     * - hourly: rate_per_hour provided by caller or env
+     * - rate_card: resolved from GuestPayment rate card
+     */
+    amount_source: {
+        type: String,
+        trim: true
+    },
+    /** Optional: when this bill should be considered stale/expired */
+    bill_expires_at: {
+        type: Date
     },
     createdAt: {
         type: Date,
@@ -135,6 +156,16 @@ const sessionSchema = new Schema({
 }, {
     timestamps:  true 
 });
+
+// Ensure at most one ongoing session per user per lot.
+// Uses a partial index so only documents with status 'ongoing' are constrained.
+sessionSchema.index(
+    { user_id: 1, lot_id: 1, status: 1 },
+    {
+        unique: true,
+        partialFilterExpression: { status: 'ongoing' }
+    }
+);
 
 // Generate session_id like "SES" + compact unique suffix if not provided
 sessionSchema.pre("save", function (next) {

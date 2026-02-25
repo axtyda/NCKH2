@@ -6,6 +6,15 @@ description: Technical implementation notes and patterns for standalone slot cre
 
 # Implementation Guide — Create Slot Standalone
 
+## Related knowledge docs
+
+The following implementation knowledge files describe the current lot/zone/slot behavior and have been updated to include standalone slot creation:
+
+- **`knowledge-lot-zone-slots.md`** — Slot creation flows (create zone with slots + **standalone create slot**), read/update, dependencies (lotHelpers including `normalizeSlotPosition`, `canAddSlotToZone`), and sequence diagrams.
+- **`knowledge-zone-controller.md`** — ZoneController exports table (including `createSlotStandalone`), auth (requireAdmin for POST slots), dependencies (lotConcurrency, lotHelpers), and route layout.
+- **`knowledge-backend.md`** — Route mount points and security (requireAdmin); route nesting diagram includes createSlotStandalone.
+- **`knowledge-lot-controller.md`** — Related section references ZoneController’s POST slots endpoint.
+
 ## Development Setup
 **How do we get started?**
 

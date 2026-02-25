@@ -13,15 +13,16 @@
 
 ### Exports (handlers)
 
-| Handler       | Method | Route (relative to `/api/lots/:lot_id/zones`) | Description |
-|---------------|--------|------------------------------------------------|-------------|
-| `getZones`    | GET    | `/`                                            | List all zones for the lot; normalizes `zone_id` via `effectiveZoneId`. |
-| `createZone`  | POST   | `/`                                            | Append a new zone to `lot.zones` with optional mapLayout/slots; auto-generates `zone_id` if missing and resolves `floor` via `resolveZoneFloor` (supports explicit floor, auto-next-upper, auto-next-lower). |
-| `getZoneById` | GET    | `/:zone_id`                                    | Get one zone by `zone_id` or `zoneID`; 404 if lot or zone not found. |
-| `updateZone`  | PUT    | `/:zone_id`                                    | Update zone-level fields only (allowlist: zoneName, floor, totalSpace, gates). mapLayout is not updatable; use createZone or PATCH slot. |
-| `deleteZone`  | DELETE | `/:zone_id`                                    | Remove zone from `lot.zones` by index, then save. |
-| `getSlots`    | GET    | `/:zone_id/slots`                              | List slots in zone's `mapLayout.slots`; normalizes `slot_id` via `effectiveSlotId`. |
-| `updateSlot`  | PATCH  | `/:zone_id/slots/:slot_id`                     | Update slot status, slot_type, or isOccupied; allowlisted values only. |
+| Handler                 | Method | Route (relative to `/api/lots/:lot_id/zones`) | Description |
+|-------------------------|--------|------------------------------------------------|-------------|
+| `getZones`              | GET    | `/`                                            | List all zones for the lot; normalizes `zone_id` via `effectiveZoneId`. |
+| `createZone`            | POST   | `/`                                            | Append a new zone to `lot.zones` with optional mapLayout/slots; auto-generates `zone_id` if missing and resolves `floor` via `resolveZoneFloor` (supports explicit floor, auto-next-upper, auto-next-lower). |
+| `getZoneById`           | GET    | `/:zone_id`                                    | Get one zone by `zone_id` or `zoneID`; 404 if lot or zone not found. |
+| `updateZone`            | PUT    | `/:zone_id`                                    | Update zone-level fields only (allowlist: zoneName, floor, totalSpace, gates). mapLayout is not updatable; use createZone or PATCH slot. |
+| `deleteZone`            | DELETE | `/:zone_id`                                    | Remove zone from `lot.zones` by index, then save. |
+| `getSlots`              | GET    | `/:zone_id/slots`                              | List slots in zone's `mapLayout.slots`; normalizes `slot_id` via `effectiveSlotId`. |
+| `createSlotStandalone`  | POST   | `/:zone_id/slots`                              | Create a single slot in the zone (**admin only**: route uses `requireAdmin`). Body: `slotNumber` (required, max 64 chars), `position` (`{ x, y }` or `{ row, column }`), optional `slot_type`, `status`. Validates via `normalizeSlotPosition` and `canAddSlotToZone` (capacity + no duplicate grid position); persists with `saveLotWithRetry`. Returns 201 with created slot including `zone_id`. |
+| `updateSlot`            | PATCH  | `/:zone_id/slots/:slot_id`                     | Update slot status, slot_type, or isOccupied; allowlisted values only. |
 
 ### Core logic and execution flow
 
@@ -43,7 +44,8 @@
 - **updateZone:** Load lot (mutable). `findIndex` on `lot.zones` by zone_id or zoneID → 404 if not found. Allowlist update: `zoneName, floor, totalSpace, gates` only (mapLayout is not updatable; layout/slots set at createZone or via PATCH slot). Set `lastUpdated`; save → 200 + updated zone.
 - **deleteZone:** Same index lookup → `lot.zones.splice(zIndex, 1)` → save → 200.
 - **getSlots:** Load lot lean → get zone via `getZoneFromLot` → 404 if no zone → read `zone.mapLayout.slots`, map with `effectiveSlotId` → 200 + data.
-- **updateSlot:** Load lot (mutable). Find zone index, then slot index (match by slot_id, slotNumber, or slotID). Allowlist: status ∈ {available, unavailable, reserved}, slot_type ∈ SLOT_TYPES, isOccupied boolean. Set slot_id if missing via `effectiveSlotId`; lastUpdated on zone; save → 200 + updated slot.
+- **createSlotStandalone:** Validate slotNumber (required, trim, length ≤ 64), position via `normalizeSlotPosition(body)` (returns `{ row, column }` or null), optional slot_type/status. Load lot (mutable). 404 if not found; if `lot.status === 'archived'` return 404 "Zone not found or lot is archived". Get zone via `getZoneFromLot`. Call `canAddSlotToZone(lot, zone, position)` (capacity + no duplicate position). Build newSlot, push to `zone.mapLayout.slots`, set zone lastUpdated. `saveLotWithRetry(lot, reapplyFn)`. 201 with `data: { ...newSlot, slot_id, zone_id }` or 409 on ConcurrentModificationError.
+- **updateSlot:** Load lot (mutable). Find zone index, then slot index (match by slot_id, slotNumber, or slotID). Allowlist: status ∈ {available, unavailable, reserved}, slot_type ∈ SLOT_TYPES, isOccupied boolean. Set slot_id if missing via `effectiveSlotId`; lastUpdated on zone; save → 200 + updated slot. (Note: updateSlot uses atomic `Lot.updateOne` + arrayFilters; createSlotStandalone uses saveLotWithRetry.)
 
 ### Key patterns
 
@@ -60,8 +62,8 @@
 
 ### Security and performance
 
-- **Auth:** Routes mounted as `app.use("/api/lots/:lot_id/zones", authenticate, zoneRoutes)` so all handlers require authentication.
-- **Concurrency:** No optimistic locking; last write wins. High contention on the same lot could cause lost updates (acceptable for many admin/config workflows).
+- **Auth:** Routes mounted as `app.use("/api/lots/:lot_id/zones", authenticate, zoneRoutes)` so all handlers require authentication. **POST `/:zone_id/slots`** (createSlotStandalone) additionally uses `requireAdmin` in zoneRoutes, so only admin users can create slots.
+- **Concurrency:** Zone-level mutations (createZone, createSlotStandalone, updateZone, deleteZone) use `saveLotWithRetry` (optimistic retry on VersionError; 409 on repeated conflict). updateSlot uses atomic `Lot.updateOne` + arrayFilters. High contention on the same lot can still yield 409 for zone/slot creation (acceptable for admin workflows).
 - **Document size:** Entire Lot (with all zones/slots) is loaded and saved on every zone/slot mutation; large lots may be slow.
 
 ---
@@ -73,20 +75,23 @@
 | Dependency | Type | Usage |
 |------------|------|--------|
 | `../models/Lot` | Internal | Mongoose model; zones/slots are embedded (ZoneSchema, MapLayoutSchema, SlotSchema). Used for findOne, in-place edits, save. |
-| `../lib/lotHelpers` | Internal | `getZoneFromLot(lot, zoneId)`, `getSlotFromZone(zone, slotId)`, `effectiveZoneId(zone)`, `effectiveSlotId(slot)` for resolve and stable ID in responses. |
+| `../lib/lotHelpers` | Internal | `getZoneFromLot(lot, zoneId)`, `getSlotFromZone(zone, slotId)`, `effectiveZoneId(zone)`, `effectiveSlotId(slot)` for resolve and stable ID in responses. `normalizeSlotPosition(body)` and `canAddSlotToZone(lot, zone, position)` for standalone slot creation validation. |
+| `../lib/lotConcurrency` | Internal | `saveLotWithRetry(lot, reapplyFn)` and `ConcurrentModificationError` used by createZone, createSlotStandalone, updateZone, deleteZone. `slotArrayFilters(zone_id, slot_id)` for atomic updateSlot. |
 
 ### lotHelpers (depth 2)
 
 - **getZoneFromLot:** Finds zone by `zone_id` or `zoneID.toString()`.
 - **getSlotFromZone:** Finds slot by `slot_id`, `slotNumber`, or `slotID.toString()`.
 - **effectiveZoneId / effectiveSlotId:** Return zone_id/slot_id string for API (prefer zone_id/slot_id, fallback to zoneID/slotID/slotNumber).
-- lotHelpers itself requires `../models/Lot` (for `resolveLotZoneSlot`, `resolveLotZone`; not used by ZoneController directly).
+- **normalizeSlotPosition(body):** Maps request `position` (`{ x, y }` or `{ row, column }`) to `{ row, column }` for slot schema; returns null if invalid.
+- **canAddSlotToZone(lot, zone, position):** Returns `{ ok: true }` or `{ ok: false, reason }`; enforces total slots in lot &lt; lot.capacity and no duplicate (row, column) in the zone.
+- lotHelpers itself requires `../models/Lot` (for `resolveLotZoneSlot`, `resolveLotZone`, etc.; ZoneController does not call those directly).
 
 ### Outgoing (who uses ZoneController)
 
 | Consumer | Usage |
 |----------|--------|
-| `backend/routes/zoneRoutes.js` | Mounts all seven handlers; also mounts `occupancyRoutes` at `/:zone_id/slots/:slot_id/occupancy` (GET/POST occupancy — OccupancyController). |
+| `backend/routes/zoneRoutes.js` | Mounts getZones, createZone, getZoneById, updateZone, deleteZone, getSlots, **createSlotStandalone** (POST `/:zone_id/slots` with `requireAdmin`), updateSlot; also mounts `occupancyRoutes` at `/:zone_id/slots/:slot_id/occupancy` (GET/POST occupancy — OccupancyController). |
 | `backend/server.js` | `app.use("/api/lots/:lot_id/zones", authenticate, zoneRoutes)` so full path is e.g. `/api/lots/:lot_id/zones`, `/api/lots/:lot_id/zones/:zone_id/slots`. |
 
 ### Related (same domain, not direct imports)
@@ -152,6 +157,7 @@ flowchart TB
     GET["GET /"] --> getZones
     POST["POST /"] --> createZone
     GET_slots["GET /:zone_id/slots"] --> getSlots
+    POST_slot["POST /:zone_id/slots (requireAdmin)"] --> createSlotStandalone
     PATCH_slot["PATCH /:zone_id/slots/:slot_id"] --> updateSlot
     occupancy["/:zone_id/slots/:slot_id/occupancy"] --> occupancyRoutes
     GET_z["GET /:zone_id"] --> getZoneById
@@ -176,9 +182,9 @@ flowchart TB
 
 | Field | Value |
 |-------|--------|
-| **Date** | 2025-02-23 |
-| **Depth** | 3 (controller → Lot, lotHelpers → Lot) |
-| **Files touched** | backend/controllers/ZoneController.js, backend/routes/zoneRoutes.js, backend/lib/lotHelpers.js, backend/models/Lot.js, backend/routes/occupancyRoutes.js (referenced), backend/server.js (referenced) |
+| **Date** | 2026-02-24 (updated for createSlotStandalone) |
+| **Depth** | 3 (controller → Lot, lotHelpers, lotConcurrency → Lot) |
+| **Files touched** | backend/controllers/ZoneController.js, backend/routes/zoneRoutes.js, backend/lib/lotHelpers.js, backend/lib/lotConcurrency.js, backend/models/Lot.js, backend/middleware/auth.js (requireAdmin), backend/routes/occupancyRoutes.js (referenced), backend/server.js (referenced) |
 
 ---
 

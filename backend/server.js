@@ -6,10 +6,14 @@ const http = require("http");
 
 const connectDB = require("./mongodb");
 const { authenticate, requireAdmin, authUnlessAdminLogin } = require("./middleware/auth");
+const requestId = require("./middleware/requestId");
+const { errorHandler } = require("./middleware/errorHandler");
+const sessionRateLimiter = require("./middleware/rateLimitSession");
 
 const app = express();
 connectDB();
 
+app.use(requestId);
 app.use(cors());
 app.use(express.json());
 
@@ -44,7 +48,10 @@ app.use("/api/lots", authenticate, lotRoutes);
 app.use("/api/devices", authenticate, deviceRoutes);
 app.use("/api/kiosks", authenticate, kioskRoutes);
 app.use("/api/guidance", authenticate, guidanceRoutes);
-app.use("/api/sessions", authenticate, sessionRoutes);
+app.use("/api/sessions", sessionRateLimiter, authenticate, sessionRoutes);
+
+// Centralized error handler (must be after all routes)
+app.use(errorHandler);
 
 const server = http.createServer(app);
 

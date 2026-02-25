@@ -39,7 +39,12 @@ Slots are always reached through a specific `lot_id` and `zone_id` (and then `sl
 
 ### Slot creation flow
 
-Slots are created **when a zone is created**; there is no standalone "create slot" endpoint today.
+Slots can be created in two ways:
+
+1. **When a zone is created** (initial slots in the zone).
+2. **Standalone:** add a single slot to an existing zone via `POST /api/lots/:lot_id/zones/:zone_id/slots` (admin only).
+
+#### Create zone with optional initial slots
 
 - **Handler:** `createZone` in `ZoneController`
 - **Route:** `POST /api/lots/:lot_id/zones`
@@ -70,7 +75,25 @@ Core logic:
   - On repeated conflict, return 409.
 - Respond 201 with `data: newZone`.
 
-**Implication:** The only way to create slots is by providing them in `mapLayout.slots` when creating a zone.
+#### Standalone slot creation (admin only)
+
+- **Handler:** `createSlotStandalone` in `ZoneController`
+- **Route:** `POST /api/lots/:lot_id/zones/:zone_id/slots` (protected by `authenticate` + `requireAdmin` in zoneRoutes)
+- **Body:**
+  - `slotNumber` (required, string, max 64 chars after trim)
+  - `position` (required): `{ x, y }` or `{ row, column }` (integers; grid coordinates)
+  - `slot_type?` (optional): one of `SLOT_TYPES`
+  - `status?` (optional): `"available" | "unavailable" | "reserved"`
+
+Core logic:
+
+- Validate slotNumber (required, trimmed, length ≤ 64). Validate position via `normalizeSlotPosition(body)` (accepts `{ x, y }` or `{ row, column }`; maps to `{ row, column }`). Validate slot_type and status if present. Return 400 on validation failure.
+- Load lot by `lot_id` (mutable). 404 if not found. If `lot.status === 'archived'`, return 404 with message `"Zone not found or lot is archived"`.
+- Resolve zone via `getZoneFromLot(lot, zone_id)`. 404 if not found.
+- Call `canAddSlotToZone(lot, zone, position)` (in lotHelpers): enforces total slots in lot &lt; `lot.capacity` and no duplicate `(row, column)` in the zone. Return 400 with reason if check fails.
+- Build `newSlot` (slotNumber, slot_type, status, isOccupied: false, position, slot_id generated). Push to `zone.mapLayout.slots` (finding zone index on lot), set zone `lastUpdated`.
+- Persist with `saveLotWithRetry(lot, reapplyFn)` so the same slot is pushed on retry. On `ConcurrentModificationError`, return 409.
+- Respond 201 with `{ message: "Slot created", data: { ...newSlot, slot_id, zone_id } }`.
 
 ---
 
@@ -178,8 +201,10 @@ Zone lifecycle operations (create/update/delete) are persisted through `saveLotW
   - `getZoneFromLot(lot, zone_id)` — resolves a zone by either stable `zone_id` or legacy `zoneID`.
   - `getSlotFromZone(zone, slot_id)` — resolves a slot by either `slot_id` or legacy `slotID`.
   - `effectiveZoneId(zone)` / `effectiveSlotId(slot)` — compute stable IDs used in API responses.
+  - `normalizeSlotPosition(body)` — maps request `position` (`{ x, y }` or `{ row, column }`) to `{ row, column }` for the slot schema; returns null if invalid.
+  - `canAddSlotToZone(lot, zone, position)` — returns `{ ok: true }` or `{ ok: false, reason }`; enforces lot capacity (total slots in lot &lt; lot.capacity) and no duplicate grid position in the zone.
 - `../lib/lotConcurrency`
-  - `saveLotWithRetry(lot, reapplyMutationFn)` — optimistic concurrency helper for zone-level mutations (create/update/delete).
+  - `saveLotWithRetry(lot, reapplyMutationFn)` — optimistic concurrency helper for zone-level and slot-creation mutations (create zone, create slot standalone, update/delete zone).
   - `ConcurrentModificationError` — used to signal repeated version conflicts (409).
   - `slotArrayFilters(zone_id, slot_id)` — builds MongoDB arrayFilters for atomic slot updates.
 
@@ -236,6 +261,47 @@ sequenceDiagram
   end
 ```
 
+### API flow: create slot standalone (admin)
+
+```mermaid
+sequenceDiagram
+  participant C as Client
+  participant R as POST .../zones/:zone_id/slots
+  participant ZC as ZoneController.createSlotStandalone
+  participant LH as lotHelpers
+  participant L as Lot model
+
+  C->>R: POST + { slotNumber, position: {x,y} }
+  R->>ZC: requireAdmin then handler
+  ZC->>ZC: validate slotNumber, position, slot_type, status
+  alt validation fail
+    ZC-->>C: 400
+  end
+  ZC->>L: findOne({ lot_id })
+  L-->>ZC: lot or null
+  alt lot not found or archived
+    ZC-->>C: 404
+  end
+  ZC->>LH: getZoneFromLot(lot, zone_id)
+  LH-->>ZC: zone or null
+  alt zone not found
+    ZC-->>C: 404
+  end
+  ZC->>LH: canAddSlotToZone(lot, zone, position)
+  LH-->>ZC: { ok } or { ok, reason }
+  alt !ok
+    ZC-->>C: 400 reason
+  end
+  ZC->>ZC: build newSlot, push to zone.mapLayout.slots
+  ZC->>L: saveLotWithRetry(lot, reapplyFn)
+  L-->>ZC: saved or 409
+  alt 409
+    ZC-->>C: 409 Concurrent modification
+  else success
+    ZC-->>C: 201 Slot created (data includes zone_id)
+  end
+```
+
 ### API flow: update slot
 
 ```mermaid
@@ -285,9 +351,9 @@ sequenceDiagram
 
 | Field | Value |
 |-------|--------|
-| **Date** | 2026-02-24 |
+| **Date** | 2026-02-24 (updated for standalone slot creation) |
 | **Depth** | 3 (ZoneController → Lot model / helpers / concurrency → MongoDB + consumers) |
-| **Files touched** | backend/controllers/ZoneController.js, backend/controllers/LotController.js, backend/models/Lot.js, backend/lib/lotHelpers.js, backend/lib/lotConcurrency.js |
+| **Files touched** | backend/controllers/ZoneController.js, backend/controllers/LotController.js, backend/models/Lot.js, backend/lib/lotHelpers.js, backend/lib/lotConcurrency.js, backend/routes/zoneRoutes.js (requireAdmin for POST slots) |
 
 ---
 
@@ -298,5 +364,6 @@ sequenceDiagram
 - Add integration tests that cover:
   - Creating zones with slots and then reading them via `GET /zones/:zone_id/slots`.
   - Updating slots via `PATCH` including `status`, `slot_type`, and `isOccupied`.
+  - **Standalone slot creation** via `POST /api/lots/:lot_id/zones/:zone_id/slots` (admin), including capacity and grid-conflict errors.
   - Concurrency scenarios where zone updates and slot updates overlap on the same lot.
 
