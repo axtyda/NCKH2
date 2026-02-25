@@ -71,6 +71,45 @@ describe("ZoneController.createSlotStandalone", () => {
     );
   });
 
+  test("returns 400 when slotNumber exceeds max length (64)", async () => {
+    const req = {
+      params: { lot_id: "LOT1", zone_id: "Z1" },
+      body: { slotNumber: "A".repeat(65), position: { x: 0, y: 0 } },
+    };
+    const res = createMockRes();
+
+    await createSlotStandalone(req, res);
+
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(res.json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: expect.stringMatching(/slotNumber.*at most 64/),
+      })
+    );
+  });
+
+  test("returns 404 when lot is archived", async () => {
+    const req = {
+      params: { lot_id: "LOT1", zone_id: "Z1" },
+      body: { slotNumber: "A1", position: { x: 0, y: 0 } },
+    };
+    const res = createMockRes();
+    jest.spyOn(Lot, "findOne").mockResolvedValue({
+      lot_id: "LOT1",
+      status: "archived",
+      capacity: 10,
+      zones: [{ zone_id: "Z1", mapLayout: { slots: [] } }],
+    });
+
+    await createSlotStandalone(req, res);
+
+    expect(res.status).toHaveBeenCalledWith(404);
+    expect(res.json).toHaveBeenCalledWith(
+      expect.objectContaining({ message: "Zone not found or lot is archived" })
+    );
+    Lot.findOne.mockRestore();
+  });
+
   test("returns 400 when slot_type is invalid", async () => {
     const req = {
       params: { lot_id: "LOT1", zone_id: "Z1" },
@@ -189,6 +228,7 @@ describe("ZoneController.createSlotStandalone", () => {
           isOccupied: false,
           position: { row: 0, column: 0 },
           slot_id: expect.any(String),
+          zone_id: "Z1",
         }),
       })
     );

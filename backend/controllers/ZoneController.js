@@ -252,6 +252,10 @@ const createSlotStandalone = async (req, res) => {
     if (!slotNumber) {
       return res.status(400).json({ message: "slotNumber is required" });
     }
+    const SLOT_NUMBER_MAX_LENGTH = 64;
+    if (slotNumber.length > SLOT_NUMBER_MAX_LENGTH) {
+      return res.status(400).json({ message: `slotNumber must be at most ${SLOT_NUMBER_MAX_LENGTH} characters` });
+    }
 
     const position = normalizeSlotPosition(body);
     if (!position) {
@@ -268,7 +272,7 @@ const createSlotStandalone = async (req, res) => {
     const lot = await Lot.findOne({ lot_id });
     if (!lot) return res.status(404).json({ message: "Lot not found" });
     if (lot.status === "archived") {
-      return res.status(404).json({ message: "Zone not found" });
+      return res.status(404).json({ message: "Zone not found or lot is archived" });
     }
 
     const zone = getZoneFromLot(lot, zone_id);
@@ -316,7 +320,7 @@ const createSlotStandalone = async (req, res) => {
 
     return res.status(201).json({
       message: "Slot created",
-      data: { ...newSlot, slot_id: effectiveSlotId(newSlot) || newSlot.slot_id },
+      data: { ...newSlot, slot_id: effectiveSlotId(newSlot) || newSlot.slot_id, zone_id: zoneIdStable },
     });
   } catch (error) {
     if (error instanceof ConcurrentModificationError) {

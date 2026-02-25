@@ -60,7 +60,8 @@ graph TD
 **How do components communicate?**
 
 - **Endpoint**
-  - `POST /api/zones/:zoneId/slots`
+  - Implemented as **`POST /api/lots/:lot_id/zones/:zone_id/slots`** (lot-scoped to match existing API and to enforce capacity via lot).
+  - Design originally proposed `POST /api/zones/:zoneId/slots`; the deployed path includes `lot_id` for consistency with other zone/slot routes.
   - Creates **exactly one slot per request**; batch slot creation is out of scope for v1.
 - **Request body (example)**
   - `name` / `label` (optional)

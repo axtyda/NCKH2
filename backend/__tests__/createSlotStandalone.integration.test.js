@@ -82,6 +82,7 @@ describe("POST /api/lots/:lot_id/zones/:zone_id/slots (create slot standalone)",
       status: "available",
       isOccupied: false,
       position: { row: 0, column: 0 },
+      zone_id: zoneId,
     });
     expect(res.body.data.slot_id).toBeDefined();
 
