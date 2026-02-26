@@ -1,4 +1,6 @@
-require("dotenv").config();
+const path = require("path");
+// Always load .env from the backend directory, regardless of process.cwd()
+require("dotenv").config({ path: path.join(__dirname, ".env") });
 
 const express = require("express");
 const cors = require("cors");
@@ -22,6 +24,7 @@ app.get("/", (req, res) => {
   res.json({ status: "ok" });
 });
 
+
 // Routes (protected unless noted)
 const membershipRoutes = require("./routes/membershipRoutes");
 const nonMembershipRoutes = require("./routes/nonMembershipRoutes");
@@ -35,6 +38,7 @@ const kioskRoutes = require("./routes/kioskRoutes");
 const guidanceRoutes = require("./routes/guidanceRoutes");
 const layoutTemplateRoutes = require("./routes/layoutTemplateRoutes");
 const sessionRoutes = require("./routes/SessionRoutes");
+const paymentRoutes = require("./routes/paymentRoutes");
 
 app.use("/SystemLog", authenticate, requireAdmin, SystemLogRoute);
 app.use("/api/memberships", authenticate, membershipRoutes);
@@ -49,6 +53,7 @@ app.use("/api/devices", authenticate, deviceRoutes);
 app.use("/api/kiosks", authenticate, kioskRoutes);
 app.use("/api/guidance", authenticate, guidanceRoutes);
 app.use("/api/sessions", sessionRateLimiter, authenticate, sessionRoutes);
+app.use("/api/payments", paymentRoutes);
 
 // Centralized error handler (must be after all routes)
 app.use(errorHandler);

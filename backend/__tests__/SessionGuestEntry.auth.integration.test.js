@@ -45,15 +45,12 @@ afterAll(async () => {
 
 async function createTestLot(extra = {}) {
   const lot = new Lot({
+    lot_id: extra.lot_id || `LOT-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     lotName: "Guest Entry Lot",
     address: "Guest Entry Address",
     capacity: 10,
     ...extra,
   });
-  if (!lot.lot_id) {
-    const suffix = lot._id.toString().slice(-8);
-    lot.lot_id = `LOT${suffix}`;
-  }
   await lot.save();
   return lot;
 }
@@ -104,6 +101,76 @@ describe("Session guest-entry RBAC", () => {
       })
       .expect(403);
   });
-}
-);
+});
+
+describe("Session exit atomic cash flow", () => {
+  test("kiosk can complete atomic exit with cash_drawer_confirmed", async () => {
+    const lot = await createTestLot();
+    const user = await createGuestUser();
+
+    const entryRes = await request(appKiosk)
+      .post("/api/sessions/guest-entry")
+      .send({
+        RFID: "RFID-GUEST-EXIT",
+        user_id: user.user_id,
+        lot_id: lot.lot_id,
+      })
+      .expect(201);
+
+    const sessionId = entryRes.body.data.session_id;
+
+    const exitRes = await request(appKiosk)
+      .post(`/api/sessions/${sessionId}/exit`)
+      .send({
+        amount: 50000,
+        payment_method: "cash",
+        payment_data: {
+          cash_drawer_confirmed: true,
+          confirmed_by: "kiosk-operator-1",
+          amount: 50000,
+        },
+      })
+      .expect(200);
+
+    expect(exitRes.body.message).toBe("Exit completed");
+    expect(exitRes.body.data.status).toBe("complete");
+    expect(exitRes.body.data.bill.status).toBe("paid");
+    expect(exitRes.body.data.bill.receipt).toMatchObject({
+      provider: "cash",
+      confirmed_via: "cash_drawer",
+    });
+  });
+
+  test("exit with payment_method=cash but without cash_drawer_confirmed is rejected", async () => {
+    const lot = await createTestLot();
+    const user = await createGuestUser();
+
+    const entryRes = await request(appKiosk)
+      .post("/api/sessions/guest-entry")
+      .send({
+        RFID: "RFID-GUEST-EXIT-NO-CONFIRM",
+        user_id: user.user_id,
+        lot_id: lot.lot_id,
+      })
+      .expect(201);
+
+    const sessionId = entryRes.body.data.session_id;
+
+    const exitRes = await request(appKiosk)
+      .post(`/api/sessions/${sessionId}/exit`)
+      .send({
+        amount: 50000,
+        payment_method: "cash",
+        payment_data: {},
+      })
+      .expect(400);
+
+    expect(exitRes.body.message).toMatch(/cash_drawer_confirmed/i);
+
+    const sessionFromDb = await Session.findOne({ session_id: sessionId });
+    expect(sessionFromDb.status).toBe("ongoing");
+    expect(sessionFromDb.bill.status).toBe("unpaid");
+  });
+});
+
 

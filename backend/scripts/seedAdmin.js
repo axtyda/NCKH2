@@ -1,7 +1,16 @@
 /**
- * One-time script to create the first test admin (no auth required).
+ * One-time script to create the first admin user (no auth required).
  * Run from backend folder: node scripts/seedAdmin.js
- * Change the credentials below before running, or set env vars.
+ *
+ * Configure credentials via env vars (see backend/.env.example):
+ *   SEED_ADMIN_USER
+ *   SEED_ADMIN_PASSWORD
+ *   SEED_ADMIN_FULL_NAME
+ *   SEED_ADMIN_PHONE
+ *   SEED_ADMIN_EMAIL
+ *   SEED_ADMIN_ADDRESS
+ *   SEED_ADMIN_SEX
+ *   SEED_ADMIN_DOB
  */
 require("dotenv").config();
 const mongoose = require("mongoose");
@@ -36,7 +45,9 @@ async function seed() {
   console.log("  user_name:", admin.user_name);
   console.log("  admin_id:", admin.admin_id);
   console.log("  profile.email:", admin.profile?.email);
-  console.log("  (password is either in .env or default as 'admin123')");
+  console.log(
+    "  (password comes from SEED_ADMIN_PASSWORD, or defaults to 'admin123' for development)"
+  );
   process.exit(0);
 }
 

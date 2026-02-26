@@ -6,12 +6,48 @@ const Lot = require('../models/Lot');
 const { parseLimit, parsePage } = require('../lib/pagination');
 const logger = require('../lib/logger');
 const SessionService = require('../services/SessionService');
+const PaymentService = require('../services/PaymentService');
+const { isValidMethod, isGatewayMethod, isCashMethod } = require('../services/payments/paymentServiceInterface');
 
 /** Allowed sort fields for getAllSessions (user-controlled sort_by is validated against this). */
 const ALLOWED_SORT_FIELDS = ['createdAt', 'updatedAt', 'start_time', 'end_time', 'session_id', 'status'];
 
 /** Fields to exclude from list queries to reduce payload (events and media can be large). */
 const LIST_SELECT_EXCLUDE = '-events -media';
+
+/** Exclude sensitive user fields when attaching user to session responses (e.g. list, lookup-by-plate, lookup-by-rfid). */
+const USER_SAFE_SELECT = '-password';
+
+/** session_id format: SES + alphanumeric (e.g. SESa1b2c3d4). Max length to prevent abuse. */
+const SESSION_ID_REGEX = /^SES[a-zA-Z0-9]+$/;
+const SESSION_ID_MAX_LEN = 32;
+
+/** Only these fields may be set via PUT /:session_id (prevents mass-assignment of status, bill, end_time, etc.). */
+const ALLOWED_UPDATE_FIELDS = ['license_plate', 'gate_id', 'device_id', 'review', 'anpr', 'media'];
+
+const { ApiError } = require('../middleware/errorHandler');
+
+/**
+ * Validate session_id param: format and length. Returns error message or null if valid.
+ */
+function validateSessionId(session_id) {
+  if (!session_id || typeof session_id !== 'string') return 'Missing or invalid session_id';
+  const trimmed = session_id.trim();
+  if (trimmed.length > SESSION_ID_MAX_LEN) return 'session_id too long';
+  if (!SESSION_ID_REGEX.test(trimmed)) return 'session_id must match format SES + alphanumeric';
+  return null;
+}
+
+/**
+ * Resource-level authorization: admin and kiosk may act on any session; other roles only on their own (session.user_id === req.user.id).
+ * Returns true if allowed, false otherwise (caller should respond 403).
+ */
+function canAccessSession(req, session) {
+  const role = req.user && req.user.role;
+  if (role === 'admin' || role === 'kiosk') return true;
+  const sessionUserId = session && (session.user_id || (session.toObject && session.toObject().user_id));
+  return !!req.user && req.user.id != null && String(sessionUserId) === String(req.user.id);
+}
 
 // Helper: append event to session (mutates session.events)
 function pushSessionEvent(session, type, payload = {}) {
@@ -29,6 +65,27 @@ async function decrementLotOngoingCount(lotId, mongoSession = null) {
     opts
   );
   return lot;
+}
+
+/** Run callback with a Mongo session/transaction when supported; fallback to no transaction on standalone (e.g. local dev). */
+async function runWithOptionalTransaction(callback) {
+  const mongoSession = await mongoose.startSession();
+  try {
+    await mongoSession.withTransaction(async () => {
+      await callback(mongoSession);
+    });
+  } catch (err) {
+    const isTransactionNotSupported =
+      err.name === 'MongoServerError' &&
+      (err.code === 20 || /Transaction numbers are only allowed on a replica set/.test(err.message || ''));
+    if (isTransactionNotSupported) {
+      await callback(null);
+    } else {
+      throw err;
+    }
+  } finally {
+    mongoSession.endSession();
+  }
 }
 
 // Helper: atomically increment lot ongoing_count only if under capacity. Returns lot or null if full.
@@ -52,7 +109,7 @@ async function attachUserAndLotToSessions(sessions) {
   const lotIds = [...new Set(sessions.map(s => s.lot_id).filter(Boolean))];
 
   const [users, lots] = await Promise.all([
-    userIds.length ? User.find({ user_id: { $in: userIds } }).lean() : [],
+    userIds.length ? User.find({ user_id: { $in: userIds } }).select(USER_SAFE_SELECT).lean() : [],
     lotIds.length ? Lot.find({ lot_id: { $in: lotIds } }).lean() : []
   ]);
 
@@ -107,17 +164,34 @@ const createSession = async (req, res, next) => {
       membershipActiveAtEntry = SessionService.isMembershipActive(user);
     }
 
-    // Concurrent entry prevention: reject if user already has an ongoing session in this lot
-    const existingSession = await Session.findOne({
-      user_id: user.user_id,
-      lot_id: lot.lot_id,
-      status: 'ongoing'
-    });
-    if (existingSession) {
-      return res.status(409).json({
-        message: 'User already has an active session in this lot',
-        data: { existing_session_id: existingSession.session_id }
+    // Concurrent entry prevention:
+    // - Guest flow: enforce at most one ongoing session per (RFID, lot)
+    // - Member/auto flows: enforce at most one ongoing session per (user_id, lot)
+    let existingSession;
+    if (entryMode === 'guest') {
+      existingSession = await Session.findOne({
+        RFID: sessionData.RFID,
+        lot_id: lot.lot_id,
+        status: 'ongoing'
       });
+      if (existingSession) {
+        return res.status(409).json({
+          message: 'Card already has an active session in this lot',
+          data: { existing_session_id: existingSession.session_id }
+        });
+      }
+    } else {
+      existingSession = await Session.findOne({
+        user_id: user.user_id,
+        lot_id: lot.lot_id,
+        status: 'ongoing'
+      });
+      if (existingSession) {
+        return res.status(409).json({
+          message: 'User already has an active session in this lot',
+          data: { existing_session_id: existingSession.session_id }
+        });
+      }
     }
 
     // Atomic capacity: increment lot.ongoing_count only if under capacity (prevents race condition)
@@ -160,7 +234,7 @@ const createSession = async (req, res, next) => {
       data: resp
     });
   } catch (error) {
-    // Handle race conditions on the unique (user_id, lot_id, status='ongoing') index
+    // Handle race conditions on the unique (user_id, lot_id, RFID, status='ongoing') index
     if (error && error.code === 11000) {
       logger.warn('Create session duplicate ongoing session conflict', {
         requestId: req.id,
@@ -169,7 +243,7 @@ const createSession = async (req, res, next) => {
         error: error.message
       });
       return res.status(409).json({
-        message: 'User already has an active session in this lot'
+        message: 'Active session already exists in this lot'
       });
     }
     logger.error('Create session error', { requestId: req.id, error: error.message, stack: error.stack });
@@ -195,6 +269,10 @@ const getAllSessions = async (req, res, next) => {
     if (status) query.status = status;
     if (user_id) query.user_id = user_id;
     if (lot_id) query.lot_id = lot_id;
+    // Resource-level: non-admin/non-kiosk see only their own sessions
+    if (req.user && req.user.role !== 'admin' && req.user.role !== 'kiosk') {
+      query.user_id = req.user.id;
+    }
 
     const sort_by = typeof rawSortBy === 'string' && ALLOWED_SORT_FIELDS.includes(rawSortBy)
       ? rawSortBy
@@ -234,13 +312,15 @@ const getSessionBySessionId = async (req, res, next) => {
   try {
     logger.info('Get session by id', { requestId: req.id, method: req.method, path: req.originalUrl });
     const { session_id } = req.params;
-    if (!session_id) {
-      return res.status(400).json({ message: 'Missing session_id parameter' });
-    }
+    const sidErr = validateSessionId(session_id);
+    if (sidErr) return res.status(400).json({ message: sidErr });
 
     const session = await Session.findOne({ session_id });
     if (!session) {
       return res.status(404).json({ message: 'Session not found' });
+    }
+    if (!canAccessSession(req, session)) {
+      return res.status(403).json({ message: 'Not authorized to access this session' });
     }
 
     // attach user & lot
@@ -263,38 +343,34 @@ const getSessionBySessionId = async (req, res, next) => {
   }
 };
 
-// Update Session
+// Update Session (allowlisted fields only; prevents mass-assignment of status, bill, end_time)
 const updateSession = async (req, res, next) => {
   try {
     logger.info('Update session', { requestId: req.id, method: req.method, path: req.originalUrl });
     const { session_id } = req.params;
     const updateData = req.body || {};
 
-    if (!session_id) {
-      return res.status(400).json({ message: 'Missing session_id parameter' });
-    }
+    const sidErr = validateSessionId(session_id);
+    if (sidErr) return res.status(400).json({ message: sidErr });
 
     const existingSession = await Session.findOne({ session_id });
     if (!existingSession) {
       return res.status(404).json({ message: 'Session not found' });
     }
-
-    // Prevent changing complete -> ongoing
-    if (existingSession.status === 'complete' && updateData.status === 'ongoing') {
-      return res.status(400).json({ message: 'Cannot change completed session back to ongoing' });
+    if (!canAccessSession(req, existingSession)) {
+      return res.status(403).json({ message: 'Not authorized to access this session' });
     }
 
-    // If updating user_id or lot_id, validate existence using custom id fields
-    if (updateData.user_id && updateData.user_id !== existingSession.user_id) {
+    // Only admin/kiosk may change user_id or lot_id; validate existence when allowed
+    const isPrivileged = req.user && (req.user.role === 'admin' || req.user.role === 'kiosk');
+    if (isPrivileged && updateData.user_id && updateData.user_id !== existingSession.user_id) {
       const user = await User.findOne({ user_id: updateData.user_id });
       if (!user) {
         return res.status(404).json({ message: 'User not found' });
       }
-      // normalize stored value
       existingSession.user_id = user.user_id;
     }
-
-    if (updateData.lot_id && updateData.lot_id !== existingSession.lot_id) {
+    if (isPrivileged && updateData.lot_id && updateData.lot_id !== existingSession.lot_id) {
       const lot = await Lot.findOne({ lot_id: updateData.lot_id });
       if (!lot) {
         return res.status(404).json({ message: 'Lot not found' });
@@ -302,11 +378,13 @@ const updateSession = async (req, res, next) => {
       existingSession.lot_id = lot.lot_id;
     }
 
-    // Apply other updates (avoid changing session_id)
+    // Apply only allowlisted fields (no status, bill, end_time, events, etc.)
     Object.keys(updateData).forEach(key => {
       if (key === 'session_id') return;
-      if (key === 'user_id' || key === 'lot_id') return; // already handled
-      existingSession[key] = updateData[key];
+      if (key === 'user_id' || key === 'lot_id') return; // already handled above when privileged
+      if (ALLOWED_UPDATE_FIELDS.includes(key)) {
+        existingSession[key] = updateData[key];
+      }
     });
 
     // Save to trigger pre('save') validations (end_time vs start_time, receipt rules)
@@ -337,13 +415,15 @@ const deleteSession = async (req, res, next) => {
   try {
     logger.info('Delete session', { requestId: req.id, method: req.method, path: req.originalUrl });
     const { session_id } = req.params;
-    if (!session_id) {
-      return res.status(400).json({ message: 'Missing session_id parameter' });
-    }
+    const sidErr = validateSessionId(session_id);
+    if (sidErr) return res.status(400).json({ message: sidErr });
 
     const session = await Session.findOne({ session_id });
     if (!session) {
       return res.status(404).json({ message: 'Session not found' });
+    }
+    if (!canAccessSession(req, session)) {
+      return res.status(403).json({ message: 'Not authorized to access this session' });
     }
 
     if (session.status === 'ongoing') {
@@ -378,13 +458,15 @@ const attachPlate = async (req, res, next) => {
     const { session_id } = req.params;
     const { license_plate, anpr = {}, media = {}, gate_id, device_id } = req.body || {};
 
-    if (!session_id) {
-      return res.status(400).json({ message: 'Missing session_id parameter' });
-    }
+    const sidErr = validateSessionId(session_id);
+    if (sidErr) return res.status(400).json({ message: sidErr });
 
     const session = await Session.findOne({ session_id });
     if (!session) {
       return res.status(404).json({ message: 'Session not found' });
+    }
+    if (!canAccessSession(req, session)) {
+      return res.status(403).json({ message: 'Not authorized to access this session' });
     }
 
     if (license_plate) {
@@ -443,13 +525,15 @@ const calculateExitBill = async (req, res, next) => {
     const { session_id } = req.params;
     const { amount, rate_per_hour, media = {} } = req.body || {};
 
-    if (!session_id) {
-      return res.status(400).json({ message: 'Missing session_id parameter' });
-    }
+    const sidErr = validateSessionId(session_id);
+    if (sidErr) return res.status(400).json({ message: sidErr });
 
     const session = await Session.findOne({ session_id });
     if (!session) {
       return res.status(404).json({ message: 'Session not found' });
+    }
+    if (!canAccessSession(req, session)) {
+      return res.status(403).json({ message: 'Not authorized to access this session' });
     }
 
     if (session.status === 'complete') {
@@ -521,19 +605,22 @@ const calculateExitBill = async (req, res, next) => {
 };
 
 // Process payment for a session (idempotent when idempotency_key is provided)
+// Gateway (card/QR): returns payment_url only; session marked paid via webhook. Cash: requires cash_drawer_confirmed, then marks paid.
 const processPayment = async (req, res, next) => {
   try {
     logger.info('Process payment', { requestId: req.id, method: req.method, path: req.originalUrl });
     const { session_id } = req.params;
     const { method, payment_data = {}, idempotency_key } = req.body || {};
 
-    if (!session_id) {
-      return res.status(400).json({ message: 'Missing session_id parameter' });
-    }
+    const sidErr = validateSessionId(session_id);
+    if (sidErr) return res.status(400).json({ message: sidErr });
 
     const session = await Session.findOne({ session_id });
     if (!session) {
       return res.status(404).json({ message: 'Session not found' });
+    }
+    if (!canAccessSession(req, session)) {
+      return res.status(403).json({ message: 'Not authorized to access this session' });
     }
 
     if (session.status === 'complete') {
@@ -573,40 +660,84 @@ const processPayment = async (req, res, next) => {
       }
     }
 
-    let paymentResult = { covered_by_membership: true };
-    if (!membershipActive) {
-      if (!method || !['card', 'cash', 'qr', 'nfc', 'visa', 'local_bank'].includes(method)) {
-        return res.status(400).json({ message: 'Invalid or missing payment method' });
-      }
-      paymentResult = {
-        success: true,
-        transaction_id: `TXN-${Date.now()}`,
-        gateway_response: payment_data
-      };
-      session.bill.receipt = {
-        amount: session.bill.amount,
-        method,
-        transaction_id: paymentResult.transaction_id,
-        createdAt: new Date()
-      };
+    if (membershipActive) {
+      session.bill.status = 'paid';
+      pushSessionEvent(session, 'payment_received', { method: 'membership' });
+      await session.save();
+      return res.status(200).json({
+        message: 'Payment processed successfully',
+        data: {
+          session_id: session.session_id,
+          bill: session.bill,
+          payment_result: { covered_by_membership: true }
+        }
+      });
     }
 
-    session.bill.status = 'paid';
-    if (idempotency_key) {
-      if (!session.payment_idempotency_keys) session.payment_idempotency_keys = [];
-      session.payment_idempotency_keys.push(idempotency_key);
+    if (!method || !isValidMethod(method)) {
+      return res.status(400).json({ message: 'Invalid or missing payment method' });
     }
-    pushSessionEvent(session, 'payment_received', { method: method || 'membership' });
-    await session.save();
 
-    return res.status(200).json({
-      message: 'Payment processed successfully',
-      data: {
-        session_id: session.session_id,
-        bill: session.bill,
-        payment_result: paymentResult
+    // Gateway (card/QR): initiate only; return payment_url; session not marked paid until webhook
+    if (isGatewayMethod(method)) {
+      try {
+        const result = await PaymentService.initiate(session, method, payment_data);
+        return res.status(200).json({
+          message: 'Payment initiated; complete payment at gateway then session will be updated via webhook',
+          data: {
+            payment_url: result.payment_url,
+            session_id: result.session_id,
+            provider: result.provider
+          }
+        });
+      } catch (err) {
+        logger.warn('Payment initiate failed', { requestId: req.id, error: err.message });
+        const status = err.message && err.message.includes('config') ? 503 : 502;
+        return res.status(status).json({ message: err.message || 'Payment gateway unavailable' });
       }
-    });
+    }
+
+    // Cash: require cash drawer confirmation; then mark session paid
+    if (isCashMethod(method)) {
+      if (payment_data.amount != null) {
+        const billAmount = PaymentService.getBillAmount(session);
+        const payAmount = Number(payment_data.amount);
+        if (!Number.isNaN(payAmount) && Math.round(payAmount) !== Math.round(billAmount)) {
+          return res.status(400).json({ message: 'Payment amount does not match session bill amount' });
+        }
+      }
+      try {
+        const result = PaymentService.confirmCash(session, method, payment_data);
+        session.bill.receipt = {
+          amount: session.bill.amount,
+          method,
+          transaction_id: result.transaction_id,
+          createdAt: new Date(),
+          provider: 'cash',
+          confirmed_via: 'cash_drawer',
+          ...(result.confirmed_by && { confirmed_by: result.confirmed_by })
+        };
+        session.bill.status = 'paid';
+        if (idempotency_key) {
+          if (!session.payment_idempotency_keys) session.payment_idempotency_keys = [];
+          session.payment_idempotency_keys.push(idempotency_key);
+        }
+        pushSessionEvent(session, 'payment_received', { method: 'cash' });
+        await session.save();
+        return res.status(200).json({
+          message: 'Payment processed successfully',
+          data: {
+            session_id: session.session_id,
+            bill: session.bill,
+            payment_result: { success: true, transaction_id: result.transaction_id }
+          }
+        });
+      } catch (err) {
+        return res.status(400).json({ message: err.message || 'Cash payment requires cash drawer confirmation' });
+      }
+    }
+
+    return res.status(400).json({ message: 'Invalid or missing payment method' });
   } catch (error) {
     logger.error('Process payment error', { requestId: req.id, error: error.message, stack: error.stack });
     next(error);
@@ -619,13 +750,15 @@ const completeSession = async (req, res, next) => {
     logger.info('Complete session', { requestId: req.id, method: req.method, path: req.originalUrl });
     const { session_id } = req.params;
 
-    if (!session_id) {
-      return res.status(400).json({ message: 'Missing session_id parameter' });
-    }
+    const sidErr = validateSessionId(session_id);
+    if (sidErr) return res.status(400).json({ message: sidErr });
 
     const session = await Session.findOne({ session_id });
     if (!session) {
       return res.status(404).json({ message: 'Session not found' });
+    }
+    if (!canAccessSession(req, session)) {
+      return res.status(403).json({ message: 'Not authorized to access this session' });
     }
 
     if (session.status === 'complete') {
@@ -640,16 +773,11 @@ const completeSession = async (req, res, next) => {
     session.status = 'complete';
     pushSessionEvent(session, 'completed', { gate_id: session.gate_id });
 
-    const mongoSession = await mongoose.startSession();
     let lotAfter = null;
-    try {
-      await mongoSession.withTransaction(async () => {
-        await session.save({ session: mongoSession });
-        lotAfter = await decrementLotOngoingCount(session.lot_id, mongoSession);
-      });
-    } finally {
-      mongoSession.endSession();
-    }
+    await runWithOptionalTransaction(async (mongoSession) => {
+      await session.save(mongoSession ? { session: mongoSession } : {});
+      lotAfter = await decrementLotOngoingCount(session.lot_id, mongoSession);
+    });
 
     logger.info('Session completed successfully', {
       requestId: req.id,
@@ -707,14 +835,72 @@ const lookupByPlate = async (req, res, next) => {
   }
 };
 
+// Lookup ongoing session(s) by RFID (verification at exit, without changing state).
+// Unknown RFID returns same shape as "valid RFID but no session" to avoid enumeration (200 + empty data).
+const lookupByRfid = async (req, res, next) => {
+  try {
+    logger.info('Lookup by RFID', { requestId: req.id, method: req.method, path: req.originalUrl });
+    const { rfid, lot_id } = req.query || {};
+
+    if (!rfid || !String(rfid).trim()) {
+      return res.status(400).json({ message: 'rfid query required' });
+    }
+
+    const cardValue = String(rfid).trim();
+    let user;
+    try {
+      user = await SessionService.resolveUserFromRfid(cardValue);
+    } catch (err) {
+      // Do not leak whether RFID is valid: only for "unknown card" return same shape as "no session"
+      if (err && err.name === 'ApiError' && err.message === 'Unknown RFID card') {
+        return res.status(200).json({
+          message: 'No ongoing session for this RFID',
+          data: []
+        });
+      }
+      throw err;
+    }
+
+    const query = {
+      status: 'ongoing',
+      user_id: user.user_id
+    };
+    if (lot_id) {
+      query.lot_id = lot_id;
+    }
+
+    const sessions = await Session.find(query)
+      .select(LIST_SELECT_EXCLUDE)
+      .lean();
+
+    const populated = await attachUserAndLotToSessions(sessions);
+    const hasSessions = Array.isArray(populated) && populated.length > 0;
+
+    return res.status(200).json({
+      message: hasSessions ? 'Ongoing sessions found for RFID' : 'No ongoing session for this RFID',
+      data: populated
+    });
+  } catch (error) {
+    logger.error('Lookup by RFID error', { requestId: req.id, error: error.message, stack: error.stack });
+    next(error);
+  }
+};
+
 // Staff override: complete session without normal payment (lost card, dispute, etc.)
 const exitOverride = async (req, res, next) => {
   try {
     logger.info('Exit override', { requestId: req.id, method: req.method, path: req.originalUrl });
     const { session_id } = req.params;
     const { reason, admin_id, amount_paid } = req.body || {};
+
+    const sidErr = validateSessionId(session_id);
+    if (sidErr) return res.status(400).json({ message: sidErr });
+
     const session = await Session.findOne({ session_id });
     if (!session) return res.status(404).json({ message: 'Session not found' });
+    if (!canAccessSession(req, session)) {
+      return res.status(403).json({ message: 'Not authorized to access this session' });
+    }
     if (session.status === 'complete') {
       return res.status(400).json({ message: 'Session already completed' });
     }
@@ -723,16 +909,11 @@ const exitOverride = async (req, res, next) => {
     if (session.bill) session.bill.status = 'paid';
     pushSessionEvent(session, 'exit_override', { reason, admin_id, amount_paid });
 
-    const mongoSession = await mongoose.startSession();
     let lotAfter = null;
-    try {
-      await mongoSession.withTransaction(async () => {
-        await session.save({ session: mongoSession });
-        lotAfter = await decrementLotOngoingCount(session.lot_id, mongoSession);
-      });
-    } finally {
-      mongoSession.endSession();
-    }
+    await runWithOptionalTransaction(async (mongoSession) => {
+      await session.save(mongoSession ? { session: mongoSession } : {});
+      lotAfter = await decrementLotOngoingCount(session.lot_id, mongoSession);
+    });
 
     logger.info('Session completed via exit override', {
       requestId: req.id,
@@ -758,9 +939,23 @@ const exitFlow = async (req, res, next) => {
   try {
     logger.info('Exit flow', { requestId: req.id, method: req.method, path: req.originalUrl });
     const { session_id } = req.params;
-    const { rate_per_hour, amount, payment_method, idempotency_key, exit_media = {} } = req.body || {};
+    const {
+      rate_per_hour,
+      amount,
+      payment_method,
+      payment_data = {},
+      idempotency_key,
+      exit_media = {}
+    } = req.body || {};
+
+    const sidErr = validateSessionId(session_id);
+    if (sidErr) return res.status(400).json({ message: sidErr });
+
     const session = await Session.findOne({ session_id });
     if (!session) return res.status(404).json({ message: 'Session not found' });
+    if (!canAccessSession(req, session)) {
+      return res.status(403).json({ message: 'Not authorized to access this session' });
+    }
     if (session.status === 'complete') {
       return res.status(400).json({ message: 'Session already completed' });
     }
@@ -812,25 +1007,63 @@ const exitFlow = async (req, res, next) => {
       session.media.exit_image_taken_at = exit_media.exit_image_taken_at || new Date();
     }
 
-    if (!membershipActive && computedAmount > 0 && (!session.bill || session.bill.status !== 'paid')) {
-      const method = payment_method || 'cash';
-      if (idempotency_key && (session.payment_idempotency_keys || []).includes(idempotency_key)) {
-        // already paid in a previous call
-      } else {
-        session.bill.receipt = {
-          amount: computedAmount,
-          method,
-          transaction_id: `TXN-${Date.now()}`,
-          createdAt: new Date()
-        };
-        session.bill.status = 'paid';
-        if (idempotency_key) {
-          session.payment_idempotency_keys = session.payment_idempotency_keys || [];
-          session.payment_idempotency_keys.push(idempotency_key);
-        }
-        pushSessionEvent(session, 'payment_received', { method });
+    const billAlreadyPaid = !!(session.bill && session.bill.status === 'paid');
+
+    if (!membershipActive && computedAmount > 0 && !billAlreadyPaid) {
+      if (!payment_method) {
+        return res.status(400).json({ message: 'payment_method required when bill is unpaid' });
       }
-    } else if (membershipActive) {
+
+      if (isGatewayMethod(payment_method)) {
+        return res.status(400).json({
+          message: 'Bill is unpaid; complete gateway payment first then retry exit'
+        });
+      }
+
+      if (!isCashMethod(payment_method)) {
+        return res.status(400).json({
+          message: 'Unsupported payment_method for exit; use cash or complete payment first'
+        });
+      }
+
+      if (idempotency_key && (session.payment_idempotency_keys || []).includes(idempotency_key)) {
+        // already confirmed in a previous atomic exit call – nothing to do
+      } else {
+        // Optional safety: if client sends an amount, ensure it matches the bill
+        if (payment_data.amount != null) {
+          const billAmount = PaymentService.getBillAmount(session);
+          const payAmount = Number(payment_data.amount);
+          if (!Number.isNaN(payAmount) && Math.round(payAmount) !== Math.round(billAmount)) {
+            return res
+              .status(400)
+              .json({ message: 'Payment amount does not match session bill amount' });
+          }
+        }
+
+        try {
+          const result = PaymentService.confirmCash(session, payment_method, payment_data);
+          session.bill.receipt = {
+            amount: computedAmount,
+            method: payment_method,
+            transaction_id: result.transaction_id,
+            createdAt: new Date(),
+            provider: 'cash',
+            confirmed_via: 'cash_drawer',
+            ...(result.confirmed_by && { confirmed_by: result.confirmed_by })
+          };
+          session.bill.status = 'paid';
+          if (idempotency_key) {
+            session.payment_idempotency_keys = session.payment_idempotency_keys || [];
+            session.payment_idempotency_keys.push(idempotency_key);
+          }
+          pushSessionEvent(session, 'payment_received', { method: 'cash' });
+        } catch (err) {
+          return res.status(400).json({
+            message: err.message || 'Cash payment requires cash_drawer_confirmed'
+          });
+        }
+      }
+    } else if (membershipActive && !billAlreadyPaid) {
       session.bill.status = 'paid';
       pushSessionEvent(session, 'payment_received', { method: 'membership' });
     }
@@ -839,16 +1072,11 @@ const exitFlow = async (req, res, next) => {
     session.status = 'complete';
     pushSessionEvent(session, 'completed', { gate_id: session.gate_id });
 
-    const mongoSession = await mongoose.startSession();
     let lotAfter = null;
-    try {
-      await mongoSession.withTransaction(async () => {
-        await session.save({ session: mongoSession });
-        lotAfter = await decrementLotOngoingCount(session.lot_id, mongoSession);
-      });
-    } finally {
-      mongoSession.endSession();
-    }
+    await runWithOptionalTransaction(async (mongoSession) => {
+      await session.save(mongoSession ? { session: mongoSession } : {});
+      lotAfter = await decrementLotOngoingCount(session.lot_id, mongoSession);
+    });
 
     logger.info('Exit flow completed', {
       requestId: req.id,
@@ -876,8 +1104,15 @@ const estimateBill = async (req, res, next) => {
     logger.info('Estimate bill', { requestId: req.id, method: req.method, path: req.originalUrl });
     const { session_id } = req.params;
     const { rate_per_hour } = req.query;
+
+    const sidErr = validateSessionId(session_id);
+    if (sidErr) return res.status(400).json({ message: sidErr });
+
     const session = await Session.findOne({ session_id }).lean();
     if (!session) return res.status(404).json({ message: 'Session not found' });
+    if (!canAccessSession(req, session)) {
+      return res.status(403).json({ message: 'Not authorized to access this session' });
+    }
     if (session.status === 'complete') {
       return res.status(400).json({ message: 'Session already completed' });
     }
@@ -920,8 +1155,15 @@ const updatePlate = async (req, res, next) => {
     logger.info('Update plate', { requestId: req.id, method: req.method, path: req.originalUrl });
     const { session_id } = req.params;
     const { license_plate, reason } = req.body || {};
+
+    const sidErr = validateSessionId(session_id);
+    if (sidErr) return res.status(400).json({ message: sidErr });
+
     const session = await Session.findOne({ session_id });
     if (!session) return res.status(404).json({ message: 'Session not found' });
+    if (!canAccessSession(req, session)) {
+      return res.status(403).json({ message: 'Not authorized to access this session' });
+    }
     if (license_plate) session.license_plate = String(license_plate).trim().toUpperCase();
     if (session.anpr) session.anpr.plate = session.license_plate || session.anpr.plate;
     if (reason) {
@@ -968,6 +1210,7 @@ module.exports.processPayment = processPayment;
 module.exports.completeSession = completeSession;
 module.exports.guestEntry = guestEntry;
 module.exports.lookupByPlate = lookupByPlate;
+module.exports.lookupByRfid = lookupByRfid;
 module.exports.exitOverride = exitOverride;
 module.exports.exitFlow = exitFlow;
 module.exports.estimateBill = estimateBill;

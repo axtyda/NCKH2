@@ -17,7 +17,16 @@ const receiptSchema = new Schema({
     createdAt: {
         type: Date,
         default: Date.now
-    }
+    },
+    // Optional: for payment gateway or audit
+    transaction_id: { type: String, trim: true },
+    provider: { type: String, trim: true }, // e.g. 'gateway', 'cash'
+    gateway_transaction_id: { type: String, trim: true },
+    gateway_status: { type: String, trim: true },
+    /** How payment was confirmed: 'webhook' | 'cash_drawer' */
+    confirmed_via: { type: String, enum: ['webhook', 'cash_drawer'], trim: true },
+    /** Optional: for cash_drawer, who confirmed (operator id or drawer ref) */
+    confirmed_by: { type: String, trim: true }
 }, { _id: false });
 
 const billSchema = new Schema({
@@ -157,10 +166,10 @@ const sessionSchema = new Schema({
     timestamps:  true 
 });
 
-// Ensure at most one ongoing session per user per lot.
+// Ensure at most one ongoing session per user+lot+RFID while status is 'ongoing'.
 // Uses a partial index so only documents with status 'ongoing' are constrained.
 sessionSchema.index(
-    { user_id: 1, lot_id: 1, status: 1 },
+    { user_id: 1, lot_id: 1, RFID: 1, status: 1 },
     {
         unique: true,
         partialFilterExpression: { status: 'ongoing' }

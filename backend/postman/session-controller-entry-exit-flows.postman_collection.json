@@ -1,0 +1,379 @@
+{
+    "info": {
+      "name": "Session Controller – Entry→Exit Flows",
+      "_postman_id": "e7b9f111-0000-0000-0000-session-flow-tests",
+      "description": "Manual entry→exit flows for SessionController: guest multi-step (entry, attach-plate, calculate-bill, payment, complete) and member (entry, exitFlow membership-covered). Uses collection variables and simple test scripts to pass session_ids between steps.",
+      "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+    },
+    "item": [
+      {
+        "name": "GUEST FLOW – 1. Guest entry (guestEntry)",
+        "request": {
+          "method": "POST",
+          "header": [
+            {
+              "key": "Authorization",
+              "value": "Bearer {{authToken}}",
+              "type": "text"
+            },
+            {
+              "key": "Content-Type",
+              "value": "application/json",
+              "type": "text"
+            }
+          ],
+          "url": {
+            "raw": "{{baseUrl}}/api/sessions/guest-entry",
+            "host": [
+              "{{baseUrl}}"
+            ],
+            "path": [
+              "api",
+              "sessions",
+              "guest-entry"
+            ]
+          },
+          "body": {
+            "mode": "raw",
+            "raw": "{\n  \"RFID\": \"{{guestRfid}}\",\n  \"user_id\": \"{{guestUserId}}\",\n  \"lot_id\": \"{{lotId}}\",\n  \"gate_id\": \"GATE-1\",\n  \"device_id\": \"DEVICE-1\"\n}"
+          },
+          "description": "Create a guest session via guestEntry. Expects 201/200 with data.session_id. Test script stores guestSessionId."
+        },
+        "response": [],
+        "event": [
+          {
+            "listen": "test",
+            "script": {
+              "exec": [
+                "let json = {};\n",
+                "try { json = pm.response.json(); } catch (e) {}\n",
+                "if (json && json.data && json.data.session_id) {\n  pm.collectionVariables.set(\"guestSessionId\", json.data.session_id);\n}\n",
+                "pm.test(\"Guest entry success\", function () {\n  pm.response.to.have.status.oneOf([200, 201]);\n});\n"
+              ],
+              "type": "text/javascript"
+            }
+          }
+        ]
+      },
+      {
+        "name": "GUEST FLOW – 2. Attach plate",
+        "request": {
+          "method": "POST",
+          "header": [
+            {
+              "key": "Authorization",
+              "value": "Bearer {{authToken}}",
+              "type": "text"
+            },
+            {
+              "key": "Content-Type",
+              "value": "application/json",
+              "type": "text"
+            }
+          ],
+          "url": {
+            "raw": "{{baseUrl}}/api/sessions/{{guestSessionId}}/attach-plate",
+            "host": [
+              "{{baseUrl}}"
+            ],
+            "path": [
+              "api",
+              "sessions",
+              "{{guestSessionId}}",
+              "attach-plate"
+            ]
+          },
+          "body": {
+            "mode": "raw",
+            "raw": "{\n  \"license_plate\": \"{{guestPlate}}\",\n  \"anpr\": {\n    \"plate\": \"{{guestPlate}}\",\n    \"confidence\": 0.98\n  },\n  \"media\": {\n    \"entry_image_url\": \"https://example.com/guest-entry.jpg\"\n  },\n  \"gate_id\": \"GATE-1\",\n  \"device_id\": \"DEVICE-1\"\n}"
+          },
+          "description": "Attach license plate/ANPR to the guest session. Expects 200 and updated session."
+        },
+        "response": []
+      },
+      {
+        "name": "GUEST FLOW – 3. Calculate exit bill",
+        "request": {
+          "method": "POST",
+          "header": [
+            {
+              "key": "Authorization",
+              "value": "Bearer {{authToken}}",
+              "type": "text"
+            },
+            {
+              "key": "Content-Type",
+              "value": "application/json",
+              "type": "text"
+            }
+          ],
+          "url": {
+            "raw": "{{baseUrl}}/api/sessions/{{guestSessionId}}/calculate-bill",
+            "host": [
+              "{{baseUrl}}"
+            ],
+            "path": [
+              "api",
+              "sessions",
+              "{{guestSessionId}}",
+              "calculate-bill"
+            ]
+          },
+          "body": {
+            "mode": "raw",
+            "raw": "{\n  \"rate_per_hour\": {{guestRatePerHour}},\n  \"media\": {\n    \"exit_image_url\": \"https://example.com/guest-exit.jpg\"\n  }\n}"
+          },
+          "description": "Compute guest bill based on stay duration and rate_per_hour. Expects 200, bill.amount>0, bill.status='unpaid'."
+        },
+        "response": []
+      },
+      {
+        "name": "GUEST FLOW – 4. Process payment",
+        "request": {
+          "method": "POST",
+          "header": [
+            {
+              "key": "Authorization",
+              "value": "Bearer {{authToken}}",
+              "type": "text"
+            },
+            {
+              "key": "Content-Type",
+              "value": "application/json",
+              "type": "text"
+            }
+          ],
+          "url": {
+            "raw": "{{baseUrl}}/api/sessions/{{guestSessionId}}/payment",
+            "host": [
+              "{{baseUrl}}"
+            ],
+            "path": [
+              "api",
+              "sessions",
+              "{{guestSessionId}}",
+              "payment"
+            ]
+          },
+          "body": {
+            "mode": "raw",
+            "raw": "{\n  \"method\": \"cash\",\n  \"payment_data\": {\n    \"cash_drawer_confirmed\": true,\n    \"confirmed_by\": \"operator-1\"\n  },\n  \"idempotency_key\": \"guest-payment-1\"\n}"
+          },
+          "description": "Mark bill as paid (cash drawer confirmation required). Expects 200, bill.status='paid', receipt with provider 'cash' and confirmed_via 'cash_drawer', idempotency respected on retries."
+        },
+        "response": []
+      },
+      {
+        "name": "GUEST FLOW – 5. Complete session",
+        "request": {
+          "method": "POST",
+          "header": [
+            {
+              "key": "Authorization",
+              "value": "Bearer {{authToken}}",
+              "type": "text"
+            },
+            {
+              "key": "Content-Type",
+              "value": "application/json",
+              "type": "text"
+            }
+          ],
+          "url": {
+            "raw": "{{baseUrl}}/api/sessions/{{guestSessionId}}/complete",
+            "host": [
+              "{{baseUrl}}"
+            ],
+            "path": [
+              "api",
+              "sessions",
+              "{{guestSessionId}}",
+              "complete"
+            ]
+          },
+          "body": {
+            "mode": "raw",
+            "raw": "{}"
+          },
+          "description": "Complete the guest session after payment. Expects 200, status='complete', bill.status='paid', events include 'completed'; Lot.ongoing_count decremented."
+        },
+        "response": []
+      },
+      {
+        "name": "MEMBER FLOW – 1. Member entry (createSession)",
+        "request": {
+          "method": "POST",
+          "header": [
+            {
+              "key": "Authorization",
+              "value": "Bearer {{authToken}}",
+              "type": "text"
+            },
+            {
+              "key": "Content-Type",
+              "value": "application/json",
+              "type": "text"
+            }
+          ],
+          "url": {
+            "raw": "{{baseUrl}}/api/sessions",
+            "host": [
+              "{{baseUrl}}"
+            ],
+            "path": [
+              "api",
+              "sessions"
+            ]
+          },
+          "body": {
+            "mode": "raw",
+            "raw": "{\n  \"RFID\": \"{{memberRfid}}\",\n  \"lot_id\": \"{{lotId}}\",\n  \"entry_mode\": \"member\",\n  \"gate_id\": \"GATE-1\",\n  \"device_id\": \"DEVICE-1\"\n}"
+          },
+          "description": "Create a member session. Requires User with memberRfid and active membership. Expects 201/200, membership_covered_at_entry=true, and session_id stored as memberSessionId."
+        },
+        "response": [],
+        "event": [
+          {
+            "listen": "test",
+            "script": {
+              "exec": [
+                "let json = {};\n",
+                "try { json = pm.response.json(); } catch (e) {}\n",
+                "if (json && json.data && json.data.session_id) {\n  pm.collectionVariables.set(\"memberSessionId\", json.data.session_id);\n}\n",
+                "pm.test(\"Member entry success\", function () {\n  pm.response.to.have.status.oneOf([200, 201]);\n});\n"
+              ],
+              "type": "text/javascript"
+            }
+          }
+        ]
+      },
+      {
+        "name": "MEMBER FLOW – 2. Attach plate (optional)",
+        "request": {
+          "method": "POST",
+          "header": [
+            {
+              "key": "Authorization",
+              "value": "Bearer {{authToken}}",
+              "type": "text"
+            },
+            {
+              "key": "Content-Type",
+              "value": "application/json",
+              "type": "text"
+            }
+          ],
+          "url": {
+            "raw": "{{baseUrl}}/api/sessions/{{memberSessionId}}/attach-plate",
+            "host": [
+              "{{baseUrl}}"
+            ],
+            "path": [
+              "api",
+              "sessions",
+              "{{memberSessionId}}",
+              "attach-plate"
+            ]
+          },
+          "body": {
+            "mode": "raw",
+            "raw": "{\n  \"license_plate\": \"{{memberPlate}}\",\n  \"anpr\": {\n    \"plate\": \"{{memberPlate}}\",\n    \"confidence\": 0.99\n  },\n  \"media\": {\n    \"entry_image_url\": \"https://example.com/member-entry.jpg\"\n  },\n  \"gate_id\": \"GATE-1\",\n  \"device_id\": \"DEVICE-1\"\n}"
+          },
+          "description": "Optional step: attach plate for member session. Expects 200 and updated session."
+        },
+        "response": []
+      },
+      {
+        "name": "MEMBER FLOW – 3. Exit via exitFlow (membership-covered)",
+        "request": {
+          "method": "POST",
+          "header": [
+            {
+              "key": "Authorization",
+              "value": "Bearer {{authToken}}",
+              "type": "text"
+            },
+            {
+              "key": "Content-Type",
+              "value": "application/json",
+              "type": "text"
+            }
+          ],
+          "url": {
+            "raw": "{{baseUrl}}/api/sessions/{{memberSessionId}}/exit",
+            "host": [
+              "{{baseUrl}}"
+            ],
+            "path": [
+              "api",
+              "sessions",
+              "{{memberSessionId}}",
+              "exit"
+            ]
+          },
+          "body": {
+            "mode": "raw",
+            "raw": "{\n  \"media\": {\n    \"exit_image_url\": \"https://example.com/member-exit.jpg\"\n  },\n  \"idempotency_key\": \"member-exit-1\"\n}"
+          },
+          "description": "Single-call exit for member session. With active membership or membership_covered_at_entry, expect bill.amount=0, bill.status='paid', status='complete', and Lot.ongoing_count decremented."
+        },
+        "response": []
+      }
+    ],
+    "variable": [
+      {
+        "key": "baseUrl",
+        "value": "http://localhost:3000"
+      },
+      {
+        "key": "authToken",
+        "value": "",
+        "description": "Any valid authenticated token (kiosk/admin/user depending on your setup)."
+      },
+      {
+        "key": "lotId",
+        "value": "",
+        "description": "ID of an existing parking lot."
+      },
+      {
+        "key": "guestRfid",
+        "value": "",
+        "description": "RFID that maps to a GuestCard."
+      },
+      {
+        "key": "guestUserId",
+        "value": "",
+        "description": "User id for DEFAULT_GUEST_USER_ID or a specific guest user."
+      },
+      {
+        "key": "guestPlate",
+        "value": "GUEST-1234",
+        "description": "License plate used in guest flow."
+      },
+      {
+        "key": "guestRatePerHour",
+        "value": "10000",
+        "description": "Hourly rate used for guest bill calculation."
+      },
+      {
+        "key": "guestSessionId",
+        "value": "",
+        "description": "Filled automatically by guest entry test script."
+      },
+      {
+        "key": "memberRfid",
+        "value": "",
+        "description": "RFID belonging to a member with active membership."
+      },
+      {
+        "key": "memberPlate",
+        "value": "MEM-1234",
+        "description": "License plate used in member flow."
+      },
+      {
+        "key": "memberSessionId",
+        "value": "",
+        "description": "Filled automatically by member entry test script."
+      }
+    ]
+  }

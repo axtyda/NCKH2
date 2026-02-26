@@ -82,6 +82,39 @@ describe("SessionService.resolveUserFromRfid", () => {
       SessionService.resolveUserFromRfid("RFID-MEMBER")
     ).rejects.toMatchObject({ statusCode: 400 });
   });
+
+  test("resolves active member RFID with active membership", async () => {
+    GuestCard.findOne.mockResolvedValueOnce(null);
+    User.findOne.mockResolvedValueOnce({
+      user_id: "MEM1",
+      membership_plan: { status: "yes" },
+    });
+
+    const user = await SessionService.resolveUserFromRfid(
+      "RFID-MEMBER-ACTIVE"
+    );
+
+    expect(GuestCard.findOne).toHaveBeenCalledWith({
+      card_id: "RFID-MEMBER-ACTIVE",
+      status: "active",
+    });
+    expect(User.findOne).toHaveBeenCalledWith({
+      rfid_cards: "RFID-MEMBER-ACTIVE",
+    });
+    expect(user.user_id).toBe("MEM1");
+  });
+
+  test("throws ApiError(400) when RFID is unknown (no GuestCard, no member)", async () => {
+    GuestCard.findOne.mockResolvedValueOnce(null);
+    User.findOne.mockResolvedValueOnce(null);
+
+    await expect(
+      SessionService.resolveUserFromRfid("RFID-UNKNOWN")
+    ).rejects.toMatchObject({
+      statusCode: 400,
+      message: "Unknown RFID card",
+    });
+  });
 });
 
 describe("SessionService.computeGuestBill", () => {

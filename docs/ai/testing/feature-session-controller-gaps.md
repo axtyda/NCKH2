@@ -1,7 +1,7 @@
 ---
 phase: testing
 title: Session Controller Gaps – Tests
-description: Tests for session controller backend-pattern improvements (sort allowlist, transactions, error handling, logging, RBAC, rate limiting, service layer)
+description: Tests for session controller backend-pattern improvements (sort allowlist, optional transactions with standalone fallback, error handling, logging, RBAC, rate limiting, service layer)
 ---
 
 ## Overview

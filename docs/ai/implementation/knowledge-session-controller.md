@@ -26,6 +26,7 @@
 | `completeSession` | POST | `POST /api/sessions/:session_id/complete` | Set end_time, status complete; decrement lot `ongoing_count`. Requires bill paid. |
 | `guestEntry` | POST | `POST /api/sessions/guest-entry` | Thin wrapper over `createSession` that forces `entry_mode='guest'`. Restricted to kiosk/admin roles via RBAC; initialises a guest session with unpaid bill. |
 | `lookupByPlate` | GET | `GET /api/sessions/lookup-by-plate?license_plate=` | Find ongoing sessions by plate (license_plate or anpr.plate). |
+| `lookupByRfid` | GET | `GET /api/sessions/lookup-by-rfid?rfid=&lot_id=` | Find ongoing sessions by RFID at exit: resolve RFID to user (guest or member), then list ongoing sessions for that user (optionally filtered by lot_id); attaches user & lot; returns 200 with empty `data` when there is no ongoing session for a valid RFID and 400 for unknown RFID. |
 | `exitOverride` | POST | `POST /api/sessions/:session_id/exit-override` | Staff override: complete session without normal payment (reason, admin_id, amount_paid in events). |
 | `exitFlow` | POST | `POST /api/sessions/:session_id/exit` | Atomic exit: compute bill, apply payment (if guest), complete session and decrement lot in one call. |
 | `estimateBill` | GET | `GET /api/sessions/:session_id/estimate-bill` | Return estimated amount and duration for ongoing session (membership → 0). |
@@ -38,9 +39,9 @@
 
 - **createSession:** Body: `lot_id`, `RFID` (required); optional `user_id`, `gate_id`, `device_id`, `entry_mode`.  
   - `entry_mode='auto'` (default): if RFID is in GuestCard (active) → use `DEFAULT_GUEST_USER_ID`; else find User by `rfid_cards` and require active membership.  
-  - `entry_mode='guest'`: require explicit `user_id`, treat as guest user, do **not** check membership; initialise `bill` as `{ currency: 'VND', status: 'unpaid', amount: 0 }`.  
-  - `entry_mode='member'`: behaves like `auto` but semantically indicates a member flow (resolution still via RFID or explicit `user_id`).  
-  In all modes: validate lot; reject if user already has ongoing session in that lot (409, also enforced by a partial unique index on `(user_id, lot_id, status='ongoing')`); call `incrementLotOngoingCountIfUnderCapacity` (409 if full). Set `membership_covered_at_entry` from current membership where applicable. Create Session with entry event. Respond with session + user + lot.
+  - `entry_mode='guest'`: require explicit `user_id`, treat as guest user, do **not** check membership; initialise `bill` as `{ currency: 'VND', status: 'unpaid', amount: 0 }`. Concurrent entry prevention is done per **card+lot**: at most one ongoing session per `(RFID, lot_id)` for guests.  
+  - `entry_mode='member'`: behaves like `auto` but semantically indicates a member flow (resolution still via RFID or explicit `user_id`). For member/auto flows, concurrent entry prevention is per **user+lot**: at most one ongoing session per `(user_id, lot_id)`.  
+  In all modes: validate lot; enforce the appropriate “one ongoing session” rule (guest: card+lot; member/auto: user+lot) with a partial unique index on `{ user_id, lot_id, RFID, status: 'ongoing' }`; call `incrementLotOngoingCountIfUnderCapacity` (409 if full). Set `membership_covered_at_entry` from current membership where applicable. Create Session with entry event. Respond with session + user + lot.
 - **getAllSessions:** Query: `status`, `user_id`, `lot_id`, `page`, `limit`, `sort_by` (default `createdAt`), `sort_order`. Build query, sort, paginate with `parsePage`/`parseLimit`; `Promise.all([ find, countDocuments ])`; `attachUserAndLotToSessions`; return data + pagination.
 - **getSessionBySessionId:** Load session by `session_id`; 404 if missing; attach user and lot; return.
 - **updateSession:** Load by `session_id`; disallow status change complete→ongoing; if `user_id`/`lot_id` changed, validate existence and assign; apply other body keys (except `session_id`); save (triggers pre-save validations).
@@ -48,11 +49,11 @@
 - **attachPlate:** Body: `license_plate`, `anpr`, `media`, `gate_id`, `device_id`. Update session.license_plate, session.anpr, session.media (entry), session.review (needs_review from ANPR_CONFIDENCE_THRESHOLD); push `plate_attached` event.
 - **calculateExitBill:** Body: `amount`, `rate_per_hour`, `media`. Compute duration; if `membership_covered_at_entry` or current membership active → amount 0. Else: use provided amount, or rate_per_hour, or env RATE_PER_HOUR, or latest GuestPayment (is_rate_card then fallback by currency) sorted by `created_at`; hours = ceil(ms / 1h); amount = hours × rate. Store exit media; set session.bill (amount, status unpaid, calculated_at); push `bill_calculated`; save.
 - **processPayment:** Body: `method`, `payment_data`, `idempotency_key`. Require unpaid bill. If idempotency_key already in session.payment_idempotency_keys → 200 idempotent. If membership covers → mark paid. Else require method in allowlist; set receipt (amount, method, transaction_id); mark paid; push idempotency_key; push `payment_received`.
-- **completeSession:** Require bill paid; set end_time, status complete; push `completed`; save; `decrementLotOngoingCount(lot_id)`.
+- **completeSession:** Require bill paid; set end_time, status complete; push `completed`; save; `decrementLotOngoingCount(lot_id)`. Uses `runWithOptionalTransaction`: when MongoDB is a replica set, both save and decrement run in a transaction; on standalone (e.g. local dev), the same operations run without a transaction so the endpoint works without replica set.
 - **guestEntry:** Body: RFID, user_id, lot_id, gate_id, device_id. Wrapper that sets `entry_mode='guest'` and delegates to `createSession`. It is protected by RBAC middleware (`requireRole(['admin','kiosk'])`) so only kiosk-like or admin callers can create explicit guest sessions. Returns created session with attached user & lot.
 - **lookupByPlate:** Query `license_plate`; find ongoing where license_plate or anpr.plate match (uppercase); attach user & lot.
-- **exitOverride:** Set end_time, status complete, bill.status paid; push `exit_override` with reason, admin_id, amount_paid; save; decrement lot.
-- **exitFlow:** Single-call exit: compute bill (same logic as calculateExitBill), set bill; if guest and amount > 0, set receipt and payment (with optional idempotency_key); set end_time, status complete; push events; save; decrement lot.
+- **exitOverride:** Set end_time, status complete, bill.status paid; push `exit_override` with reason, admin_id, amount_paid; save; decrement lot. Uses `runWithOptionalTransaction` (replica set → transaction; standalone → same ops without transaction).
+- **exitFlow:** Single-call exit: compute bill (same logic as calculateExitBill), set bill; if guest and amount > 0, set receipt and payment (with optional idempotency_key); set end_time, status complete; push events; save; decrement lot. Uses `runWithOptionalTransaction` (replica set → transaction; standalone → same ops without transaction).
 - **estimateBill:** For ongoing session; if membership at entry → amount 0; else rate from query/env/GuestPayment, hours from now−start_time; return amount, currency, duration_minutes, rate_per_hour.
 - **updatePlate:** Body: license_plate, reason; update session.license_plate and anpr.plate; append reason to review.notes; push `plate_updated`.
 - **getStaleUnpaid:** Query `threshold_minutes` (default 30); find ongoing, bill.status unpaid, bill.calculated_at ≤ (now − threshold); attach user & lot.
@@ -63,6 +64,7 @@
 - **Membership billing with optional cap:** `membership_covered_at_entry` is set at entry and combined with current membership status on exit. When `MAX_MEMBERSHIP_COVERED_HOURS` is unset or `0`, membership can cover the full session; when it is `> 0`, sessions longer than this duration are treated as guest for billing (full stay charged as guest in the first implementation).
 - **Guest rate resolution:** Order: body `amount` → body/env `rate_per_hour` → GuestPayment.findOne (is_rate_card: true, currency) .sort(created_at -1) → GuestPayment fallback by currency; `amount` from GuestPayment (Decimal128) converted via `Number()` for arithmetic. The effective rate and source are snapshotted into `bill.rate_per_hour_used` and `bill.amount_source`.
 - **Capacity:** `incrementLotOngoingCountIfUnderCapacity` uses `$expr` so increment is atomic only when under capacity; `decrementLotOngoingCount` on complete/exitOverride/exitFlow.
+- **Optional transactions:** `runWithOptionalTransaction(callback)` runs the callback inside `mongoose.startSession()` + `withTransaction()` when the MongoDB deployment supports transactions (replica set or mongos). If the server returns "Transaction numbers are only allowed on a replica set member or mongos" (e.g. standalone local MongoDB), the same callback is run without a session so complete/exit/override work in dev without a replica set.
 - **Idempotency:** `payment_idempotency_keys` array on Session; duplicate key → 200 without double charge.
 - **Events:** `pushSessionEvent(session, type, payload)` appends to session.events (entry, plate_attached, bill_calculated, payment_received, completed, exit_override, plate_updated).
 - **Pagination:** `parsePage`, `parseLimit` from `../lib/pagination` for list.
@@ -205,7 +207,7 @@ Review of `SessionController.js` against the **backend-patterns** skill (REST, r
 |------|--------|-----------------------------------|--------|
 | **Sort allowlist** | `getAllSessions` uses `sort_by` from query with no allowlist. | Allowlist `sort_by` (e.g. `createdAt`, `start_time`, `session_id`, `status`, `updatedAt`) and default to a safe field. | Done: `ALLOWED_SORT_FIELDS` in SessionController; list uses `createdAt` default. |
 | **Query optimization** | Full documents always loaded for list. | Use `.select()` to exclude large fields (`events`, `media`) on list endpoints. | Done: `LIST_SELECT_EXCLUDE = '-events -media'` for getAllSessions, getStaleUnpaid, lookupByPlate. |
-| **Multi-step consistency** | Session completion and lot decrement are separate; decrement failure leaves inconsistent state. | Use a MongoDB **transaction** so both commit or roll back together. | Done: completeSession, exitFlow, exitOverride run inside `mongoose.startSession()` + `withTransaction()`. |
+| **Multi-step consistency** | Session completion and lot decrement are separate; decrement failure leaves inconsistent state. | Use a MongoDB **transaction** so both commit or roll back together. | Done: completeSession, exitFlow, exitOverride use `runWithOptionalTransaction()` — transaction when MongoDB is replica set/mongos; on standalone (e.g. local dev), same ops run without transaction so flows work without replica set. |
 | **Centralized error handling** | Per-handler try/catch with varying response shapes. | Centralized `errorHandler` mapping ValidationError → 400, ApiError → statusCode, unknown → 500. | Done: `middleware/errorHandler.js`; handlers call `next(error)`. |
 | **Structured logging** | console.log/console.error with no requestId or structure. | JSON logs with timestamp, level, message, requestId, method, path. | Done: `lib/logger.js`; `middleware/requestId.js`; handlers use logger.info/logger.error with req.id. |
 | **RBAC for sensitive actions** | exitOverride callable by any authenticated user. | Protect with `requireAdmin` (or permission). | Done: `SessionRoutes` uses `requireAdmin` on `POST /:session_id/exit-override`. |
@@ -214,7 +216,7 @@ Review of `SessionController.js` against the **backend-patterns** skill (REST, r
 
 ### Summary
 
-SessionController now implements all recommended backend-patterns improvements: **allowlist sort_by**, **.select() for lists**, **transactions for complete/exit/override**, **centralized error handling**, **structured logging**, **RBAC for exitOverride**, **rate limiting** on session routes, and a **SessionService** for user resolution and guest bill computation.
+SessionController now implements all recommended backend-patterns improvements: **allowlist sort_by**, **.select() for lists**, **transactions for complete/exit/override** (with standalone MongoDB fallback via `runWithOptionalTransaction`), **centralized error handling**, **structured logging**, **RBAC for exitOverride**, **rate limiting** on session routes, and a **SessionService** for user resolution and guest bill computation.
 
 ---
 

@@ -32,7 +32,7 @@ Implementation matches the knowledge doc’s recommendations. SessionService use
 | Check | Finding |
 |-------|--------|
 | **Design** | Sort allowlist, `LIST_SELECT_EXCLUDE`, transactions, logger, next(error), SessionService usage all align with doc. |
-| **Logic** | `completeSession`, `exitFlow`, `exitOverride`: if `withTransaction` throws, `mongoSession.endSession()` is never called → **session leak** (see Blocking). |
+| **Logic** | `completeSession`, `exitFlow`, `exitOverride` use `runWithOptionalTransaction`: session is always ended in `finally`; on standalone MongoDB (transaction not supported), the same logic runs without a transaction so no replica set is required for local/dev. |
 | **Edge cases** | `attachUserAndLotToSessions` works with both Mongoose docs (from `getAllSessions`) and plain objects from `.lean()` (lookupByPlate, getStaleUnpaid). |
 | **Security** | Input validation and auth unchanged; RBAC for exit-override is in routes. |
 | **Errors** | All handlers use `next(error)`; 400/404/409 still returned explicitly where appropriate. |
@@ -97,7 +97,7 @@ Implementation matches the knowledge doc’s recommendations. SessionService use
 
 | File | Issue | Impact | Recommendation | Design ref |
 |------|--------|--------|----------------|------------|
-| ~~`SessionController.js`~~ | ~~`mongoSession.endSession()` only after `withTransaction`~~ | ~~Session handle leak~~ | **Fixed:** Transaction blocks wrapped in try/finally; `mongoSession.endSession()` in finally. | Multi-step consistency (transactions) |
+| ~~`SessionController.js`~~ | ~~`mongoSession.endSession()` only after `withTransaction`~~ | ~~Session handle leak~~ | **Fixed:** `runWithOptionalTransaction` wraps startSession/withTransaction in try/finally so session is always ended; on standalone MongoDB (error 20), callback runs without transaction so complete/exit/override work in dev. | Multi-step consistency (transactions) |
 
 ### Important
 

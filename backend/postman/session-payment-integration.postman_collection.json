@@ -1,0 +1,237 @@
+{
+  "info": {
+    "name": "Session Payment – Integration",
+    "_postman_id": "payment-integration-session",
+    "description": "Integration tests for Payment API: SePay gateway initiate + webhook flow, cash success/reject, and session verification. Run after guest entry + calculate-bill. Set baseUrl, authToken, guestSessionId. For SePay, open payment_url in a browser and use sandbox payment emulation so the webhook marks the bill paid.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "1. Initiate payment (gateway – default)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{authToken}}", "type": "text" },
+          { "key": "Content-Type", "value": "application/json", "type": "text" }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/sessions/{{guestSessionId}}/payment",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "sessions", "{{guestSessionId}}", "payment"]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"method\": \"qr\",\n  \"payment_data\": {\n    \"order_info\": \"Parking session {{guestSessionId}}\"\n  },\n  \"idempotency_key\": \"payment-init-{{$timestamp}}\"\n}"
+        },
+        "description": "Initiate SePay gateway payment. Returns payment_url; open it to reach SePay sandbox (driver chooses payment method there). Session stays unpaid until webhook. To force an alternate flow, you can also use request 1b."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const json = pm.response.json();",
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "pm.test('Has payment_url', () => {",
+              "  pm.expect(json.data).to.have.property('payment_url');",
+              "  pm.expect(json.data.payment_url).to.be.a('string');",
+              "});",
+              "pm.test('Has session_id when successful', () => {",
+              "  if (json.data && json.data.session_id) {",
+              "    pm.expect(json.data.session_id).to.be.a('string');",
+              "  }",
+              "});",
+              "if (json.data && json.data.payment_url) {",
+              "  pm.collectionVariables.set('paymentUrl', json.data.payment_url);",
+              "}"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ]
+    },
+    {
+      "name": "1b. Initiate payment (alternate gateway init)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{authToken}}", "type": "text" },
+          { "key": "Content-Type", "value": "application/json", "type": "text" }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/sessions/{{guestSessionId}}/payment",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "sessions", "{{guestSessionId}}", "payment"]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"method\": \"qr\",\n  \"payment_data\": {\n    \"order_info\": \"Parking session {{guestSessionId}}\",\n    \"bank_code\": \"VNBANK\"\n  },\n  \"idempotency_key\": \"payment-card-{{$timestamp}}\"\n}"
+        },
+        "description": "Same as 1 but with a different idempotency key / payload. For SePay this still returns a payment_url; open it in a browser to complete payment in sandbox."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const json = pm.response.json();",
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "pm.test('Has payment_url', () => {",
+              "  pm.expect(json.data).to.have.property('payment_url');",
+              "  pm.expect(json.data.payment_url).to.be.a('string');",
+              "});",
+              "if (json.data && json.data.payment_url) {",
+              "  pm.collectionVariables.set('paymentUrl', json.data.payment_url);",
+              "}"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Cash payment (success – with cash_drawer_confirmed)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{authToken}}", "type": "text" },
+          { "key": "Content-Type", "value": "application/json", "type": "text" }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/sessions/{{guestSessionId}}/payment",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "sessions", "{{guestSessionId}}", "payment"]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"method\": \"cash\",\n  \"payment_data\": {\n    \"cash_drawer_confirmed\": true,\n    \"confirmed_by\": \"operator-1\"\n  },\n  \"idempotency_key\": \"cash-pay-{{$timestamp}}\"\n}"
+        },
+        "description": "Confirm cash payment with physical accountability. Expects 200, data.bill.status='paid', receipt with provider 'cash' and confirmed_via 'cash_drawer'."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const json = pm.response.json();",
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "pm.test('Bill paid and receipt present', () => {",
+              "  pm.expect(json.data).to.have.property('bill');",
+              "  pm.expect(json.data.bill.status).to.eql('paid');",
+              "  pm.expect(json.data.bill.receipt).to.have.property('provider', 'cash');",
+              "  pm.expect(json.data.bill.receipt).to.have.property('confirmed_via', 'cash_drawer');",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Cash payment (reject – no cash_drawer_confirmed)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{authToken}}", "type": "text" },
+          { "key": "Content-Type", "value": "application/json", "type": "text" }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/sessions/{{guestSessionId}}/payment",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "sessions", "{{guestSessionId}}", "payment"]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"method\": \"cash\",\n  \"payment_data\": {}\n}"
+        },
+        "description": "Cash without confirmation. Expects 400 and message about cash_drawer_confirmed. Session must still have unpaid bill (use a different session or run before step 2)."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status 400', () => pm.response.to.have.status(400));",
+              "const json = pm.response.json();",
+              "pm.test('Message mentions cash_drawer_confirmed or confirmation', () => {",
+              "  pm.expect(json.message || '').to.match(/cash_drawer_confirmed|confirmation/i);",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Gateway webhook (manual debug – normally unused)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/x-www-form-urlencoded", "type": "text" }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/payments/webhook",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "payments", "webhook"]
+        },
+        "body": {
+          "mode": "urlencoded",
+          "urlencoded": []
+        },
+        "description": "Manual call to the payment webhook endpoint. For SePay this is normally invoked by SePay itself (JSON body) and should not be used in normal flows; kept only for debug and is expected to return a client error when called with an empty form payload."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Gateway webhook placeholder returns error', () => {",
+              "  pm.expect(pm.response.code).to.be.oneOf([400, 404, 501, 503]);",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Get session (verify bill/receipt)",
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{authToken}}", "type": "text" }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/sessions/{{guestSessionId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "sessions", "{{guestSessionId}}"]
+        },
+        "description": "Get session after payment to verify bill.status and receipt (provider, gateway_transaction_id for webhook, or cash)."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "const json = pm.response.json();",
+              "if (json.data && json.data.bill) {",
+              "  pm.test('Bill and receipt present', () => {",
+              "    pm.expect(json.data.bill).to.have.property('status');",
+              "    if (json.data.bill.status === 'paid') pm.expect(json.data.bill.receipt).to.be.an('object');",
+              "  });",
+              "}"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ]
+    }
+  ],
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:3000" },
+    { "key": "authToken", "value": "", "description": "Valid JWT (kiosk/admin)." },
+    { "key": "guestSessionId", "value": "", "description": "Session with unpaid bill (from guest entry + calculate-bill)." },
+    { "key": "webhookAmountVnd", "value": "50000", "description": "Placeholder: bill amount in VND for any future webhook simulation." }
+  ]
+}

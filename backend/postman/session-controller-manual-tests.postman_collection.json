@@ -1,0 +1,505 @@
+{
+  "info": {
+    "name": "Session Controller – Manual Tests",
+    "_postman_id": "c6e9c4c4-0000-0000-0000-session-controller-tests",
+    "description": "Manual tests for SessionController (sort allowlist, RBAC, rate limiting, exitFlow, lookup-by-plate, stale-unpaid). Set variables before running: baseUrl, authToken, adminToken, userToken, guestSessionId, memberSessionId, exitOverrideSessionId, testPlate.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "1. List sessions – allowed sort field",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{authToken}}",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/sessions?sort_by=createdAt&sort_order=desc&page=1&limit=10",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "sessions"
+          ],
+          "query": [
+            {
+              "key": "sort_by",
+              "value": "createdAt"
+            },
+            {
+              "key": "sort_order",
+              "value": "desc"
+            },
+            {
+              "key": "page",
+              "value": "1"
+            },
+            {
+              "key": "limit",
+              "value": "10"
+            }
+          ]
+        },
+        "description": "Happy path for getAllSessions with allowed sort field `createdAt`. Expect 200, data array, pagination object, and sessions ordered by createdAt desc."
+      },
+      "response": []
+    },
+    {
+      "name": "2. List sessions – invalid sort field",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{authToken}}",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/sessions?sort_by=__badField__&sort_order=desc&page=1&limit=10",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "sessions"
+          ],
+          "query": [
+            {
+              "key": "sort_by",
+              "value": "__badField__"
+            },
+            {
+              "key": "sort_order",
+              "value": "desc"
+            },
+            {
+              "key": "page",
+              "value": "1"
+            },
+            {
+              "key": "limit",
+              "value": "10"
+            }
+          ]
+        },
+        "description": "Negative check for sort allowlist. Expect 400 or fallback behavior depending on implementation."
+      },
+      "response": []
+    },
+    {
+      "name": "3. Exit override – non-admin forbidden (403)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{userToken}}",
+            "type": "text"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/sessions/{{exitOverrideSessionId}}/exit-override",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "sessions",
+            "{{exitOverrideSessionId}}",
+            "exit-override"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"reason\": \"Barrier failure, manual exit\",\n  \"admin_id\": \"admin-123\",\n  \"amount_paid\": 0\n}"
+        },
+        "description": "Expect 403 for non-admin user calling exit-override."
+      },
+      "response": []
+    },
+    {
+      "name": "4. Exit override – admin allowed (200)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}",
+            "type": "text"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/sessions/{{exitOverrideSessionId}}/exit-override",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "sessions",
+            "{{exitOverrideSessionId}}",
+            "exit-override"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"reason\": \"Barrier failure, manual exit\",\n  \"admin_id\": \"admin-123\",\n  \"amount_paid\": 0\n}"
+        },
+        "description": "Expect 200, session status=complete, bill.status=paid, events include exit_override; Lot.ongoing_count decremented."
+      },
+      "response": []
+    },
+    {
+      "name": "5. Rate limiting – /api/sessions",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{authToken}}",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/sessions",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "sessions"
+          ]
+        },
+        "description": "Use Postman Runner to send > SESSION_RATE_LIMIT_MAX requests quickly. Expect early ones to be 200 and later ones to be 429 with rate limit message."
+      },
+      "response": []
+    },
+    {
+      "name": "6. Exit flow – guest, paid bill",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{authToken}}",
+            "type": "text"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/sessions/{{guestSessionId}}/exit",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "sessions",
+            "{{guestSessionId}}",
+            "exit"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"rate_per_hour\": 10000,\n  \"media\": {\n    \"exit_image_url\": \"https://example.com/exit.jpg\"\n  },\n  \"payment_data\": {\n    \"method\": \"cash\",\n    \"transaction_id\": \"TX-123\"\n  },\n  \"idempotency_key\": \"exit-flow-test-1\"\n}"
+        },
+        "description": "Guest exit via exitFlow. Expect 200, bill.amount>0, bill.status=paid, status=complete, events include bill_calculated/payment_received/completed, and Lot.ongoing_count decremented."
+      },
+      "response": []
+    },
+    {
+      "name": "7. Exit flow – membership-covered (amount 0)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{authToken}}",
+            "type": "text"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/sessions/{{memberSessionId}}/exit",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "sessions",
+            "{{memberSessionId}}",
+            "exit"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"media\": {\n    \"exit_image_url\": \"https://example.com/member-exit.jpg\"\n  },\n  \"idempotency_key\": \"membership-exit-1\"\n}"
+        },
+        "description": "Member exit where membership covers the bill. Expect 200, bill.amount=0, bill.status=paid, status=complete, Lot.ongoing_count decremented."
+      },
+      "response": []
+    },
+    {
+      "name": "8. Lookup by plate – ongoing session",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{authToken}}",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/sessions/lookup-by-plate?license_plate={{testPlate}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "sessions",
+            "lookup-by-plate"
+          ],
+          "query": [
+            {
+              "key": "license_plate",
+              "value": "{{testPlate}}"
+            }
+          ]
+        },
+        "description": "Find ongoing session(s) by license plate or ANPR plate. Expect 200 and data array containing a session with matching plate."
+      },
+      "response": []
+    },
+    {
+      "name": "8b. Lookup by RFID – guest card with ongoing session",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{authToken}}",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/sessions/lookup-by-rfid?rfid={{testGuestRfid}}&lot_id={{lotId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "sessions", "lookup-by-rfid"],
+          "query": [
+            { "key": "rfid", "value": "{{testGuestRfid}}" },
+            { "key": "lot_id", "value": "{{lotId}}" }
+          ]
+        },
+        "description": "Scan a guest RFID that has an ongoing session (e.g. after guest entry). Expect 200, message 'Ongoing sessions found for RFID', data array with one session (user + lot attached)."
+      },
+      "response": []
+    },
+    {
+      "name": "8b-m. Lookup by RFID – member card with ongoing session",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{authToken}}",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/sessions/lookup-by-rfid?rfid={{testMemberRfid}}&lot_id={{lotId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "sessions", "lookup-by-rfid"],
+          "query": [
+            { "key": "rfid", "value": "{{testMemberRfid}}" },
+            { "key": "lot_id", "value": "{{lotId}}" }
+          ]
+        },
+        "description": "Scan a member RFID that has an ongoing session (e.g. after member entry). Expect 200, message 'Ongoing sessions found for RFID', data array with one session (user + lot attached), session belongs to member user."
+      },
+      "response": []
+    },
+    {
+      "name": "8c. Lookup by RFID – fresh card (no session)",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{authToken}}",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/sessions/lookup-by-rfid?rfid={{testFreshCardRfid}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "sessions", "lookup-by-rfid"],
+          "query": [{ "key": "rfid", "value": "{{testFreshCardRfid}}" }]
+        },
+        "description": "Scan a known guest card that has no ongoing session. Expect 200, message 'No ongoing session for this RFID', data: []."
+      },
+      "response": []
+    },
+    {
+      "name": "8d. Lookup by RFID – unknown card (400)",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{authToken}}",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/sessions/lookup-by-rfid?rfid=UNKNOWN-RFID-999",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "sessions", "lookup-by-rfid"],
+          "query": [{ "key": "rfid", "value": "UNKNOWN-RFID-999" }]
+        },
+        "description": "Scan an RFID not in GuestCard nor in any user's rfid_cards. Expect 400 with message e.g. 'Unknown RFID card'."
+      },
+      "response": []
+    },
+    {
+      "name": "8e. Lookup by RFID – missing rfid (400)",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{authToken}}",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/sessions/lookup-by-rfid",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "sessions", "lookup-by-rfid"]
+        },
+        "description": "Call lookup-by-rfid without rfid query param. Expect 400 with validation message (e.g. 'rfid is required')."
+      },
+      "response": []
+    },
+    {
+      "name": "9. Get stale unpaid sessions",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{authToken}}",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/sessions/stale-unpaid?threshold_minutes={{staleUnpaidThreshold}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "sessions",
+            "stale-unpaid"
+          ],
+          "query": [
+            {
+              "key": "threshold_minutes",
+              "value": "{{staleUnpaidThreshold}}"
+            }
+          ]
+        },
+        "description": "List ongoing sessions with unpaid bill.calculated_at older than threshold. Expect 200, data array, and pagination object."
+      },
+      "response": []
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000"
+    },
+    {
+      "key": "authToken",
+      "value": "",
+      "description": "Generic authenticated user token."
+    },
+    {
+      "key": "adminToken",
+      "value": "",
+      "description": "Admin user token with permission for exit-override."
+    },
+    {
+      "key": "userToken",
+      "value": "",
+      "description": "Non-admin authenticated user token."
+    },
+    {
+      "key": "guestSessionId",
+      "value": "",
+      "description": "session_id of an ongoing guest session."
+    },
+    {
+      "key": "memberSessionId",
+      "value": "",
+      "description": "session_id of an ongoing member session with active membership."
+    },
+    {
+      "key": "exitOverrideSessionId",
+      "value": "",
+      "description": "session_id of an ongoing/eligible session for exit-override."
+    },
+    {
+      "key": "testPlate",
+      "value": "XYZ123",
+      "description": "License plate of an ongoing session for lookup-by-plate."
+    },
+    {
+      "key": "staleUnpaidThreshold",
+      "value": "30",
+      "description": "Threshold in minutes for stale-unpaid query."
+    },
+    {
+      "key": "testGuestRfid",
+      "value": "CARD-GUEST-001",
+      "description": "GuestCard RFID with an ongoing session (e.g. from seedDemoData + guest entry)."
+    },
+    {
+      "key": "testFreshCardRfid",
+      "value": "CARD-FRESH-001",
+      "description": "GuestCard RFID with no ongoing session (from seedDemoData SEED_FRESH_GUEST_CARD_ID)."
+    },
+    {
+      "key": "testMemberRfid",
+      "value": "RFID-MEMBER-001",
+      "description": "Member RFID with an ongoing session (from seedDemoData + member entry)."
+    },
+    {
+      "key": "lotId",
+      "value": "LOT-1",
+      "description": "Lot ID for optional lot_id filter in lookup-by-rfid."
+    }
+  ]
+}

@@ -13,6 +13,7 @@ const {
   completeSession,
   guestEntry,
   lookupByPlate,
+  lookupByRfid,
   exitOverride,
   exitFlow,
   estimateBill,
@@ -22,7 +23,8 @@ const {
 
 router.get('/', getAllSessions);
 router.get('/lookup-by-plate', lookupByPlate);
-router.get('/stale-unpaid', getStaleUnpaid);
+router.get('/lookup-by-rfid', lookupByRfid);
+router.get('/stale-unpaid', requireRole(['admin', 'kiosk']), getStaleUnpaid);
 // Guest entry is restricted to kiosk-like or admin roles; not for general users.
 router.post('/guest-entry', requireRole(['admin', 'kiosk']), guestEntry);
 router.post('/', createSession);
