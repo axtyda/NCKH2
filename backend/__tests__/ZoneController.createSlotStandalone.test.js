@@ -57,7 +57,7 @@ describe("ZoneController.createSlotStandalone", () => {
   test("returns 400 when position is missing", async () => {
     const req = {
       params: { lot_id: "LOT1", zone_id: "Z1" },
-      body: { slotNumber: "A1" },
+      body: { slotNumber: "1" },
     };
     const res = createMockRes();
 
@@ -74,7 +74,7 @@ describe("ZoneController.createSlotStandalone", () => {
   test("returns 400 when slotNumber exceeds max length (64)", async () => {
     const req = {
       params: { lot_id: "LOT1", zone_id: "Z1" },
-      body: { slotNumber: "A".repeat(65), position: { x: 0, y: 0 } },
+      body: { slotNumber: "1".repeat(65), position: { x: 0, y: 0 } },
     };
     const res = createMockRes();
 
@@ -91,7 +91,7 @@ describe("ZoneController.createSlotStandalone", () => {
   test("returns 404 when lot is archived", async () => {
     const req = {
       params: { lot_id: "LOT1", zone_id: "Z1" },
-      body: { slotNumber: "A1", position: { x: 0, y: 0 } },
+      body: { slotNumber: "1", position: { x: 0, y: 0 } },
     };
     const res = createMockRes();
     jest.spyOn(Lot, "findOne").mockResolvedValue({
@@ -113,7 +113,7 @@ describe("ZoneController.createSlotStandalone", () => {
   test("returns 400 when slot_type is invalid", async () => {
     const req = {
       params: { lot_id: "LOT1", zone_id: "Z1" },
-      body: { slotNumber: "A1", position: { x: 0, y: 0 }, slot_type: "invalid" },
+      body: { slotNumber: "1", position: { x: 0, y: 0 }, slot_type: "invalid" },
     };
     const res = createMockRes();
     jest.spyOn(Lot, "findOne").mockResolvedValue({
@@ -137,7 +137,7 @@ describe("ZoneController.createSlotStandalone", () => {
   test("returns 404 when lot not found", async () => {
     const req = {
       params: { lot_id: "LOT_MISSING", zone_id: "Z1" },
-      body: { slotNumber: "A1", position: { x: 0, y: 0 } },
+      body: { slotNumber: "1", position: { x: 0, y: 0 } },
     };
     const res = createMockRes();
     jest.spyOn(Lot, "findOne").mockResolvedValue(null);
@@ -154,7 +154,7 @@ describe("ZoneController.createSlotStandalone", () => {
   test("returns 404 when zone not found in lot", async () => {
     const req = {
       params: { lot_id: "LOT1", zone_id: "Z_MISSING" },
-      body: { slotNumber: "A1", position: { x: 0, y: 0 } },
+      body: { slotNumber: "1", position: { x: 0, y: 0 } },
     };
     const res = createMockRes();
     jest.spyOn(Lot, "findOne").mockResolvedValue({
@@ -183,7 +183,7 @@ describe("ZoneController.createSlotStandalone", () => {
     };
     const req = {
       params: { lot_id: "LOT1", zone_id: "Z1" },
-      body: { slotNumber: "A2", position: { x: 1, y: 1 } },
+      body: { slotNumber: "2", position: { x: 1, y: 1 } },
     };
     const res = createMockRes();
     jest.spyOn(Lot, "findOne").mockResolvedValue(lot);
@@ -210,7 +210,7 @@ describe("ZoneController.createSlotStandalone", () => {
     };
     const req = {
       params: { lot_id: "LOT1", zone_id: "Z1" },
-      body: { slotNumber: "A1", position: { x: 0, y: 0 } },
+      body: { slotNumber: "1", position: { x: 0, y: 0 } },
     };
     const res = createMockRes();
     jest.spyOn(Lot, "findOne").mockResolvedValue(lot);
@@ -222,7 +222,7 @@ describe("ZoneController.createSlotStandalone", () => {
       expect.objectContaining({
         message: "Slot created",
         data: expect.objectContaining({
-          slotNumber: "A1",
+          slotNumber: "1",
           slot_type: "regular",
           status: "available",
           isOccupied: false,

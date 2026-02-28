@@ -1,10 +1,13 @@
 /**
  * Session business logic: user resolution from RFID, guest bill computation.
  * Keeps controller thin and improves testability/reuse.
+ * See docs/ai/implementation/knowledge-session.md and knowledge-session-controller.md.
+ * Config: uses config service (rate_per_hour, default_guest_user_id, etc.).
  */
 const User = require('../models/User');
 const GuestCard = require('../models/GuestCard');
 const GuestPayment = require('../models/GuestPayment');
+const configService = require('./configService');
 const { ApiError } = require('../middleware/errorHandler');
 
 /**
@@ -39,7 +42,7 @@ async function resolveUserFromRfid(rfid, options = {}) {
 
   const gc = await GuestCard.findOne({ card_id: rfid, status: 'active' });
   if (gc) {
-    const guestUserId = process.env.DEFAULT_GUEST_USER_ID;
+    const guestUserId = configService.get('default_guest_user_id');
     if (!guestUserId) {
       throw new ApiError(400, 'Guest card used but DEFAULT_GUEST_USER_ID is not configured');
     }
@@ -62,7 +65,7 @@ async function resolveUserFromRfid(rfid, options = {}) {
  * @returns {Promise<{ rate: number, currency: string }>}
  */
 async function resolveGuestRate(currency = 'VND') {
-  let rate = Number(process.env.RATE_PER_HOUR);
+  let rate = configService.get('rate_per_hour');
   if (rate > 0) return { rate, currency };
 
   let rateCard = await GuestPayment.findOne({ currency: 'VND', is_rate_card: true })
@@ -82,6 +85,13 @@ async function resolveGuestRate(currency = 'VND') {
 
 /**
  * Compute bill for a session: membership -> 0; else fixed amount or rate × hours.
+ *
+ * Precedence when both amount and rate_per_hour are sent (e.g. in calculate-bill body):
+ * - Controlled by env BILL_PREFER_FIXED_WHEN_BOTH (default true).
+ * - If true: use fixed amount (amount_source: 'fixed') when amount is provided and >= 0.
+ * - If false: ignore amount and use rate_per_hour (amount_source: 'hourly' or 'rate_card').
+ * So with default config, sending both { amount: 15000, rate_per_hour: 10000 } yields fixed 15000.
+ *
  * @param {Object} session - Session doc with start_time, membership_covered_at_entry, user_id, bill
  * @param {{ amount?: number, rate_per_hour?: number, endTime?: Date }} options
  * @returns {Promise<{ computedAmount: number, currency: string, requirePayment: boolean }>}
@@ -99,7 +109,7 @@ async function computeGuestBill(session, options = {}) {
   }
 
   // Optional cap on how long membership can fully cover a session.
-  const capHoursEnv = Number(process.env.MAX_MEMBERSHIP_COVERED_HOURS);
+  const capHoursEnv = configService.get('max_membership_covered_hours');
   if (membershipActive && capHoursEnv > 0) {
     const durationHours = ms / (60 * 60 * 1000);
     if (durationHours > capHoursEnv) {
@@ -117,8 +127,10 @@ async function computeGuestBill(session, options = {}) {
     };
   }
 
+  const preferFixedWhenBoth = configService.get('bill_prefer_fixed_when_both');
   const providedAmount = Number(options.amount);
-  if (providedAmount >= 0) {
+  const hasValidAmount = providedAmount >= 0 && !Number.isNaN(providedAmount);
+  if (preferFixedWhenBoth && hasValidAmount) {
     return {
       computedAmount: providedAmount,
       currency: (session.bill && session.bill.currency) || 'VND',
@@ -128,7 +140,7 @@ async function computeGuestBill(session, options = {}) {
     };
   }
 
-  let rate = Number(options.rate_per_hour ?? process.env.RATE_PER_HOUR);
+  let rate = Number(options.rate_per_hour ?? configService.get('rate_per_hour'));
   let currency = (session.bill && session.bill.currency) || 'VND';
   let amountSource = null;
   if (rate > 0) {

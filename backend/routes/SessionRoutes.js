@@ -12,6 +12,7 @@ const {
   processPayment,
   completeSession,
   guestEntry,
+  unifiedEntry,
   lookupByPlate,
   lookupByRfid,
   exitOverride,
@@ -24,8 +25,10 @@ const {
 router.get('/', getAllSessions);
 router.get('/lookup-by-plate', lookupByPlate);
 router.get('/lookup-by-rfid', lookupByRfid);
-router.get('/stale-unpaid', requireRole(['admin', 'kiosk']), getStaleUnpaid);
-// Guest entry is restricted to kiosk-like or admin roles; not for general users.
+router.get('/stale-unpaid', getStaleUnpaid);
+// Single entry for booth: POST with { RFID, lot_id }; server resolves guest vs member from RFID.
+router.post('/entry', requireRole(['admin', 'kiosk']), unifiedEntry);
+// Guest entry (optional user_id; if omitted, RFID must be a guest card).
 router.post('/guest-entry', requireRole(['admin', 'kiosk']), guestEntry);
 router.post('/', createSession);
 

@@ -55,6 +55,21 @@ const DeviceSchema = new Schema(
 
     name: { type: String, trim: true },
 
+    /**
+     * Logical device role, independent of spatial target:
+     * - sensor: occupancy sensor, ANPR camera, etc.
+     * - light: lighting controller (typically per zone)
+     * - ventilation: ventilation/fan controller (typically per zone)
+     * - gate_controller: gate/barrier controller
+     * - generic: default catch-all for other device types
+     */
+    role: {
+      type: String,
+      enum: ["sensor", "light", "ventilation", "gate_controller", "generic"],
+      default: "generic",
+      trim: true
+    },
+
     status: { type: StatusSchema, default: { type: "inactive" } },
 
     target: { type: TargetSchema },

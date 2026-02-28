@@ -7,6 +7,14 @@ const SepayAdapter = require('../services/payments/SepayAdapter');
 const logger = require('../lib/logger');
 
 /**
+ * External script for checkout form auto-submit. Avoids inline script blocked by CSP.
+ */
+router.get('/sepay/checkout-submit.js', (req, res) => {
+  res.set('Content-Type', 'application/javascript');
+  res.send("document.getElementById('sepayCheckoutForm').submit();");
+});
+
+/**
  * SePay checkout redirect.
  *
  * Kiosk/client opens this URL (returned as payment_url from the API),
@@ -50,6 +58,7 @@ router.get('/sepay/checkout/:session_id', async (req, res) => {
       )
       .join('\n');
 
+    // Use external script (not inline) to avoid CSP script-src 'self' blocking inline scripts
     const html = `<!DOCTYPE html>
 <html lang="en">
   <head>
@@ -61,9 +70,7 @@ router.get('/sepay/checkout/:session_id', async (req, res) => {
     <form id="sepayCheckoutForm" action="${checkoutURL}" method="POST">
 ${inputsHtml}
     </form>
-    <script>
-      document.getElementById('sepayCheckoutForm').submit();
-    </script>
+    <script src="/api/payments/sepay/checkout-submit.js"></script>
   </body>
 </html>`;
 
@@ -84,14 +91,6 @@ router.post('/webhook', async (req, res) => {
       return res.status(501).json({ message: 'Payment gateway webhook is not configured' });
     }
 
-    // Temporary debug log to inspect raw webhook payloads from SePay.
-    // Remove or downgrade once sandbox integration is verified.
-    // eslint-disable-next-line no-console
-    console.log('SePay webhook raw payload', {
-      headers: req.headers,
-      body: req.body
-    });
-
     const result = await SepayAdapter.verifyWebhook(req.body, req.headers);
 
     const {
@@ -103,9 +102,6 @@ router.post('/webhook', async (req, res) => {
       gateway_status,
       gateway_response
     } = result || {};
-
-    // eslint-disable-next-line no-console
-    console.log('SePay webhook normalized result', result);
 
     if (!sessionId) {
       return res.status(400).json({ message: 'Missing session reference in webhook payload' });
@@ -147,6 +143,13 @@ router.post('/webhook', async (req, res) => {
 
     return res.status(200).json({ message: 'Webhook processed successfully' });
   } catch (err) {
+    const isAuthError =
+      err.message?.includes('X-Secret-Key') ||
+      err.message?.includes('Webhook secret not configured');
+    if (isAuthError) {
+      logger.warn('SePay webhook auth failed', { error: err.message });
+      return res.status(401).json({ message: 'Invalid or missing webhook authentication' });
+    }
     logger.warn('SePay webhook handler error', { error: err.message });
     return res.status(400).json({ message: err.message || 'Invalid webhook payload' });
   }

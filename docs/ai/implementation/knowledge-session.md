@@ -15,14 +15,14 @@
 
 | Layer | File | Responsibility |
 |-------|------|----------------|
-| **Routes** | `backend/routes/SessionRoutes.js` | Mounts handlers; `GET /`, `GET /lookup-by-plate`, `GET /lookup-by-rfid`, `GET /stale-unpaid`, `POST /guest-entry` (before `:session_id`); then `/:session_id`, `/:session_id/estimate-bill`, `/:session_id/attach-plate`, etc. RBAC: `guest-entry` → `requireRole(['admin','kiosk'])`, `exit-override` → `requireAdmin`. |
+| **Routes** | `backend/routes/SessionRoutes.js` | Mounts handlers; `GET /`, `GET /lookup-by-plate`, `GET /lookup-by-rfid`, `GET /stale-unpaid`, `POST /entry`, `POST /guest-entry` (before `:session_id`); then `/:session_id`, etc. RBAC: `entry` and `guest-entry` → `requireRole(['admin','kiosk'])`, `exit-override` → `requireAdmin`. |
 | **Controller** | `backend/controllers/SessionController.js` | Request validation, lot/user existence checks, capacity and duplicate-session checks, call SessionService for `resolveUserFromRfid`, `isMembershipActive`, `computeGuestBill`, `resolveGuestRate`; atomically update lot `ongoing_count`; optional MongoDB transaction for complete/exit/override. |
 | **Service** | `backend/services/SessionService.js` | `resolveUserFromRfid(rfid, options)`, `isMembershipActive(user)`, `resolveGuestRate(currency)`, `computeGuestBill(session, options)`; throws `ApiError` for 400/404/500. |
 | **Model** | `backend/models/Session.js` | Schema: session_id, RFID, user_id, lot_id, status (ongoing|complete), start_time, end_time, bill (currency, amount, status, calculated_at, receipt, rate_per_hour_used, amount_source), membership_covered_at_entry, payment_idempotency_keys, events, anpr, media, review. Pre-save: generate session_id, validate end_time > start_time, receipt only when paid. Partial unique index `{ user_id, lot_id, RFID, status }` for status = 'ongoing' (supports “one ongoing session per card+lot” for guests and per user+lot for members). |
 
 ### Core execution flows
 
-- **Entry:** `createSession` or `guestEntry` → validate lot_id, RFID (or user_id for guest) → SessionService.resolveUserFromRfid (for non-explicit guest) → check no existing ongoing session using the correct key (guest: `(RFID, lot_id)`; member/auto: `(user_id, lot_id)`) → incrementLotOngoingCountIfUnderCapacity → new Session with entry event → 201 + session + user + lot.
+- **Entry:** **Unified entry** `POST /api/sessions/entry` (body: `RFID`, `lot_id`, **`gate_id`** required; optional `device_id`): server resolves user from RFID (GuestCard → default guest; User.rfid_cards → member) and creates session; no `user_id` or `entry_mode` in body — one endpoint for the booth. **Guest entry** `POST /api/sessions/guest-entry`: body `RFID`, `lot_id`, **`gate_id`** required; `user_id` is **optional** — if omitted, guest user is resolved from RFID (RFID must be a guest card). **Member session** `POST /api/sessions`: body `lot_id`, `RFID`, **`gate_id`** required, optional `user_id`, `entry_mode`. In all cases: validate lot and **gate exists in lot**; if gate has a paired **gate_controller** Device and MQTT is unavailable → **503** `GATE_CONTROL_UNAVAILABLE` (avoids "scanned but gate won't open"); else validate, SessionService.resolveUserFromRfid where applicable, check no existing ongoing session (guest: card+lot; member: user+lot), incrementLotOngoingCountIfUnderCapacity → new Session → publish `open_gate` to MQTT `parking/gates/{gate_id}/control` → 201 + session + user + lot. Lots without automatic gates proceed normally.
 - **Exit (stepwise):** `calculateExitBill` → SessionService.computeGuestBill → set session.bill (unpaid); `processPayment` → idempotency check → set bill paid + receipt; `completeSession` → end_time, status complete, decrement lot (inside optional transaction).
 - **Exit (atomic):** `exitFlow` → compute bill (or reuse), set bill/paid if needed, end_time, status complete, decrement lot (optional transaction).
 - **Lookup:** `lookupByPlate` (ongoing by license_plate/anpr.plate); `lookupByRfid` (resolveUserFromRfid → ongoing sessions for user, optional lot_id filter).
@@ -34,6 +34,20 @@
 - **Capacity:** Lot.ongoing_count incremented only when under capacity (`$expr` in findOneAndUpdate); decremented on complete/exitOverride/exitFlow.
 - **Membership:** `membership_covered_at_entry` set at entry; exit uses it plus optional `MAX_MEMBERSHIP_COVERED_HOURS` cap; membership path → amount 0.
 - **Guest rate:** body amount → body/env rate_per_hour → GuestPayment rate card (is_rate_card, currency) by created_at.
+- **Calculate-bill precedence:** When both `amount` and `rate_per_hour` are sent to `POST .../calculate-bill`, behaviour is controlled by env **`BILL_PREFER_FIXED_WHEN_BOTH`** (default `true`): `true` → use fixed amount (`amount_source: 'fixed'`); `false` → use rate_per_hour. See `SessionService.computeGuestBill` and `backend/.env.example`.
+
+### Session completion mode (operator vs kiosk)
+
+Who the driver interacts with at exit is configured by the env var **`SESSION_COMPLETION_MODE`** (allowed values: `operator` | `kiosk`). It is read at startup by `lib/sessionCompletionMode.js`; invalid or missing → default `operator` with a startup warning. This does not change backend session logic; it dictates **which endpoints clients are expected to use** to complete sessions.
+
+| Mode | Who at exit | Endpoints used to complete sessions |
+|------|-------------|-------------------------------------|
+| **operator** | Human operator | Operator UI explicitly calls **POST .../complete** (after payment), **POST .../exit** (atomic), or **POST .../exit-override** (admin only). Stepwise: calculate-bill → payment → complete; or single **exit** for atomic. |
+| **kiosk** | Exit kiosk | Kiosk uses **POST .../exit** (exitFlow) as the primary path: one call to compute bill, record payment (or membership), and set session complete. **exit-override** only for admin/maintenance. |
+
+- **Operator mode:** Guest flow = lookup-by-rfid → calculate-bill → payment → complete (or exit); member flow = lookup-by-rfid → exit or complete. Override = exit-override (admin).
+- **Kiosk mode:** Guest and member flows = lookup-by-rfid → **exit** (atomic). No separate complete step; exitFlow does bill + payment + complete in one go.
+- The mode can be read by frontends via build-time env or **GET /api/config** (returns `{ session_completion_mode }`; requires JWT auth). See feature docs `docs/ai/requirements/feature-session-completion-mode.md` and `docs/ai/design/feature-session-completion-mode.md`.
 
 ---
 
@@ -48,7 +62,7 @@ Below are the real-world flows you described, with **system behavior** (what the
 | 1 | Driver arrives at entry gate and says they don’t have a membership. | — |
 | 2 | Operator scans the **guest card**. | — |
 | 3 | Operator hands that **scanned guest card** to the driver. | — |
-| 4 | Operator creates a **guest session** for this driver (e.g. from booth/kiosk). | **POST /api/sessions/guest-entry** (admin/kiosk only). Body: `RFID` (guest card id), `user_id` (guest user, e.g. walk-in), `lot_id`, optional `gate_id`/`device_id`. System: resolves guest user, validates lot, ensures no duplicate ongoing session for that user+lot, increments lot `ongoing_count`, creates Session with `status: ongoing`, `membership_covered_at_entry: false`, `bill: { currency: 'VND', status: 'unpaid', amount: 0 }`, event `entry`. Returns session + user + lot. |
+| 4 | Operator creates a **guest session** for this driver (e.g. from booth/kiosk). | **POST /api/sessions/entry** (recommended) or **POST /api/sessions/guest-entry** (admin/kiosk only). Body: `RFID` (guest card id), `lot_id`, **`gate_id`** (required), optional `device_id`. `user_id` is **not** required: if omitted, system resolves guest user from RFID (must be a GuestCard). System: validates lot and gate; if gate has automatic controller and MQTT unavailable → 503; else resolves user, ensures no duplicate ongoing session for that card+lot, increments lot `ongoing_count`, creates Session, publishes gate-open to MQTT, event `entry`. Returns session + user + lot. |
 | 5 | Driver drives in. | — |
 | 6 | Driver finds a spot and parks. | (Optional) **POST /api/sessions/:session_id/attach-plate** if plate/ANPR is captured at gate; updates session with license_plate, anpr, media, review.needs_review. |
 | 7 | Driver leaves and does their thing (~1h). | Session remains `ongoing`; `start_time` already set at entry. |
@@ -70,7 +84,7 @@ Below are the real-world flows you described, with **system behavior** (what the
 | 1 | Driver arrives at entry gate and hands the operator **their (member) card**. | — |
 | 2 | Operator scans the card. | — |
 | 3 | Operator hands the card back. | — |
-| 4 | Operator creates a **member session** (or kiosk does it). | **POST /api/sessions**. Body: `RFID`, `lot_id`, optional `gate_id`/`device_id`. System: `resolveUserFromRfid(RFID)` → finds User by `rfid_cards`, checks membership active; validates lot; no duplicate ongoing session for user+lot; increments lot `ongoing_count`; creates Session with `membership_covered_at_entry: true` (if membership active). Event `entry`. Returns session + user + lot. |
+| 4 | Operator creates a **member session** (or kiosk does it). | **POST /api/sessions**. Body: `RFID`, `lot_id`, **`gate_id`** (required), optional `device_id`. System: validates lot and gate (503 if gate has controller but MQTT unavailable); `resolveUserFromRfid(RFID)` → finds User by `rfid_cards`, checks membership active; no duplicate ongoing session for user+lot; increments lot `ongoing_count`; creates Session; publishes gate-open to MQTT. Event `entry`. Returns session + user + lot. |
 | 5 | Driver drives in, finds a spot, parks, does their thing (~1h), then returns. | (Optional) attach-plate if needed. Session stays `ongoing`. |
 | 6 | Driver drives to exit gate, hands operator the card. | — |
 | 7 | Operator scans the card. | **GET /api/sessions/lookup-by-rfid?rfid=...&lot_id=...**. System: resolves RFID to member user, returns ongoing session(s). Operator confirms driver and session. |
@@ -83,7 +97,7 @@ Below are the real-world flows you described, with **system behavior** (what the
 
 | # | Driver action | System behavior |
 |---|----------------|-----------------|
-| 1 | Driver arrives at entry gate and **scans their card at the entry kiosk**. | Kiosk (with kiosk/auth token) calls **POST /api/sessions** with `RFID`, `lot_id`, `gate_id`/`device_id`. Same as operator-assisted: resolveUserFromRfid (member), validate lot, increment capacity, create Session with `membership_covered_at_entry: true`, event `entry`. |
+| 1 | Driver arrives at entry gate and **scans their card at the entry kiosk**. | Kiosk (with kiosk/auth token) calls **POST /api/sessions** with `RFID`, `lot_id`, **`gate_id`** (required), optional `device_id`. Same as operator-assisted: validate lot and gate; resolveUserFromRfid (member); increment capacity; create Session; publish gate-open to MQTT; event `entry`. |
 | 2 | Driver drives in, parks, does their thing (~1h), returns. | Session remains `ongoing`. |
 | 3 | Driver drives to exit gate and **scans their card at the exit kiosk**. | Kiosk calls **GET /api/sessions/lookup-by-rfid?rfid=...&lot_id=...** to get ongoing session(s). Then **POST /api/sessions/:session_id/exit** (or stepwise calculate-bill → payment → complete). For member with coverage: amount 0, session completed, lot decremented. |
 | 4 | Driver drives out of the lot. | — |
@@ -165,9 +179,9 @@ So **card, cash, and QR are supported in the sense** that the backend will accep
 
 ### External / config
 
-- **mongoose:** Session, User, Lot, GuestCard, GuestPayment models; optional transactions.
+- **mongoose:** Session, User, Lot, GuestCard, GuestPayment, Device models; optional transactions.
 - **express-rate-limit:** rateLimitSession middleware (SESSION_RATE_LIMIT_WINDOW_MS, SESSION_RATE_LIMIT_MAX).
-- **Env:** DEFAULT_GUEST_USER_ID, RATE_PER_HOUR, MAX_MEMBERSHIP_COVERED_HOURS, ANPR_CONFIDENCE_THRESHOLD, PAGINATION_MAX_LIMIT, SESSION_RATE_LIMIT_*.
+- **Env:** DEFAULT_GUEST_USER_ID, RATE_PER_HOUR, MAX_MEMBERSHIP_COVERED_HOURS, ANPR_CONFIDENCE_THRESHOLD, PAGINATION_MAX_LIMIT, SESSION_RATE_LIMIT_*, SESSION_COMPLETION_MODE (operator | kiosk; see `lib/sessionCompletionMode.js`), GATE_OPEN_DURATION_MS (default 5000; used when publishing gate-open to MQTT after session entry).
 
 ---
 
@@ -323,6 +337,6 @@ Verification of the session module against the **security-patterns** skill (auth
 ## Next Steps
 
 - Use **knowledge-session-controller.md** for per-handler behavior, route table, and backend-patterns checklist.
-- Document env vars in a single place (e.g. backend README or .env.example): DEFAULT_GUEST_USER_ID, RATE_PER_HOUR, MAX_MEMBERSHIP_COVERED_HOURS, ANPR_CONFIDENCE_THRESHOLD, SESSION_RATE_LIMIT_*, PAGINATION_MAX_LIMIT.
+- Document env vars in a single place (e.g. backend README or .env.example): DEFAULT_GUEST_USER_ID, RATE_PER_HOUR, MAX_MEMBERSHIP_COVERED_HOURS, ANPR_CONFIDENCE_THRESHOLD, SESSION_RATE_LIMIT_*, PAGINATION_MAX_LIMIT, SESSION_COMPLETION_MODE (see feature-session-completion-mode).
 - **Security:** Resource-level auth, updateSession allowlist, session_id validation, and lookupByRfid no-enumeration are done. Remaining: CORS allowlist, HTTPS/HSTS in production; optional body/query schema validation.
 - Related: Session model pre-save rules; GuestPayment rate card semantics; Lot capacity and drift (e.g. checkSessionLotDrift script).

@@ -7,6 +7,7 @@ const sessionRoutes = require("../routes/SessionRoutes");
 const Lot = require("../models/Lot");
 const User = require("../models/User");
 const Session = require("../models/Session");
+const Device = require("../models/Device");
 
 let appKiosk;
 let appUser;
@@ -37,6 +38,7 @@ beforeEach(async () => {
   await Session.deleteMany({});
   await Lot.deleteMany({});
   await User.deleteMany({});
+  await Device.deleteMany({});
 });
 
 afterAll(async () => {
@@ -44,13 +46,27 @@ afterAll(async () => {
 });
 
 async function createTestLot(extra = {}) {
-  const lot = new Lot({
-    lot_id: extra.lot_id || `LOT-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+  const base = {
+    lot_id: `LOT-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     lotName: "Guest Entry Lot",
     address: "Guest Entry Address",
     capacity: 10,
-    ...extra,
-  });
+    zones: [
+      {
+        zone_id: "ZONE-1",
+        zoneName: "Zone 1",
+        floor: 1,
+        totalSpace: 10,
+        mapLayout: { row: 1, column: 1, layoutData: [], slots: [] },
+        gates: [
+          { gateName: "Gate 1", gateType: "entry", status: "closed" },
+          { gateName: "Gate 2", gateType: "exit", status: "closed" },
+        ],
+        lastUpdated: new Date(),
+      },
+    ],
+  };
+  const lot = new Lot({ ...base, ...extra });
   await lot.save();
   return lot;
 }
@@ -76,6 +92,7 @@ describe("Session guest-entry RBAC", () => {
         RFID: "RFID-GUEST-INT",
         user_id: user.user_id,
         lot_id: lot.lot_id,
+        gate_id: "Gate 1",
       })
       .expect(201);
 
@@ -88,6 +105,65 @@ describe("Session guest-entry RBAC", () => {
     });
   });
 
+  test("missing gate_id is rejected with 400", async () => {
+    const lot = await createTestLot();
+    const user = await createGuestUser();
+
+    const res = await request(appKiosk)
+      .post("/api/sessions/guest-entry")
+      .send({
+        RFID: "RFID-GUEST-NO-GATE",
+        user_id: user.user_id,
+        lot_id: lot.lot_id,
+      })
+      .expect(400);
+
+    expect(res.body.message).toMatch(/gate_id|Missing gate/i);
+  });
+
+  test("returns 503 when gate has controller device but MQTT is unavailable", async () => {
+    const lot = await createTestLot();
+    const user = await createGuestUser();
+    await new Device({
+      device_id: "GATE-CTRL-1",
+      role: "gate_controller",
+      target: { kind: "gate", gate_id: "Gate 1" },
+      status: { type: "active" },
+    }).save();
+
+    const res = await request(appKiosk)
+      .post("/api/sessions/guest-entry")
+      .send({
+        RFID: "RFID-GUEST-GATE-UNAVAIL",
+        user_id: user.user_id,
+        lot_id: lot.lot_id,
+        gate_id: "Gate 1",
+      })
+      .expect(503);
+
+    expect(res.body.message).toMatch(/Gate control unavailable|try again|contact staff/i);
+    expect(res.body.code).toBe("GATE_CONTROL_UNAVAILABLE");
+    const count = await Session.countDocuments({});
+    expect(count).toBe(0);
+  });
+
+  test("invalid gate_id (not in lot) is rejected with 400", async () => {
+    const lot = await createTestLot();
+    const user = await createGuestUser();
+
+    const res = await request(appKiosk)
+      .post("/api/sessions/guest-entry")
+      .send({
+        RFID: "RFID-GUEST-BAD-GATE",
+        user_id: user.user_id,
+        lot_id: lot.lot_id,
+        gate_id: "Nonexistent Gate",
+      })
+      .expect(400);
+
+    expect(res.body.message).toMatch(/Gate not found|gate_id/i);
+  });
+
   test("non-privileged user role is forbidden from /guest-entry", async () => {
     const lot = await createTestLot();
     const user = await createGuestUser();
@@ -98,6 +174,7 @@ describe("Session guest-entry RBAC", () => {
         RFID: "RFID-GUEST-INT",
         user_id: user.user_id,
         lot_id: lot.lot_id,
+        gate_id: "Gate 1",
       })
       .expect(403);
   });
@@ -114,6 +191,7 @@ describe("Session exit atomic cash flow", () => {
         RFID: "RFID-GUEST-EXIT",
         user_id: user.user_id,
         lot_id: lot.lot_id,
+        gate_id: "Gate 1",
       })
       .expect(201);
 
@@ -151,6 +229,7 @@ describe("Session exit atomic cash flow", () => {
         RFID: "RFID-GUEST-EXIT-NO-CONFIRM",
         user_id: user.user_id,
         lot_id: lot.lot_id,
+        gate_id: "Gate 1",
       })
       .expect(201);
 

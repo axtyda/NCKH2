@@ -7,7 +7,8 @@ const DEFAULT_MAX = 100;
 const MIN_LIMIT = 1;
 
 function getMaxLimit() {
-  const raw = process.env.PAGINATION_MAX_LIMIT;
+  const configService = require('../services/configService');
+  const raw = configService.get('pagination_max_limit');
   if (raw == null || raw === '') return DEFAULT_MAX;
   const n = parseInt(raw, 10);
   return Number.isNaN(n) || n < MIN_LIMIT ? DEFAULT_MAX : n;

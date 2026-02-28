@@ -12,6 +12,17 @@ jest.mock("../models/GuestPayment", () => ({
   findOne: jest.fn(),
 }));
 
+jest.mock("../services/configService", () => ({
+  get: jest.fn((key) => {
+    const env = process.env;
+    if (key === "default_guest_user_id") return env.DEFAULT_GUEST_USER_ID;
+    if (key === "rate_per_hour") return Number(env.RATE_PER_HOUR) || 0;
+    if (key === "max_membership_covered_hours") return Number(env.MAX_MEMBERSHIP_COVERED_HOURS) || 0;
+    if (key === "bill_prefer_fixed_when_both") return env.BILL_PREFER_FIXED_WHEN_BOTH !== "false";
+    return undefined;
+  }),
+}));
+
 const User = require("../models/User");
 const GuestCard = require("../models/GuestCard");
 const GuestPayment = require("../models/GuestPayment");

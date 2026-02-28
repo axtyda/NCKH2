@@ -7,6 +7,7 @@ const request = require("supertest");
 const mongoose = require("mongoose");
 
 const connectDB = require("../mongodb");
+const configService = require("../services/configService");
 const sessionRoutes = require("../routes/SessionRoutes");
 const { errorHandler } = require("../middleware/errorHandler");
 const Lot = require("../models/Lot");
@@ -32,6 +33,7 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
+  configService.__resetForTests();
   await Session.deleteMany({});
   await GuestCard.deleteMany({});
   await Lot.deleteMany({});

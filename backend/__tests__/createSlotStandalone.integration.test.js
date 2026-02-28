@@ -70,14 +70,14 @@ describe("POST /api/lots/:lot_id/zones/:zone_id/slots (create slot standalone)",
     const res = await request(app)
       .post(`/api/lots/${lot.lot_id}/zones/${zoneId}/slots`)
       .send({
-        slotNumber: "A1",
+        slotNumber: "1",
         position: { x: 0, y: 0 },
       })
       .expect(201);
 
     expect(res.body.message).toBe("Slot created");
     expect(res.body.data).toMatchObject({
-      slotNumber: "A1",
+      slotNumber: "1",
       slot_type: "regular",
       status: "available",
       isOccupied: false,
@@ -90,7 +90,7 @@ describe("POST /api/lots/:lot_id/zones/:zone_id/slots (create slot standalone)",
       .get(`/api/lots/${lot.lot_id}/zones/${zoneId}/slots`)
       .expect(200);
     expect(slotsRes.body.data).toHaveLength(1);
-    expect(slotsRes.body.data[0].slotNumber).toBe("A1");
+    expect(slotsRes.body.data[0].slotNumber).toBe("1");
   });
 
   test("accepts position as { row, column }", async () => {
@@ -101,7 +101,7 @@ describe("POST /api/lots/:lot_id/zones/:zone_id/slots (create slot standalone)",
     const res = await request(app)
       .post(`/api/lots/${lot.lot_id}/zones/${zoneId}/slots`)
       .send({
-        slotNumber: "B2",
+        slotNumber: "2",
         position: { row: 1, column: 2 },
       })
       .expect(201);
@@ -129,7 +129,7 @@ describe("POST /api/lots/:lot_id/zones/:zone_id/slots (create slot standalone)",
 
     const res = await request(app)
       .post(`/api/lots/${lot.lot_id}/zones/${zoneId}/slots`)
-      .send({ slotNumber: "A1" })
+      .send({ slotNumber: "1" })
       .expect(400);
 
     expect(res.body.message).toContain("position");
@@ -142,12 +142,12 @@ describe("POST /api/lots/:lot_id/zones/:zone_id/slots (create slot standalone)",
 
     await request(app)
       .post(`/api/lots/${lot.lot_id}/zones/${zoneId}/slots`)
-      .send({ slotNumber: "A1", position: { x: 0, y: 0 } })
+      .send({ slotNumber: "1", position: { x: 0, y: 0 } })
       .expect(201);
 
     const res = await request(app)
       .post(`/api/lots/${lot.lot_id}/zones/${zoneId}/slots`)
-      .send({ slotNumber: "A2", position: { x: 0, y: 0 } })
+      .send({ slotNumber: "2", position: { x: 0, y: 0 } })
       .expect(400);
 
     expect(res.body.message).toContain("grid position");
@@ -160,7 +160,7 @@ describe("POST /api/lots/:lot_id/zones/:zone_id/slots (create slot standalone)",
 
     await request(app)
       .post(`/api/lots/LOT_NONEXISTENT/zones/${zoneId}/slots`)
-      .send({ slotNumber: "A1", position: { x: 0, y: 0 } })
+      .send({ slotNumber: "1", position: { x: 0, y: 0 } })
       .expect(404);
   });
 
@@ -169,7 +169,7 @@ describe("POST /api/lots/:lot_id/zones/:zone_id/slots (create slot standalone)",
 
     await request(app)
       .post(`/api/lots/${lot.lot_id}/zones/ZONE_NONEXISTENT/slots`)
-      .send({ slotNumber: "A1", position: { x: 0, y: 0 } })
+      .send({ slotNumber: "1", position: { x: 0, y: 0 } })
       .expect(404);
   });
 
@@ -180,12 +180,12 @@ describe("POST /api/lots/:lot_id/zones/:zone_id/slots (create slot standalone)",
 
     await request(app)
       .post(`/api/lots/${lot.lot_id}/zones/${zoneId}/slots`)
-      .send({ slotNumber: "A1", position: { x: 0, y: 0 } })
+      .send({ slotNumber: "1", position: { x: 0, y: 0 } })
       .expect(201);
 
     const res = await request(app)
       .post(`/api/lots/${lot.lot_id}/zones/${zoneId}/slots`)
-      .send({ slotNumber: "A2", position: { x: 1, y: 1 } })
+      .send({ slotNumber: "2", position: { x: 1, y: 1 } })
       .expect(400);
 
     expect(res.body.message).toContain("capacity");
@@ -198,7 +198,38 @@ describe("POST /api/lots/:lot_id/zones/:zone_id/slots (create slot standalone)",
 
     await request(appUser)
       .post(`/api/lots/${lot.lot_id}/zones/${zoneId}/slots`)
-      .send({ slotNumber: "A1", position: { x: 0, y: 0 } })
+      .send({ slotNumber: "1", position: { x: 0, y: 0 } })
       .expect(403);
+  });
+
+  test("returns 400 when slotNumber contains non-digits", async () => {
+    const lot = await createTestLot();
+    const zone = await createTestZone(lot.lot_id);
+    const zoneId = zone.zone_id || zone.zoneID?.toString();
+
+    const res = await request(app)
+      .post(`/api/lots/${lot.lot_id}/zones/${zoneId}/slots`)
+      .send({ slotNumber: "A1", position: { x: 0, y: 0 } })
+      .expect(400);
+
+    expect(res.body.message).toContain("digits only");
+  });
+
+  test("returns 400 when slotNumber is duplicate in zone", async () => {
+    const lot = await createTestLot();
+    const zone = await createTestZone(lot.lot_id);
+    const zoneId = zone.zone_id || zone.zoneID?.toString();
+
+    await request(app)
+      .post(`/api/lots/${lot.lot_id}/zones/${zoneId}/slots`)
+      .send({ slotNumber: "1", position: { x: 0, y: 0 } })
+      .expect(201);
+
+    const res = await request(app)
+      .post(`/api/lots/${lot.lot_id}/zones/${zoneId}/slots`)
+      .send({ slotNumber: "1", position: { x: 1, y: 1 } })
+      .expect(400);
+
+    expect(res.body.message).toContain("already exists");
   });
 });

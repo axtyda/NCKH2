@@ -16,9 +16,10 @@
 | Handler                 | Method | Route (relative to `/api/lots/:lot_id/zones`) | Description |
 |-------------------------|--------|------------------------------------------------|-------------|
 | `getZones`              | GET    | `/`                                            | List all zones for the lot; normalizes `zone_id` via `effectiveZoneId`. |
-| `createZone`            | POST   | `/`                                            | Append a new zone to `lot.zones` with optional mapLayout/slots; auto-generates `zone_id` if missing and resolves `floor` via `resolveZoneFloor` (supports explicit floor, auto-next-upper, auto-next-lower). |
+| `createZone`            | POST   | `/`                                            | Append a new zone to `lot.zones` with optional mapLayout (layoutData, slots with span); validates layoutData/entry-exit/slot bounds/overlaps; auto-generates `zone_id` if missing and resolves `floor` via `resolveZoneFloor`. |
 | `getZoneById`           | GET    | `/:zone_id`                                    | Get one zone by `zone_id` or `zoneID`; 404 if lot or zone not found. |
-| `updateZone`            | PUT    | `/:zone_id`                                    | Update zone-level fields only (allowlist: zoneName, floor, totalSpace, gates). mapLayout is not updatable; use createZone or PATCH slot. |
+| `updateZone`            | PUT    | `/:zone_id`                                    | Update zone-level fields only (allowlist: zoneName, floor, totalSpace, gates). mapLayout is not updatable; use createZone, **PATCH layout**, or PATCH slot. |
+| `updateZoneLayout`      | PATCH  | `/:zone_id/layout`                             | Full replacement of zone mapLayout (**admin only**: route uses `requireAdmin`). Body: `row`, `column`, `layoutData`, `slots`. Same validation as createZone; persists with `saveLotWithRetry`. Returns 200 with updated zone. |
 | `deleteZone`            | DELETE | `/:zone_id`                                    | Remove zone from `lot.zones` by index, then save. |
 | `getSlots`              | GET    | `/:zone_id/slots`                              | List slots in zone's `mapLayout.slots`; normalizes `slot_id` via `effectiveSlotId`. |
 | `createSlotStandalone`  | POST   | `/:zone_id/slots`                              | Create a single slot in the zone (**admin only**: route uses `requireAdmin`). Body: `slotNumber` (required, max 64 chars), `position` (`{ x, y }` or `{ row, column }`), optional `slot_type`, `status`. Validates via `normalizeSlotPosition` and `canAddSlotToZone` (capacity + no duplicate grid position); persists with `saveLotWithRetry`. Returns 201 with created slot including `zone_id`. |
@@ -31,17 +32,15 @@
   - Early validation:
     - If `body.floor` is present, coerce to `Number` and require a finite integer; otherwise return 400 with `"Invalid floor: must be an integer number"`.
     - If `body.floorIntent` is present, require it to be one of `"auto-next-upper"` or `"auto-next-lower"`; otherwise return 400 with an error listing allowed values.
-  - Load lot (non-lean; need to save). Build `newZone` from body:
+  - Load lot (non-lean; need to save). Build `newZone` from body via `buildNewZone(lot, body)`:
     - `zone_id` from body or generated `ZONE-{index}-{timestamp36}`.
-    - `floor` resolved via `resolveZoneFloor(lot, body)`:
-      - Explicit integer `floor` is used as-is.
-      - `"auto-next-upper"` picks the next highest floor based on existing zones (or 1 for the first zone).
-      - `"auto-next-lower"` picks `-1` when there are no floors or only non-negative floors, or extends existing negative floors downward.
-      - Falls back to `1` when neither `floor` nor `floorIntent` is provided (backwards-compatible default).
-    - mapLayout/slots normalized as before.
-  - Push to `lot.zones` and persist via `saveLotWithRetry` to handle optimistic concurrency (may retry on VersionError or return 409).
+    - `floor` resolved via `resolveZoneFloor(lot, body)` (explicit floor, auto-next-upper, auto-next-lower, or default 1).
+    - mapLayout: `row`, `column`, `layoutData`, `slots`; slots normalized with default `span: { rows: 1, cols: 2 }` if missing.
+  - **Layout validation:** `validateLayoutData`; if layoutData non-empty, `validateEntryExit`; slot cells in bounds; `layoutDataConflictsWithSlots` and `slotsOverlap` must be false → 400 with reason on failure.
+  - Push to `lot.zones` and persist via `saveLotWithRetry` (may retry on VersionError or return 409).
 - **getZoneById:** Load lot lean → `getZoneFromLot(lot, zone_id)` → 404 if no zone → 200 + zone with effectiveZoneId.
-- **updateZone:** Load lot (mutable). `findIndex` on `lot.zones` by zone_id or zoneID → 404 if not found. Allowlist update: `zoneName, floor, totalSpace, gates` only (mapLayout is not updatable; layout/slots set at createZone or via PATCH slot). Set `lastUpdated`; save → 200 + updated zone.
+- **updateZone:** Load lot (mutable). `findIndex` on `lot.zones` by zone_id or zoneID → 404 if not found. Allowlist update: `zoneName, floor, totalSpace, gates` only (mapLayout is not updatable; layout/slots set at createZone or via **PATCH layout** or PATCH slot). Set `lastUpdated`; save → 200 + updated zone.
+- **updateZoneLayout:** Load lot (mutable). Find zone index → 404 if not found. Body: `row`, `column`, `layoutData`, `slots`. Call `normalizeAndValidateMapLayout(body)` (same rules as createZone) → 400 with reason on failure. Replace `zone.mapLayout` and `zone.lastUpdated`; `saveLotWithRetry` → 200 + updated zone or 409 on conflict. **Admin-only** (requireAdmin in zoneRoutes).
 - **deleteZone:** Same index lookup → `lot.zones.splice(zIndex, 1)` → save → 200.
 - **getSlots:** Load lot lean → get zone via `getZoneFromLot` → 404 if no zone → read `zone.mapLayout.slots`, map with `effectiveSlotId` → 200 + data.
 - **createSlotStandalone:** Validate slotNumber (required, trim, length ≤ 64), position via `normalizeSlotPosition(body)` (returns `{ row, column }` or null), optional slot_type/status. Load lot (mutable). 404 if not found; if `lot.status === 'archived'` return 404 "Zone not found or lot is archived". Get zone via `getZoneFromLot`. Call `canAddSlotToZone(lot, zone, position)` (capacity + no duplicate position). Build newSlot, push to `zone.mapLayout.slots`, set zone lastUpdated. `saveLotWithRetry(lot, reapplyFn)`. 201 with `data: { ...newSlot, slot_id, zone_id }` or 409 on ConcurrentModificationError.
@@ -62,8 +61,8 @@
 
 ### Security and performance
 
-- **Auth:** Routes mounted as `app.use("/api/lots/:lot_id/zones", authenticate, zoneRoutes)` so all handlers require authentication. **POST `/:zone_id/slots`** (createSlotStandalone) additionally uses `requireAdmin` in zoneRoutes, so only admin users can create slots.
-- **Concurrency:** Zone-level mutations (createZone, createSlotStandalone, updateZone, deleteZone) use `saveLotWithRetry` (optimistic retry on VersionError; 409 on repeated conflict). updateSlot uses atomic `Lot.updateOne` + arrayFilters. High contention on the same lot can still yield 409 for zone/slot creation (acceptable for admin workflows).
+- **Auth:** Routes mounted as `app.use("/api/lots/:lot_id/zones", authenticate, zoneRoutes)` so all handlers require authentication. **POST `/:zone_id/slots`** (createSlotStandalone) and **PATCH `/:zone_id/layout`** (updateZoneLayout) use `requireAdmin` in zoneRoutes, so only admin users can create slots or update zone layout.
+- **Concurrency:** Zone-level mutations (createZone, createSlotStandalone, updateZone, updateZoneLayout, deleteZone) use `saveLotWithRetry` (optimistic retry on VersionError; 409 on repeated conflict). updateSlot uses atomic `Lot.updateOne` + arrayFilters. High contention on the same lot can still yield 409 for zone/slot creation (acceptable for admin workflows).
 - **Document size:** Entire Lot (with all zones/slots) is loaded and saved on every zone/slot mutation; large lots may be slow.
 
 ---
@@ -75,7 +74,7 @@
 | Dependency | Type | Usage |
 |------------|------|--------|
 | `../models/Lot` | Internal | Mongoose model; zones/slots are embedded (ZoneSchema, MapLayoutSchema, SlotSchema). Used for findOne, in-place edits, save. |
-| `../lib/lotHelpers` | Internal | `getZoneFromLot(lot, zoneId)`, `getSlotFromZone(zone, slotId)`, `effectiveZoneId(zone)`, `effectiveSlotId(slot)` for resolve and stable ID in responses. `normalizeSlotPosition(body)` and `canAddSlotToZone(lot, zone, position)` for standalone slot creation validation. |
+| `../lib/lotHelpers` | Internal | `getZoneFromLot`, `getSlotFromZone`, `effectiveZoneId`, `effectiveSlotId`; `normalizeSlotPosition`, `canAddSlotToZone` for standalone slot creation; `getSlotCells`, `getLayoutDataCells`, `validateLayoutData`, `validateEntryExit`, `layoutDataConflictsWithSlots`, `slotsOverlap` for layout/slot validation (createZone and updateZoneLayout). |
 | `../lib/lotConcurrency` | Internal | `saveLotWithRetry(lot, reapplyFn)` and `ConcurrentModificationError` used by createZone, createSlotStandalone, updateZone, deleteZone. `slotArrayFilters(zone_id, slot_id)` for atomic updateSlot. |
 
 ### lotHelpers (depth 2)
@@ -91,7 +90,7 @@
 
 | Consumer | Usage |
 |----------|--------|
-| `backend/routes/zoneRoutes.js` | Mounts getZones, createZone, getZoneById, updateZone, deleteZone, getSlots, **createSlotStandalone** (POST `/:zone_id/slots` with `requireAdmin`), updateSlot; also mounts `occupancyRoutes` at `/:zone_id/slots/:slot_id/occupancy` (GET/POST occupancy — OccupancyController). |
+| `backend/routes/zoneRoutes.js` | Mounts getZones, createZone, getZoneById, updateZone, **updateZoneLayout** (PATCH `/:zone_id/layout` with `requireAdmin`), deleteZone, getSlots, **createSlotStandalone** (POST `/:zone_id/slots` with `requireAdmin`), updateSlot; also mounts `occupancyRoutes` at `/:zone_id/slots/:slot_id/occupancy`. |
 | `backend/server.js` | `app.use("/api/lots/:lot_id/zones", authenticate, zoneRoutes)` so full path is e.g. `/api/lots/:lot_id/zones`, `/api/lots/:lot_id/zones/:zone_id/slots`. |
 
 ### Related (same domain, not direct imports)
@@ -162,6 +161,7 @@ flowchart TB
     occupancy["/:zone_id/slots/:slot_id/occupancy"] --> occupancyRoutes
     GET_z["GET /:zone_id"] --> getZoneById
     PUT_z["PUT /:zone_id"] --> updateZone
+    PATCH_layout["PATCH /:zone_id/layout (requireAdmin)"] --> updateZoneLayout
     DEL_z["DELETE /:zone_id"] --> deleteZone
   end
 ```
@@ -172,7 +172,7 @@ flowchart TB
 
 - **Route order:** Zone routes declare `/:zone_id/slots` and `/:zone_id/slots/:slot_id` before `/:zone_id` so that the literal path segments "slots" and "occupancy" are not matched as zone_id. Order in zoneRoutes is intentional.
 - **createZone slots:** Incoming slots are normalized (status, isOccupied, slot_type, position defaults) but not validated against SlotSchema strictly; invalid shapes may surface on save.
-- **updateZone allowlist:** Only zoneName, floor, totalSpace, gates. mapLayout is intentionally excluded to prevent one request from wiping slots; layout/slots are set at createZone or via PATCH slot / OccupancyController. Other fields (e.g. zone_id, zoneID) are not updatable via this endpoint.
+- **updateZone allowlist:** Only zoneName, floor, totalSpace, gates. mapLayout is intentionally excluded; layout/slots are set at createZone or via **PATCH `/:zone_id/layout`** (updateZoneLayout) or PATCH slot / OccupancyController.
 - **SLOT_TYPES duplication:** Defined in both ZoneController and Lot.js; consider exporting from Lot or a shared constant to avoid drift.
 - **Occupancy sub-routes:** OccupancyController also finds zone/slot by index and mutates the same Lot; same concurrency considerations apply.
 
@@ -182,7 +182,7 @@ flowchart TB
 
 | Field | Value |
 |-------|--------|
-| **Date** | 2026-02-24 (updated for createSlotStandalone) |
+| **Date** | 2026-02-28 (layoutData, slot span, updateZoneLayout) |
 | **Depth** | 3 (controller → Lot, lotHelpers, lotConcurrency → Lot) |
 | **Files touched** | backend/controllers/ZoneController.js, backend/routes/zoneRoutes.js, backend/lib/lotHelpers.js, backend/lib/lotConcurrency.js, backend/models/Lot.js, backend/middleware/auth.js (requireAdmin), backend/routes/occupancyRoutes.js (referenced), backend/server.js (referenced) |
 

@@ -23,7 +23,8 @@ function errorHandler(err, req, res, next) {
   const requestId = req.id || req.headers['x-request-id'] || 'no-request-id';
   const statusCode = resolveStatusCode(err);
   const body = { message: err.message || 'An error occurred' };
-  if (process.env.NODE_ENV !== 'production' && err.stack) {
+  const configService = require('../services/configService');
+  if (configService.get('node_env') !== 'production' && err.stack) {
     body.error = err.message;
     body.stack = err.stack;
   } else if (err.message && statusCode >= 500) {

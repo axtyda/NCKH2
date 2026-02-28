@@ -1,11 +1,14 @@
+require("dotenv").config();
 const mongoose = require("mongoose");
 const connectDB = require("../mongodb");
+const configService = require("../services/configService");
 const Session = require("../models/Session");
 const Lot = require("../models/Lot");
 
 async function main() {
   try {
     await connectDB();
+    await configService.init();
 
     const lots = await Lot.find({}).lean();
     const report = [];
@@ -24,7 +27,7 @@ async function main() {
     }
 
     // Find very old ongoing sessions (potentially stuck)
-    const thresholdHours = Number(process.env.SESSION_STUCK_THRESHOLD_HOURS) || 24;
+    const thresholdHours = Number(configService.get("session_stuck_threshold_hours")) || 24;
     const since = new Date(Date.now() - thresholdHours * 60 * 60 * 1000);
     const oldSessions = await Session.find({
       status: "ongoing",

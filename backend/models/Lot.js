@@ -25,6 +25,11 @@ const SlotSchema = new Schema(
       row: { type: Number, required: true },
       column: { type: Number, required: true },
     },
+    /** Optional span: { rows, cols }. Default { rows: 1, cols: 2 } (horizontal 2-cell). Entry/exit use anchor (row,col) + span. */
+    span: {
+      rows: { type: Number },
+      cols: { type: Number },
+    },
   },
   { _id: false }
 );

@@ -65,15 +65,19 @@ description: Tests for session controller backend-pattern improvements (sort all
 Planned but not yet implemented; recommended scenarios:
 
 - [ ] **Session entry (guest)**:
-  - `POST /api/sessions` with RFID mapped to GuestCard, verify session created, `membership_covered_at_entry=false`, `events[0].type === 'entry'`.
+  - `POST /api/sessions` (or guest-entry) with RFID, lot_id, **gate_id** (required), verify session created, `membership_covered_at_entry=false`, `events[0].type === 'entry'`. Gate must exist in lot.
 - [ ] **Session entry (member, membership-covered)**:
-  - `POST /api/sessions` with member card; verify `membership_covered_at_entry=true`.
+  - `POST /api/sessions` with member card, lot_id, **gate_id**; verify `membership_covered_at_entry=true`.
 - [ ] **Exit flow (guest, paid)**:
   - Create ongoing guest session in DB, then `POST /api/sessions/:id/exit` with `rate_per_hour`, verify:
     - `bill.amount` > 0, `bill.status='paid'`, `events` contain `bill_calculated`, `payment_received`, `completed`.
     - `Lot.ongoing_count` decremented.
 - [ ] **Exit flow (membership-covered)**:
   - Membership at entry or currently active; `exit` returns `bill.amount=0`, `bill.status='paid'`.
+- [ ] **Session entry (gate control)**:
+  - Missing `gate_id` → 400.
+  - Invalid gate_id (not in lot) → 400.
+  - Gate has gate_controller Device but MQTT unavailable → 503 `GATE_CONTROL_UNAVAILABLE`.
 - [ ] **Exit override RBAC**:
   - Non-admin token calling `POST /api/sessions/:id/exit-override` → 403.
   - Admin token → 200 and lot count decremented.

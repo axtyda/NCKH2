@@ -15,16 +15,17 @@
 
 | Handler | Method | Route (in SessionRoutes) | Description |
 |--------|--------|---------------------------|-------------|
+| `unifiedEntry` | POST | `POST /api/sessions/entry` | **Unified booth entry:** body `RFID`, `lot_id`, **`gate_id`** (required), optional `device_id`. Resolves user from RFID (GuestCard → guest; User.rfid_cards → member), sets `entry_mode` internally, delegates to `createSession`. Returns 503 if gate has gate_controller Device and MQTT unavailable. RBAC: admin/kiosk. |
 | `createSession` | POST | `POST /api/sessions` | Create session: supports `entry_mode` (`auto` default, `guest`, `member`). Resolves user from RFID (GuestCard or member `rfid_cards`) or explicit `user_id` for guest mode, validates lot, enforces one ongoing session per user per lot, atomically increments lot capacity; sets `membership_covered_at_entry` and optionally initialises a guest bill. |
 | `getAllSessions` | GET | `GET /api/sessions` | List sessions with optional `status`, `user_id`, `lot_id`; pagination and sort; attach user & lot to each. |
 | `getSessionBySessionId` | GET | `GET /api/sessions/:session_id` | Get one session by `session_id`; attach user & lot. |
 | `updateSession` | PUT | `PUT /api/sessions/:session_id` | Update session; forbid complete→ongoing; validate user_id/lot_id if changed. |
 | `deleteSession` | DELETE | `DELETE /api/sessions/:session_id` | Delete session only if not ongoing. |
 | `attachPlate` | POST | `POST /api/sessions/:session_id/attach-plate` | Attach license plate, ANPR, entry media; set `review.needs_review` from confidence threshold. |
-| `calculateExitBill` | POST | `POST /api/sessions/:session_id/calculate-bill` | Compute bill (membership → 0; else amount or rate × hours from GuestPayment rate card), store exit media, set bill status unpaid. |
+| `calculateExitBill` | POST | `POST /api/sessions/:session_id/calculate-bill` | Compute bill (membership → 0; else amount or rate × hours). When both `amount` and `rate_per_hour` are sent, precedence is env `BILL_PREFER_FIXED_WHEN_BOTH` (default true → use fixed). Store exit media, set bill status unpaid. |
 | `processPayment` | POST | `POST /api/sessions/:session_id/payment` | Mark bill paid (idempotent with `idempotency_key`); validate payment method for non-membership. |
 | `completeSession` | POST | `POST /api/sessions/:session_id/complete` | Set end_time, status complete; decrement lot `ongoing_count`. Requires bill paid. |
-| `guestEntry` | POST | `POST /api/sessions/guest-entry` | Thin wrapper over `createSession` that forces `entry_mode='guest'`. Restricted to kiosk/admin roles via RBAC; initialises a guest session with unpaid bill. |
+| `guestEntry` | POST | `POST /api/sessions/guest-entry` | Thin wrapper over `createSession` that forces `entry_mode='guest'`. Body: `RFID`, `lot_id`, **`gate_id`** (required), optional `user_id`, `device_id`. If `user_id` omitted, guest user is resolved from RFID (must be a GuestCard). Returns 503 if gate has gate_controller and MQTT unavailable. RBAC: admin/kiosk; initialises a guest session with unpaid bill. |
 | `lookupByPlate` | GET | `GET /api/sessions/lookup-by-plate?license_plate=` | Find ongoing sessions by plate (license_plate or anpr.plate). |
 | `lookupByRfid` | GET | `GET /api/sessions/lookup-by-rfid?rfid=&lot_id=` | Find ongoing sessions by RFID at exit: resolve RFID to user (guest or member), then list ongoing sessions for that user (optionally filtered by lot_id); attaches user & lot; returns 200 with empty `data` when there is no ongoing session for a valid RFID and 400 for unknown RFID. |
 | `exitOverride` | POST | `POST /api/sessions/:session_id/exit-override` | Staff override: complete session without normal payment (reason, admin_id, amount_paid in events). |
@@ -33,24 +34,25 @@
 | `updatePlate` | POST | `POST /api/sessions/:session_id/update-plate` | Manual plate correction; optional reason in review.notes. |
 | `getStaleUnpaid` | GET | `GET /api/sessions/stale-unpaid` | List ongoing sessions with unpaid bill and `bill.calculated_at` older than `threshold_minutes` (default 30). |
 
-**Route order note:** In `SessionRoutes`, `GET /lookup-by-plate`, `GET /stale-unpaid`, and `POST /guest-entry` are registered **before** `/:session_id` so they are not matched by the `session_id` param.
+**Route order note:** In `SessionRoutes`, `GET /lookup-by-plate`, `GET /stale-unpaid`, `POST /entry`, and `POST /guest-entry` are registered **before** `/:session_id` so they are not matched by the `session_id` param.
 
 ### Core logic and execution flow
 
-- **createSession:** Body: `lot_id`, `RFID` (required); optional `user_id`, `gate_id`, `device_id`, `entry_mode`.  
+- **unifiedEntry:** Body: `RFID`, `lot_id`, **`gate_id`** (required), optional `device_id`. Calls `SessionService.resolveUserFromRfid(RFID)` with no `user_id`; sets `entry_mode = 'guest'` if resolved user is `DEFAULT_GUEST_USER_ID`, else `'member'`. Sets `req.body.user_id` and `req.body.entry_mode`, then delegates to `createSession`.
+- **createSession:** Body: `lot_id`, `RFID`, **`gate_id`** (required); optional `user_id`, `device_id`, `entry_mode`. Gate must exist in lot; if gate has gate_controller Device and MQTT unavailable → 503.  
   - `entry_mode='auto'` (default): if RFID is in GuestCard (active) → use `DEFAULT_GUEST_USER_ID`; else find User by `rfid_cards` and require active membership.  
-  - `entry_mode='guest'`: require explicit `user_id`, treat as guest user, do **not** check membership; initialise `bill` as `{ currency: 'VND', status: 'unpaid', amount: 0 }`. Concurrent entry prevention is done per **card+lot**: at most one ongoing session per `(RFID, lot_id)` for guests.  
+  - `entry_mode='guest'`: if `user_id` provided, use that user; else resolve guest from RFID (GuestCard must exist for that RFID; then use `DEFAULT_GUEST_USER_ID`). Initialise `bill` as `{ currency: 'VND', status: 'unpaid', amount: 0 }`. Concurrent entry prevention per **card+lot**: at most one ongoing session per `(RFID, lot_id)` for guests.  
   - `entry_mode='member'`: behaves like `auto` but semantically indicates a member flow (resolution still via RFID or explicit `user_id`). For member/auto flows, concurrent entry prevention is per **user+lot**: at most one ongoing session per `(user_id, lot_id)`.  
-  In all modes: validate lot; enforce the appropriate “one ongoing session” rule (guest: card+lot; member/auto: user+lot) with a partial unique index on `{ user_id, lot_id, RFID, status: 'ongoing' }`; call `incrementLotOngoingCountIfUnderCapacity` (409 if full). Set `membership_covered_at_entry` from current membership where applicable. Create Session with entry event. Respond with session + user + lot.
+  In all modes: validate lot and gate; enforce the appropriate “one ongoing session” rule (guest: card+lot; member/auto: user+lot) with a partial unique index on `{ user_id, lot_id, RFID, status: 'ongoing' }`; call `incrementLotOngoingCountIfUnderCapacity` (409 if full). Set `membership_covered_at_entry` from current membership where applicable. Create Session with entry event. Publish `open_gate` to MQTT `parking/gates/{gate_id}/control`. Respond with session + user + lot.
 - **getAllSessions:** Query: `status`, `user_id`, `lot_id`, `page`, `limit`, `sort_by` (default `createdAt`), `sort_order`. Build query, sort, paginate with `parsePage`/`parseLimit`; `Promise.all([ find, countDocuments ])`; `attachUserAndLotToSessions`; return data + pagination.
 - **getSessionBySessionId:** Load session by `session_id`; 404 if missing; attach user and lot; return.
 - **updateSession:** Load by `session_id`; disallow status change complete→ongoing; if `user_id`/`lot_id` changed, validate existence and assign; apply other body keys (except `session_id`); save (triggers pre-save validations).
 - **deleteSession:** Load by `session_id`; reject if status ongoing; `Session.deleteOne({ session_id })`.
 - **attachPlate:** Body: `license_plate`, `anpr`, `media`, `gate_id`, `device_id`. Update session.license_plate, session.anpr, session.media (entry), session.review (needs_review from ANPR_CONFIDENCE_THRESHOLD); push `plate_attached` event.
-- **calculateExitBill:** Body: `amount`, `rate_per_hour`, `media`. Compute duration; if `membership_covered_at_entry` or current membership active → amount 0. Else: use provided amount, or rate_per_hour, or env RATE_PER_HOUR, or latest GuestPayment (is_rate_card then fallback by currency) sorted by `created_at`; hours = ceil(ms / 1h); amount = hours × rate. Store exit media; set session.bill (amount, status unpaid, calculated_at); push `bill_calculated`; save.
+- **calculateExitBill:** Body: `amount`, `rate_per_hour`, `media`. Compute duration; if `membership_covered_at_entry` or current membership active → amount 0. Else: **precedence** when both amount and rate_per_hour are sent is env **`BILL_PREFER_FIXED_WHEN_BOTH`** (default true → use fixed amount; false → use rate). Otherwise: use provided amount (if valid), or rate_per_hour, or env RATE_PER_HOUR, or latest GuestPayment (is_rate_card then fallback by currency) sorted by `created_at`; hours = ceil(ms / 1h); amount = hours × rate. Store exit media; set session.bill (amount, status unpaid, calculated_at, amount_source); push `bill_calculated`; save.
 - **processPayment:** Body: `method`, `payment_data`, `idempotency_key`. Require unpaid bill. If idempotency_key already in session.payment_idempotency_keys → 200 idempotent. If membership covers → mark paid. Else require method in allowlist; set receipt (amount, method, transaction_id); mark paid; push idempotency_key; push `payment_received`.
 - **completeSession:** Require bill paid; set end_time, status complete; push `completed`; save; `decrementLotOngoingCount(lot_id)`. Uses `runWithOptionalTransaction`: when MongoDB is a replica set, both save and decrement run in a transaction; on standalone (e.g. local dev), the same operations run without a transaction so the endpoint works without replica set.
-- **guestEntry:** Body: RFID, user_id, lot_id, gate_id, device_id. Wrapper that sets `entry_mode='guest'` and delegates to `createSession`. It is protected by RBAC middleware (`requireRole(['admin','kiosk'])`) so only kiosk-like or admin callers can create explicit guest sessions. Returns created session with attached user & lot.
+- **guestEntry:** Body: RFID, lot_id, **gate_id** (required); optional user_id, device_id. If `user_id` omitted, guest user is resolved from RFID (must be a GuestCard; 400 if not). Returns 503 if gate has gate_controller Device and MQTT unavailable. Wrapper that sets `entry_mode='guest'` and delegates to `createSession`. RBAC: `requireRole(['admin','kiosk'])`. Returns created session with attached user & lot.
 - **lookupByPlate:** Query `license_plate`; find ongoing where license_plate or anpr.plate match (uppercase); attach user & lot.
 - **exitOverride:** Set end_time, status complete, bill.status paid; push `exit_override` with reason, admin_id, amount_paid; save; decrement lot. Uses `runWithOptionalTransaction` (replica set → transaction; standalone → same ops without transaction).
 - **exitFlow:** Single-call exit: compute bill (same logic as calculateExitBill), set bill; if guest and amount > 0, set receipt and payment (with optional idempotency_key); set end_time, status complete; push events; save; decrement lot. Uses `runWithOptionalTransaction` (replica set → transaction; standalone → same ops without transaction).
@@ -72,7 +74,7 @@
 
 ### Error handling
 
-- Try/catch in every handler; 500 on unexpected errors; 400 for validation/business rules (e.g. missing params, invalid method, bill not paid); 404 for session/user/lot not found; 409 for conflict (already ongoing, lot full). Mongoose ValidationError mapped to 400 with error.message.
+- Try/catch in every handler; 500 on unexpected errors; 400 for validation/business rules (e.g. missing params, invalid method, bill not paid, gate not found in lot); 404 for session/user/lot not found; 409 for conflict (already ongoing, lot full); **503** when gate has gate_controller Device but MQTT is unavailable (`GATE_CONTROL_UNAVAILABLE`). Mongoose ValidationError mapped to 400 with error.message.
 
 ### Security and performance
 
@@ -93,6 +95,9 @@
 | `../models/Lot` | Internal | Resolve lot by lot_id; atomic increment/decrement ongoing_count. |
 | `../models/GuestPayment` | Internal | Latest rate card by currency (and is_rate_card) for guest billing; index (currency, created_at). |
 | `../models/GuestCard` | Internal | Check card_id + status 'active' to treat RFID as guest. |
+| `../models/Device` | Internal | Check if gate has gate_controller (503 when MQTT unavailable for automatic gates). |
+| `../lib/lotHelpers` | Internal | getGateFromLot to validate gate exists in lot. |
+| `../services/mqttService` | Internal | isAvailable(), publish() for gate-open after session creation. |
 | `../lib/pagination` | Internal | parsePage(raw, defaultPage), parseLimit(raw, defaultLimit) for getAllSessions. |
 
 ### Outgoing (who uses SessionController)

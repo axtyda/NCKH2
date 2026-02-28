@@ -17,6 +17,7 @@ description: Technical implementation notes, patterns, and code guidelines
 ## Code Structure
 **How is the code organized?**
 
+- **[knowledge-top-level-features.md](knowledge-top-level-features.md)** – Broad map of all top-level API areas (route groups), documented feature modules, and pointers to deep-dive knowledge docs. Use for onboarding or choosing an entry point for capture-knowledge.
 - Directory structure
 - Module organization
 - Naming conventions
@@ -24,10 +25,12 @@ description: Technical implementation notes, patterns, and code guidelines
 ## Implementation Notes
 **Key technical details to remember:**
 
-### Core Features
-- Feature 1: Implementation approach
-- Feature 2: Implementation approach
-- Feature 3: Implementation approach
+### Feature and knowledge docs (session, users, RFID, billing)
+- **[knowledge-session.md](knowledge-session.md)** – Session module: entry (unified `/entry`, guest-entry; **`gate_id`** required; gate opens via MQTT after create; 503 if gate has controller but MQTT unavailable), exit, calculate-bill precedence (`BILL_PREFER_FIXED_WHEN_BOTH`), session completion mode.
+- **[knowledge-session-controller.md](knowledge-session-controller.md)** – SessionController: handlers table (including `unifiedEntry` and `guestEntry`), route order, core logic.
+- **[feature-users-membership-rfid.md](feature-users-membership-rfid.md)** – Users API allowlist (no `membership_plan`/`rfid_cards` on create/update), admin-only `grant-membership` and `assign-rfid`, RFID uniqueness (`lib/rfidUniqueness.js`), auto-assign RFID when granting membership if user had none.
+- **[knowledge-iot-devices-mqtt.md](knowledge-iot-devices-mqtt.md)** – IoT devices: MQTT topics, Device model (role: sensor/light/ventilation/gate_controller/generic), DeviceController, pairing, control, and reader workflows.
+- **Postman:** `backend/postman/README.md` – Collections, run order, session entry, users/membership/RFID endpoints, calculate-bill config.
 
 ### Patterns & Best Practices
 - Design patterns being used

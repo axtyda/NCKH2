@@ -3,8 +3,11 @@ const mongoose = require('mongoose');
 const Session = require('../models/Session');
 const User = require('../models/User');
 const Lot = require('../models/Lot');
+const Device = require('../models/Device');
+const GuestCard = require('../models/GuestCard');
 const { parseLimit, parsePage } = require('../lib/pagination');
 const logger = require('../lib/logger');
+const auditLog = require('../lib/auditLog');
 const SessionService = require('../services/SessionService');
 const PaymentService = require('../services/PaymentService');
 const { isValidMethod, isGatewayMethod, isCashMethod } = require('../services/payments/paymentServiceInterface');
@@ -26,6 +29,9 @@ const SESSION_ID_MAX_LEN = 32;
 const ALLOWED_UPDATE_FIELDS = ['license_plate', 'gate_id', 'device_id', 'review', 'anpr', 'media'];
 
 const { ApiError } = require('../middleware/errorHandler');
+const { getGateFromLot } = require('../lib/lotHelpers');
+const mqttService = require('../services/mqttService');
+const configService = require('../services/configService');
 
 /**
  * Validate session_id param: format and length. Returns error message or null if valid.
@@ -138,6 +144,9 @@ const createSession = async (req, res, next) => {
     if (!sessionData.RFID) {
       return res.status(400).json({ message: 'Missing RFID' });
     }
+    if (!sessionData.gate_id || !String(sessionData.gate_id).trim()) {
+      return res.status(400).json({ message: 'Missing gate_id' });
+    }
 
     // Validate lot existence by lot_id (custom string field)
     const lot = await Lot.findOne({ lot_id: sessionData.lot_id });
@@ -145,16 +154,59 @@ const createSession = async (req, res, next) => {
       return res.status(404).json({ message: 'Lot not found' });
     }
 
+    // Validate gate exists in lot (in any zone)
+    const gateId = String(sessionData.gate_id).trim();
+    const lotLean = lot.toObject ? lot.toObject() : lot;
+    const gate = getGateFromLot(lotLean, gateId);
+    if (!gate) {
+      return res.status(400).json({
+        message: 'Gate not found in this lot',
+        gate_id: gateId
+      });
+    }
+    sessionData.gate_id = gateId;
+
+    // If this gate has an automatic gate controller, MQTT must be available or we fail
+    // (prevents "I scanned but the gate won't open" when the lot uses automatic gates)
+    const gateIdsToMatch = [gateId, gate.gateName].filter(Boolean);
+    if (gate.gateID) gateIdsToMatch.push(gate.gateID.toString());
+    const hasGateController = await Device.exists({
+      'target.kind': 'gate',
+      'target.gate_id': { $in: gateIdsToMatch },
+      role: 'gate_controller'
+    });
+    if (hasGateController && !mqttService.isAvailable()) {
+      return res.status(503).json({
+        message: 'Gate control unavailable. Please try again or contact staff.',
+        code: 'GATE_CONTROL_UNAVAILABLE'
+      });
+    }
+
     let user;
     let membershipActiveAtEntry = false;
 
     if (entryMode === 'guest') {
-      if (!sessionData.user_id) {
-        return res.status(400).json({ message: 'Missing user_id for guest entry' });
-      }
-      user = await User.findOne({ user_id: sessionData.user_id });
-      if (!user) {
-        return res.status(404).json({ message: 'User not found' });
+      if (sessionData.user_id) {
+        user = await User.findOne({ user_id: sessionData.user_id });
+        if (!user) {
+          return res.status(404).json({ message: 'User not found' });
+        }
+      } else {
+        // Resolve guest user from RFID only: must be a guest card (booth has one reader)
+        const gc = await GuestCard.findOne({ card_id: sessionData.RFID, status: 'active' });
+        if (!gc) {
+          return res.status(400).json({
+            message: 'RFID must be a guest card for guest entry. Use POST /api/sessions/entry for automatic guest/member detection.'
+          });
+        }
+        const guestUserId = configService.get('default_guest_user_id');
+        if (!guestUserId) {
+          return res.status(500).json({ message: 'DEFAULT_GUEST_USER_ID is not configured' });
+        }
+        user = await User.findOne({ user_id: guestUserId });
+        if (!user) {
+          return res.status(500).json({ message: 'Configured DEFAULT_GUEST_USER_ID user not found' });
+        }
       }
       membershipActiveAtEntry = false;
     } else {
@@ -213,6 +265,20 @@ const createSession = async (req, res, next) => {
     });
 
     const newSession = await session.save();
+
+    // Open gate via MQTT (physical controller subscribes to parking/gates/{gate_id}/control)
+    const durationMs = configService.get('gate_open_duration_ms');
+    const published = mqttService.publish(
+      `gates/${gateId}/control`,
+      { command: 'open_gate', params: { duration_ms: durationMs } }
+    );
+    if (!published) {
+      logger.warn('Gate open command not sent (MQTT disabled or disconnected)', {
+        requestId: req.id,
+        gate_id: gateId,
+        session_id: newSession.session_id
+      });
+    }
 
     // Attach user & lot info for response
     const resp = (newSession.toObject && newSession.toObject()) || newSession;
@@ -498,7 +564,7 @@ const attachPlate = async (req, res, next) => {
     // needs_review if low confidence or no plate
     const confidence = session.anpr?.confidence;
     const plateVal = session.license_plate || session.anpr?.plate;
-    const threshold = Number(process.env.ANPR_CONFIDENCE_THRESHOLD || 0.8);
+    const threshold = configService.get('anpr_confidence_threshold');
     const needsReview = !plateVal || (typeof confidence === 'number' && confidence < threshold);
     session.review = {
       ...(session.review || {}),
@@ -649,7 +715,7 @@ const processPayment = async (req, res, next) => {
     }
 
     // Apply the same optional membership coverage cap as computeGuestBill.
-    const capHoursEnv = Number(process.env.MAX_MEMBERSHIP_COVERED_HOURS);
+    const capHoursEnv = configService.get('max_membership_covered_hours');
     if (membershipActive && capHoursEnv > 0) {
       const now = new Date();
       const startTime = session.start_time || now;
@@ -800,10 +866,35 @@ const completeSession = async (req, res, next) => {
 };
 
 // Guest entry: thin wrapper around createSession with explicit entry_mode = 'guest'
+// user_id is optional: when omitted, guest user is resolved from RFID (must be a guest card).
 const guestEntry = async (req, res, next) => {
   req.body = req.body || {};
   req.body.entry_mode = 'guest';
   return createSession(req, res, next);
+};
+
+// Unified entry: one endpoint for the booth. Body: { RFID, lot_id } (optional gate_id, device_id).
+// Resolves user from RFID (guest card -> guest session, member card -> member session). No user_id or entry_mode needed.
+const unifiedEntry = async (req, res, next) => {
+  try {
+    const body = req.body || {};
+    if (!body.RFID) {
+      return res.status(400).json({ message: 'Missing RFID' });
+    }
+    if (!body.lot_id) {
+      return res.status(400).json({ message: 'Missing lot_id' });
+    }
+    const user = await SessionService.resolveUserFromRfid(body.RFID, {});
+    const entryMode = user.user_id === configService.get('default_guest_user_id') ? 'guest' : 'member';
+    req.body = {
+      ...body,
+      user_id: user.user_id,
+      entry_mode: entryMode
+    };
+    return createSession(req, res, next);
+  } catch (err) {
+    next(err);
+  }
 };
 
 // Lookup ongoing session(s) by license plate (e.g. lost card / exit by plate only)
@@ -904,6 +995,7 @@ const exitOverride = async (req, res, next) => {
     if (session.status === 'complete') {
       return res.status(400).json({ message: 'Session already completed' });
     }
+    const oldMinimal = { session_id: session.session_id, status: session.status };
     session.end_time = new Date();
     session.status = 'complete';
     if (session.bill) session.bill.status = 'paid';
@@ -914,6 +1006,9 @@ const exitOverride = async (req, res, next) => {
       await session.save(mongoSession ? { session: mongoSession } : {});
       lotAfter = await decrementLotOngoingCount(session.lot_id, mongoSession);
     });
+
+    const newMinimal = { session_id: session.session_id, status: session.status };
+    await auditLog.record(req, 'update', 'session', oldMinimal, newMinimal);
 
     logger.info('Session completed via exit override', {
       requestId: req.id,
@@ -1125,7 +1220,7 @@ const estimateBill = async (req, res, next) => {
     }
     const now = new Date();
     const ms = Math.max(0, now - new Date(session.start_time));
-    let rate = Number(rate_per_hour ?? process.env.RATE_PER_HOUR);
+    let rate = Number(rate_per_hour ?? configService.get('rate_per_hour'));
     let currency = (session.bill && session.bill.currency) || 'VND';
     if (!(rate > 0)) {
       const resolved = await SessionService.resolveGuestRate(currency);
@@ -1209,6 +1304,7 @@ module.exports.calculateExitBill = calculateExitBill;
 module.exports.processPayment = processPayment;
 module.exports.completeSession = completeSession;
 module.exports.guestEntry = guestEntry;
+module.exports.unifiedEntry = unifiedEntry;
 module.exports.lookupByPlate = lookupByPlate;
 module.exports.lookupByRfid = lookupByRfid;
 module.exports.exitOverride = exitOverride;

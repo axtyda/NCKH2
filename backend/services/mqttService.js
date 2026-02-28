@@ -17,13 +17,20 @@ function getClient() {
   return client;
 }
 
+/** Returns true if MQTT client exists and is connected (can publish). */
+function isAvailable() {
+  const c = getClient();
+  return !!(c && c.connected);
+}
+
 function setIo(socketIo) {
   io = socketIo;
 }
 
 function connect() {
-  const enabled = process.env.MQTT_ENABLED === "true";
-  const brokerUrl = process.env.MQTT_BROKER_URL || "mqtt://localhost:1883";
+  const configService = require('./configService');
+  const enabled = configService.get('mqtt_enabled');
+  const brokerUrl = configService.get('mqtt_broker_url');
   if (!enabled) {
     console.log("MQTT disabled (set MQTT_ENABLED=true and MQTT_BROKER_URL to enable)");
     return null;
@@ -111,30 +118,26 @@ async function handleMessage(topic, data) {
       }
       break;
     case "slots":
-      // slots/{slot_id}/occupancy -> forward to occupancy API logic (or persist SlotOccupancyHistory)
+      // slots/{slot_id}/occupancy -> call occupancyService (same logic as REST API)
+      // IoT device (e.g. detector-iot-1 paired with Slot 1) detects vehicle, sends update via MQTT
       if (parts[2] === "occupancy" && typeof data === "object" && data.lot_id && data.zone_id) {
-        const SlotOccupancyHistory = require("../models/SlotOccupancyHistory");
-        const Lot = require("../models/Lot");
-        const record = new SlotOccupancyHistory({
-          slot_id: id,
-          lot_id: data.lot_id,
-          zone_id: data.zone_id,
-          session_id: data.session_id || null,
-          status: data.status === "occupied" ? "occupied" : "vacant",
-          detected_at: new Date(),
-          detector_id: data.detector_id || data.sensor_id,
-          sensor_id: data.sensor_id || data.detector_id,
-          detection_confidence: data.detection_confidence,
-        });
-        await record.save().catch(() => {});
-        if (io) {
-          io.emit("slot_occupancy", {
-            slot_id: id,
-            lot_id: data.lot_id,
-            zone_id: data.zone_id,
-            status: record.status,
-            detected_at: record.detected_at,
-          });
+        const occupancyService = require("./occupancyService");
+        try {
+          await occupancyService.reportOccupancy(
+            data.lot_id,
+            data.zone_id,
+            id,
+            {
+              status: data.status,
+              detection_confidence: data.detection_confidence,
+              sensor_id: data.sensor_id,
+              detector_id: data.detector_id,
+              session_id: data.session_id,
+            },
+            io
+          );
+        } catch (err) {
+          console.error("MQTT occupancy error:", err);
         }
       }
       break;
@@ -169,6 +172,7 @@ module.exports = {
   connect,
   disconnect,
   getClient,
+  isAvailable,
   setIo,
   publish,
   TOPIC_PREFIX,

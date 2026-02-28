@@ -1,0 +1,624 @@
+{
+  "info": {
+    "name": "Session & Payment Tests",
+    "description": "Unified session and payment tests: Guest flow, Member flow, Payment integration, and Manual/RBAC/Lookup tests. Use environment Parking-Lot-Local. Run order: 1) Guest Flow (or Member Flow), 2) Payment Integration if testing payment, 3) Manual folder as needed.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [],
+  "item": [
+    {
+      "name": "Guest Flow",
+      "item": [
+        {
+          "name": "1. Guest entry (unified: RFID + lot_id only)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{authToken}}", "type": "text"},
+              {"key": "Content-Type", "value": "application/json", "type": "text"}
+            ],
+            "body": {"mode": "raw", "raw": "{\n  \"RFID\": \"{{guestRfid}}\",\n  \"lot_id\": \"{{lotId}}\",\n  \"gate_id\": \"{{gate_id}}\",\n  \"device_id\": \"DEVICE-1\"\n}"},
+            "url": "{{baseUrl}}/api/sessions/entry"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "let json = {};",
+                "try { json = pm.response.json(); } catch (e) {}",
+                "if (json && json.data && json.data.session_id) {",
+                "  pm.environment.set('guestSessionId', json.data.session_id);",
+                "  pm.environment.set('session_id', json.data.session_id);",
+                "}",
+                "pm.test('Guest entry success', function () { pm.expect(pm.response.code).to.be.oneOf([200, 201]); });",
+                "pm.test('Response has session_id', function () { if (pm.response.code === 200 || pm.response.code === 201) pm.expect(json.data && json.data.session_id).to.be.a('string'); });"
+              ],
+              "type": "text/javascript"
+            }
+          }]
+        },
+        {
+          "name": "2. Attach plate",
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{authToken}}", "type": "text"},
+              {"key": "Content-Type", "value": "application/json", "type": "text"}
+            ],
+            "body": {"mode": "raw", "raw": "{\n  \"license_plate\": \"{{guestPlate}}\",\n  \"anpr\": { \"plate\": \"{{guestPlate}}\", \"confidence\": 0.98 },\n  \"media\": { \"entry_image_url\": \"https://example.com/guest-entry.jpg\" },\n  \"gate_id\": \"{{gate_id}}\",\n  \"device_id\": \"DEVICE-1\"\n}"},
+            "url": "{{baseUrl}}/api/sessions/{{guestSessionId}}/attach-plate"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('Attach plate success', function () { pm.response.to.have.status(200); });",
+                "const j = pm.response.json();",
+                "pm.test('Session has license_plate', function () { if (j.data) pm.expect(j.data).to.have.property('license_plate'); });"
+              ],
+              "type": "text/javascript"
+            }
+          }]
+        },
+        {
+          "name": "3. Calculate exit bill",
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{authToken}}", "type": "text"},
+              {"key": "Content-Type", "value": "application/json", "type": "text"}
+            ],
+            "body": {"mode": "raw", "raw": "{\n  \"rate_per_hour\": {{guestRatePerHour}},\n  \"media\": { \"exit_image_url\": \"https://example.com/guest-exit.jpg\" }\n}"},
+            "url": "{{baseUrl}}/api/sessions/{{guestSessionId}}/calculate-bill"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('Calculate bill success', function () { pm.response.to.have.status(200); });",
+                "const j = pm.response.json();",
+                "pm.test('Bill present and unpaid', function () { if (j.data && j.data.bill) { pm.expect(j.data.bill).to.have.property('status'); } });"
+              ],
+              "type": "text/javascript"
+            }
+          }]
+        },
+        {
+          "name": "4. Process payment",
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{authToken}}", "type": "text"},
+              {"key": "Content-Type", "value": "application/json", "type": "text"}
+            ],
+            "body": {"mode": "raw", "raw": "{\n  \"method\": \"cash\",\n  \"payment_data\": { \"cash_drawer_confirmed\": true, \"confirmed_by\": \"operator-1\" },\n  \"idempotency_key\": \"guest-payment-1\"\n}"},
+            "url": "{{baseUrl}}/api/sessions/{{guestSessionId}}/payment"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('Payment success', function () { pm.response.to.have.status(200); });",
+                "const j = pm.response.json();",
+                "pm.test('Bill paid', function () { if (j.data && j.data.bill) pm.expect(j.data.bill.status).to.eql('paid'); });"
+              ],
+              "type": "text/javascript"
+            }
+          }]
+        },
+        {
+          "name": "5. Complete session",
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{authToken}}", "type": "text"},
+              {"key": "Content-Type", "value": "application/json", "type": "text"}
+            ],
+            "body": {"mode": "raw", "raw": "{}"},
+            "url": "{{baseUrl}}/api/sessions/{{guestSessionId}}/complete"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('Complete session success', function () { pm.response.to.have.status(200); });",
+                "const j = pm.response.json();",
+                "pm.test('Status complete', function () { if (j.data) pm.expect(j.data.status).to.eql('complete'); });"
+              ],
+              "type": "text/javascript"
+            }
+          }]
+        }
+      ]
+    },
+    {
+      "name": "Member Flow",
+      "item": [
+        {
+          "name": "1. Member entry (unified: RFID + lot_id only)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{authToken}}", "type": "text"},
+              {"key": "Content-Type", "value": "application/json", "type": "text"}
+            ],
+            "body": {"mode": "raw", "raw": "{\n  \"RFID\": \"{{memberRfid}}\",\n  \"lot_id\": \"{{lotId}}\",\n  \"gate_id\": \"{{gate_id}}\",\n  \"device_id\": \"DEVICE-1\"\n}"},
+            "url": "{{baseUrl}}/api/sessions/entry"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "let json = {};",
+                "try { json = pm.response.json(); } catch (e) {}",
+                "if (json && json.data && json.data.session_id) {",
+                "  pm.environment.set('memberSessionId', json.data.session_id);",
+                "}",
+                "pm.test('Member entry success', function () { pm.expect(pm.response.code).to.be.oneOf([200, 201]); });",
+                "pm.test('Response has session_id', function () { if (pm.response.code === 200 || pm.response.code === 201) pm.expect(json.data && json.data.session_id).to.be.a('string'); });"
+              ],
+              "type": "text/javascript"
+            }
+          }]
+        },
+        {
+          "name": "2. Attach plate (optional)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{authToken}}", "type": "text"},
+              {"key": "Content-Type", "value": "application/json", "type": "text"}
+            ],
+            "body": {"mode": "raw", "raw": "{\n  \"license_plate\": \"{{memberPlate}}\",\n  \"anpr\": { \"plate\": \"{{memberPlate}}\", \"confidence\": 0.99 },\n  \"media\": { \"entry_image_url\": \"https://example.com/member-entry.jpg\" },\n  \"gate_id\": \"{{gate_id}}\",\n  \"device_id\": \"DEVICE-1\"\n}"},
+            "url": "{{baseUrl}}/api/sessions/{{memberSessionId}}/attach-plate"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('Attach plate success', function () { pm.response.to.have.status(200); });"
+              ],
+              "type": "text/javascript"
+            }
+          }]
+        },
+        {
+          "name": "3. Exit via exitFlow (membership-covered)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{authToken}}", "type": "text"},
+              {"key": "Content-Type", "value": "application/json", "type": "text"}
+            ],
+            "body": {"mode": "raw", "raw": "{\n  \"media\": { \"exit_image_url\": \"https://example.com/member-exit.jpg\" },\n  \"idempotency_key\": \"member-exit-1\"\n}"},
+            "url": "{{baseUrl}}/api/sessions/{{memberSessionId}}/exit"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('Member exit success', function () { pm.response.to.have.status(200); });",
+                "const j = pm.response.json();",
+                "pm.test('Bill paid and status complete', function () { if (j.data && j.data.bill) { pm.expect(j.data.bill.status).to.eql('paid'); } if (j.data) pm.expect(j.data.status).to.eql('complete'); });"
+              ],
+              "type": "text/javascript"
+            }
+          }]
+        }
+      ]
+    },
+    {
+      "name": "Payment Integration",
+      "item": [
+        {
+          "name": "1. Initiate payment (gateway – default)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{authToken}}", "type": "text"},
+              {"key": "Content-Type", "value": "application/json", "type": "text"}
+            ],
+            "body": {"mode": "raw", "raw": "{\n  \"method\": \"qr\",\n  \"payment_data\": { \"order_info\": \"Parking session {{guestSessionId}}\" },\n  \"idempotency_key\": \"payment-init-{{$timestamp}}\"\n}"},
+            "url": "{{baseUrl}}/api/sessions/{{guestSessionId}}/payment"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "const json = pm.response.json();",
+                "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                "pm.test('Has payment_url', () => { pm.expect(json.data).to.have.property('payment_url'); pm.expect(json.data.payment_url).to.be.a('string'); });",
+                "if (json.data && json.data.payment_url) pm.environment.set('paymentUrl', json.data.payment_url);"
+              ],
+              "type": "text/javascript"
+            }
+          }]
+        },
+        {
+          "name": "1b. Initiate payment (alternate gateway)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{authToken}}", "type": "text"},
+              {"key": "Content-Type", "value": "application/json", "type": "text"}
+            ],
+            "body": {"mode": "raw", "raw": "{\n  \"method\": \"qr\",\n  \"payment_data\": { \"order_info\": \"Parking session {{guestSessionId}}\", \"bank_code\": \"VNBANK\" },\n  \"idempotency_key\": \"payment-card-{{$timestamp}}\"\n}"},
+            "url": "{{baseUrl}}/api/sessions/{{guestSessionId}}/payment"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "const json = pm.response.json();",
+                "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                "pm.test('Has payment_url', () => { pm.expect(json.data).to.have.property('payment_url'); });",
+                "if (json.data && json.data.payment_url) pm.environment.set('paymentUrl', json.data.payment_url);"
+              ],
+              "type": "text/javascript"
+            }
+          }]
+        },
+        {
+          "name": "2. Cash payment (success – cash_drawer_confirmed)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{authToken}}", "type": "text"},
+              {"key": "Content-Type", "value": "application/json", "type": "text"}
+            ],
+            "body": {"mode": "raw", "raw": "{\n  \"method\": \"cash\",\n  \"payment_data\": { \"cash_drawer_confirmed\": true, \"confirmed_by\": \"operator-1\" },\n  \"idempotency_key\": \"cash-pay-{{$timestamp}}\"\n}"},
+            "url": "{{baseUrl}}/api/sessions/{{guestSessionId}}/payment"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "const json = pm.response.json();",
+                "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                "pm.test('Bill paid and receipt present', () => { pm.expect(json.data).to.have.property('bill'); pm.expect(json.data.bill.status).to.eql('paid'); pm.expect(json.data.bill.receipt).to.have.property('provider', 'cash'); pm.expect(json.data.bill.receipt).to.have.property('confirmed_via', 'cash_drawer'); });"
+              ],
+              "type": "text/javascript"
+            }
+          }]
+        },
+        {
+          "name": "3. Cash payment (reject – no cash_drawer_confirmed)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{authToken}}", "type": "text"},
+              {"key": "Content-Type", "value": "application/json", "type": "text"}
+            ],
+            "body": {"mode": "raw", "raw": "{\n  \"method\": \"cash\",\n  \"payment_data\": {}\n}"},
+            "url": "{{baseUrl}}/api/sessions/{{guestSessionId}}/payment"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('Status 400', () => pm.response.to.have.status(400));",
+                "const json = pm.response.json();",
+                "pm.test('Message mentions cash_drawer_confirmed or confirmation', () => { pm.expect((json.message || '')).to.match(/cash_drawer_confirmed|confirmation/i); });"
+              ],
+              "type": "text/javascript"
+            }
+          }]
+        },
+        {
+          "name": "4. Gateway webhook (manual debug)",
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Content-Type", "value": "application/x-www-form-urlencoded", "type": "text"}],
+            "body": {"mode": "urlencoded", "urlencoded": []},
+            "url": "{{baseUrl}}/api/payments/webhook"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('Gateway webhook placeholder returns error', () => { pm.expect(pm.response.code).to.be.oneOf([400, 404, 501, 503]); });"
+              ],
+              "type": "text/javascript"
+            }
+          }]
+        },
+        {
+          "name": "5. Get session (verify bill/receipt)",
+          "request": {
+            "method": "GET",
+            "header": [{"key": "Authorization", "value": "Bearer {{authToken}}", "type": "text"}],
+            "url": "{{baseUrl}}/api/sessions/{{guestSessionId}}"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                "const json = pm.response.json();",
+                "if (json.data && json.data.bill) { pm.test('Bill and receipt present', () => { pm.expect(json.data.bill).to.have.property('status'); if (json.data.bill.status === 'paid') pm.expect(json.data.bill.receipt).to.be.an('object'); }); }"
+              ],
+              "type": "text/javascript"
+            }
+          }]
+        }
+      ]
+    },
+    {
+      "name": "Manual & RBAC & Lookup",
+      "item": [
+        {
+          "name": "1. List sessions – allowed sort field",
+          "request": {
+            "method": "GET",
+            "header": [{"key": "Authorization", "value": "Bearer {{authToken}}", "type": "text"}],
+            "url": "{{baseUrl}}/api/sessions?sort_by=createdAt&sort_order=desc&page=1&limit=10"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                "const j = pm.response.json();",
+                "pm.test('Has data array', () => { pm.expect(j).to.have.property('data'); pm.expect(j.data).to.be.an('array'); });"
+              ],
+              "type": "text/javascript"
+            }
+          }]
+        },
+        {
+          "name": "2. List sessions – invalid sort field",
+          "request": {
+            "method": "GET",
+            "header": [{"key": "Authorization", "value": "Bearer {{authToken}}", "type": "text"}],
+            "url": "{{baseUrl}}/api/sessions?sort_by=__badField__&sort_order=desc&page=1&limit=10"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('Status 400 or fallback', () => { pm.expect(pm.response.code).to.be.oneOf([200, 400]); });"
+              ],
+              "type": "text/javascript"
+            }
+          }]
+        },
+        {
+          "name": "3. Exit override – non-admin forbidden (403)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{userToken}}", "type": "text"},
+              {"key": "Content-Type", "value": "application/json", "type": "text"}
+            ],
+            "body": {"mode": "raw", "raw": "{\n  \"reason\": \"Barrier failure, manual exit\",\n  \"admin_id\": \"admin-123\",\n  \"amount_paid\": 0\n}"},
+            "url": "{{baseUrl}}/api/sessions/{{exitOverrideSessionId}}/exit-override"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('Non-admin gets 403', () => pm.response.to.have.status(403));"
+              ],
+              "type": "text/javascript"
+            }
+          }]
+        },
+        {
+          "name": "4. Exit override – admin allowed (200)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{adminToken}}", "type": "text"},
+              {"key": "Content-Type", "value": "application/json", "type": "text"}
+            ],
+            "body": {"mode": "raw", "raw": "{\n  \"reason\": \"Barrier failure, manual exit\",\n  \"admin_id\": \"admin-123\",\n  \"amount_paid\": 0\n}"},
+            "url": "{{baseUrl}}/api/sessions/{{exitOverrideSessionId}}/exit-override"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('Admin gets 200', () => pm.response.to.have.status(200));",
+                "const j = pm.response.json();",
+                "pm.test('Session complete', () => { if (j.data) pm.expect(j.data.status).to.eql('complete'); });"
+              ],
+              "type": "text/javascript"
+            }
+          }]
+        },
+        {
+          "name": "5. Rate limiting – /api/sessions",
+          "request": {
+            "method": "GET",
+            "header": [{"key": "Authorization", "value": "Bearer {{authToken}}", "type": "text"}],
+            "url": "{{baseUrl}}/api/sessions"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('Status 200 or 429', () => { pm.expect(pm.response.code).to.be.oneOf([200, 429]); });"
+              ],
+              "type": "text/javascript"
+            }
+          }]
+        },
+        {
+          "name": "6. Exit flow – guest, paid bill",
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{authToken}}", "type": "text"},
+              {"key": "Content-Type", "value": "application/json", "type": "text"}
+            ],
+            "body": {"mode": "raw", "raw": "{\n  \"rate_per_hour\": 10000,\n  \"media\": { \"exit_image_url\": \"https://example.com/exit.jpg\" },\n  \"payment_data\": { \"method\": \"cash\", \"transaction_id\": \"TX-123\" },\n  \"idempotency_key\": \"exit-flow-test-1\"\n}"},
+            "url": "{{baseUrl}}/api/sessions/{{guestSessionId}}/exit"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                "const j = pm.response.json();",
+                "pm.test('Bill paid and complete', () => { if (j.data && j.data.bill) pm.expect(j.data.bill.status).to.eql('paid'); if (j.data) pm.expect(j.data.status).to.eql('complete'); });"
+              ],
+              "type": "text/javascript"
+            }
+          }]
+        },
+        {
+          "name": "7. Exit flow – membership-covered",
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{authToken}}", "type": "text"},
+              {"key": "Content-Type", "value": "application/json", "type": "text"}
+            ],
+            "body": {"mode": "raw", "raw": "{\n  \"media\": { \"exit_image_url\": \"https://example.com/member-exit.jpg\" },\n  \"idempotency_key\": \"membership-exit-1\"\n}"},
+            "url": "{{baseUrl}}/api/sessions/{{memberSessionId}}/exit"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                "const j = pm.response.json();",
+                "pm.test('Bill amount 0 and paid', () => { if (j.data && j.data.bill) { pm.expect(j.data.bill.amount).to.eql(0); pm.expect(j.data.bill.status).to.eql('paid'); } });"
+              ],
+              "type": "text/javascript"
+            }
+          }]
+        },
+        {
+          "name": "8. Lookup by plate – ongoing session",
+          "request": {
+            "method": "GET",
+            "header": [{"key": "Authorization", "value": "Bearer {{authToken}}", "type": "text"}],
+            "url": "{{baseUrl}}/api/sessions/lookup-by-plate?license_plate={{testPlate}}"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                "const j = pm.response.json();",
+                "pm.test('Data is array', () => pm.expect(j.data).to.be.an('array'));"
+              ],
+              "type": "text/javascript"
+            }
+          }]
+        },
+        {
+          "name": "8b. Lookup by RFID – guest card with ongoing session",
+          "request": {
+            "method": "GET",
+            "header": [{"key": "Authorization", "value": "Bearer {{authToken}}", "type": "text"}],
+            "url": "{{baseUrl}}/api/sessions/lookup-by-rfid?rfid={{testGuestRfid}}&lot_id={{lotId}}"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                "const j = pm.response.json();",
+                "pm.test('Data is array', () => pm.expect(j.data).to.be.an('array'));"
+              ],
+              "type": "text/javascript"
+            }
+          }]
+        },
+        {
+          "name": "8b-m. Lookup by RFID – member card with ongoing session",
+          "request": {
+            "method": "GET",
+            "header": [{"key": "Authorization", "value": "Bearer {{authToken}}", "type": "text"}],
+            "url": "{{baseUrl}}/api/sessions/lookup-by-rfid?rfid={{testMemberRfid}}&lot_id={{lotId}}"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                "const j = pm.response.json();",
+                "pm.test('Data is array', () => pm.expect(j.data).to.be.an('array'));"
+              ],
+              "type": "text/javascript"
+            }
+          }]
+        },
+        {
+          "name": "8c. Lookup by RFID – fresh card (no session)",
+          "request": {
+            "method": "GET",
+            "header": [{"key": "Authorization", "value": "Bearer {{authToken}}", "type": "text"}],
+            "url": "{{baseUrl}}/api/sessions/lookup-by-rfid?rfid={{testFreshCardRfid}}"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                "const j = pm.response.json();",
+                "pm.test('No ongoing session', () => { pm.expect(j.data).to.be.an('array'); pm.expect(j.data.length).to.eql(0); });"
+              ],
+              "type": "text/javascript"
+            }
+          }]
+        },
+        {
+          "name": "8d. Lookup by RFID – unknown card (400)",
+          "request": {
+            "method": "GET",
+            "header": [{"key": "Authorization", "value": "Bearer {{authToken}}", "type": "text"}],
+            "url": "{{baseUrl}}/api/sessions/lookup-by-rfid?rfid=UNKNOWN-RFID-999"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('Unknown RFID returns 400', () => pm.response.to.have.status(400));"
+              ],
+              "type": "text/javascript"
+            }
+          }]
+        },
+        {
+          "name": "8e. Lookup by RFID – missing rfid (400)",
+          "request": {
+            "method": "GET",
+            "header": [{"key": "Authorization", "value": "Bearer {{authToken}}", "type": "text"}],
+            "url": "{{baseUrl}}/api/sessions/lookup-by-rfid"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('Missing rfid returns 400', () => pm.response.to.have.status(400));"
+              ],
+              "type": "text/javascript"
+            }
+          }]
+        },
+        {
+          "name": "9. Get stale unpaid sessions",
+          "request": {
+            "method": "GET",
+            "header": [{"key": "Authorization", "value": "Bearer {{authToken}}", "type": "text"}],
+            "url": "{{baseUrl}}/api/sessions/stale-unpaid?threshold_minutes={{staleUnpaidThreshold}}"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                "const j = pm.response.json();",
+                "pm.test('Has data and pagination', () => { pm.expect(j).to.have.property('data'); pm.expect(j.data).to.be.an('array'); });"
+              ],
+              "type": "text/javascript"
+            }
+          }]
+        }
+      ]
+    }
+  ]
+}

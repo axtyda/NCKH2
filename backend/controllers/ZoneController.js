@@ -1,10 +1,96 @@
 const Lot = require("../models/Lot");
-const { getZoneFromLot, getSlotFromZone, effectiveZoneId, effectiveSlotId, resolveZoneFloor, normalizeSlotPosition, canAddSlotToZone } = require("../lib/lotHelpers");
+const {
+  getZoneFromLot,
+  getSlotFromZone,
+  effectiveZoneId,
+  effectiveSlotId,
+  resolveZoneFloor,
+  normalizeSlotPosition,
+  canAddSlotToZone,
+  validateSlotNumber,
+  hasDuplicateSlotNumberInZone,
+  getSlotCells,
+  validateLayoutData,
+  validateEntryExit,
+  layoutDataConflictsWithSlots,
+  slotsOverlap,
+} = require("../lib/lotHelpers");
 const { saveLotWithRetry, ConcurrentModificationError, slotArrayFilters } = require("../lib/lotConcurrency");
+const auditLog = require("../lib/auditLog");
+
+function toPlain(obj) {
+  return obj && typeof obj.toObject === "function" ? obj.toObject() : (obj != null ? { ...obj } : obj);
+}
 
 const SLOT_TYPES = ["regular", "compact", "electric", "disabled", "VIP", "motorcycle"];
 
 const ALLOWED_FLOOR_INTENTS = ["auto-next-upper", "auto-next-lower"];
+
+/**
+ * Get zone letter by index: 0→A, 1→B, … 25→Z, 26→AA, 27→AB, etc. (Excel-style column naming)
+ */
+function getZoneLetterByIndex(index) {
+  if (typeof index !== "number" || index < 0 || !Number.isInteger(index)) return "A";
+  if (index < 26) return String.fromCharCode(65 + index);
+  return getZoneLetterByIndex(Math.floor(index / 26) - 1) + String.fromCharCode(65 + (index % 26));
+}
+
+/**
+ * Normalize and validate mapLayout payload (row, column, layoutData, slots). Same rules as createZone.
+ * @returns {{ ok: true, mapLayout } | { ok: false, reason: string }}
+ */
+function normalizeAndValidateMapLayout(raw) {
+  const rows = Math.max(0, Math.floor(Number(raw?.row)) || 0);
+  const cols = Math.max(0, Math.floor(Number(raw?.column)) || 0);
+  const layoutData = Array.isArray(raw?.layoutData) ? raw.layoutData : [];
+  const slots = Array.isArray(raw?.slots)
+    ? raw.slots.map((s) => ({
+        ...s,
+        status: s.status || "available",
+        isOccupied: s.isOccupied === true,
+        slot_type: s.slot_type || "regular",
+        position: s.position || { row: 0, column: 0 },
+        span: s.span && (s.span.rows != null || s.span.cols != null)
+          ? { rows: s.span.rows ?? 1, cols: s.span.cols ?? 2 }
+          : { rows: 1, cols: 2 },
+      }))
+    : [];
+
+  const layoutCheck = validateLayoutData(layoutData, rows, cols);
+  if (!layoutCheck.ok) return { ok: false, reason: layoutCheck.reason };
+  if (layoutData.length > 0) {
+    const entryExitCheck = validateEntryExit(layoutData);
+    if (!entryExitCheck.ok) return { ok: false, reason: entryExitCheck.reason };
+  }
+  for (let i = 0; i < slots.length; i++) {
+    const cells = getSlotCells(slots[i]);
+    for (const cell of cells) {
+      if (cell.row < 1 || cell.row > rows || cell.col < 1 || cell.col > cols) {
+        return {
+          ok: false,
+          reason: `Slot at position (${slots[i].position?.row},${slots[i].position?.column}) has cell (${cell.row},${cell.col}) out of bounds [1,${rows}]x[1,${cols}]`,
+        };
+      }
+    }
+  }
+  if (layoutDataConflictsWithSlots(layoutData, slots))
+    return { ok: false, reason: "layoutData overlaps slot cells" };
+  if (slotsOverlap(slots)) return { ok: false, reason: "Slots overlap each other" };
+  for (let i = 0; i < slots.length; i++) {
+    const sn = (slots[i].slotNumber != null ? String(slots[i].slotNumber) : "").trim();
+    const formatCheck = validateSlotNumber(sn);
+    if (!formatCheck.ok) {
+      return { ok: false, reason: `Slot at index ${i}: ${formatCheck.reason}` };
+    }
+    for (let j = i + 1; j < slots.length; j++) {
+      const sn2 = (slots[j].slotNumber != null ? String(slots[j].slotNumber) : "").trim();
+      if (sn && sn2 && sn === sn2) {
+        return { ok: false, reason: "Duplicate slot numbers in zone" };
+      }
+    }
+  }
+  return { ok: true, mapLayout: { row: rows, column: cols, layoutData, slots } };
+}
 
 /** Build a new zone object from request body and current lot (for createZone). */
 function buildNewZone(lot, body) {
@@ -21,6 +107,9 @@ function buildNewZone(lot, body) {
         isOccupied: s.isOccupied === true,
         slot_type: s.slot_type || "regular",
         position: s.position || { row: 0, column: 0 },
+        span: s.span && (s.span.rows != null || s.span.cols != null)
+          ? { rows: s.span.rows ?? 1, cols: s.span.cols ?? 2 }
+          : { rows: 1, cols: 2 },
       }))
     : [];
   const zones = lot.zones || [];
@@ -28,7 +117,9 @@ function buildNewZone(lot, body) {
     body.zone_id || `ZONE-${zones.length + 1}-${Date.now().toString(36)}`;
   return {
     zone_id: zoneId,
-    zoneName: body.zoneName || `Zone ${zones.length + 1}`,
+    zoneName: body.zoneName != null && String(body.zoneName).trim() !== ""
+      ? String(body.zoneName).trim()
+      : getZoneLetterByIndex(zones.length),
     floor: resolveZoneFloor(lot, body),
     totalSpace: body.totalSpace ?? (slots.length || 0),
     mapLayout: {
@@ -94,6 +185,53 @@ const createZone = async (req, res) => {
       return res.status(404).json({ message: "Lot not found" });
 
     const newZone = buildNewZone(lot, body);
+    const mapLayout = newZone.mapLayout || {};
+    const layoutData = Array.isArray(mapLayout.layoutData) ? mapLayout.layoutData : [];
+    const slots = mapLayout.slots || [];
+    const rows = Math.max(0, Math.floor(Number(mapLayout.row)) || 0);
+    const cols = Math.max(0, Math.floor(Number(mapLayout.column)) || 0);
+
+    const layoutCheck = validateLayoutData(layoutData, rows, cols);
+    if (!layoutCheck.ok)
+      return res.status(400).json({ message: layoutCheck.reason });
+
+    if (layoutData.length > 0) {
+      const entryExitCheck = validateEntryExit(layoutData);
+      if (!entryExitCheck.ok)
+        return res.status(400).json({ message: entryExitCheck.reason });
+    }
+
+    for (let i = 0; i < slots.length; i++) {
+      const cells = getSlotCells(slots[i]);
+      for (const cell of cells) {
+        if (cell.row < 1 || cell.row > rows || cell.col < 1 || cell.col > cols) {
+          return res.status(400).json({
+            message: `Slot at position (${slots[i].position?.row},${slots[i].position?.column}) has cell (${cell.row},${cell.col}) out of bounds [1,${rows}]x[1,${cols}]`,
+          });
+        }
+      }
+    }
+
+    if (layoutDataConflictsWithSlots(layoutData, slots))
+      return res.status(400).json({ message: "layoutData overlaps slot cells" });
+
+    if (slotsOverlap(slots))
+      return res.status(400).json({ message: "Slots overlap each other" });
+
+    for (let i = 0; i < slots.length; i++) {
+      const sn = (slots[i].slotNumber != null ? String(slots[i].slotNumber) : "").trim();
+      const formatCheck = validateSlotNumber(sn);
+      if (!formatCheck.ok) {
+        return res.status(400).json({ message: `Slot at index ${i}: ${formatCheck.reason}` });
+      }
+      for (let j = i + 1; j < slots.length; j++) {
+        const sn2 = (slots[j].slotNumber != null ? String(slots[j].slotNumber) : "").trim();
+        if (sn && sn2 && sn === sn2) {
+          return res.status(400).json({ message: "Duplicate slot numbers in zone" });
+        }
+      }
+    }
+
     if (!lot.zones) lot.zones = [];
     lot.zones.push(newZone);
 
@@ -102,6 +240,8 @@ const createZone = async (req, res) => {
       if (!fresh.zones) fresh.zones = [];
       fresh.zones.push(reapplyZone);
     });
+
+    await auditLog.record(req, "create", "zone", null, toPlain(newZone));
 
     return res.status(201).json({
       message: "Zone created",
@@ -151,6 +291,7 @@ const updateZone = async (req, res) => {
     );
     if (zIndex < 0) return res.status(404).json({ message: "Zone not found" });
 
+    const oldZonePlain = toPlain(lot.zones[zIndex]);
     const allowed = ["zoneName", "floor", "totalSpace", "gates"];
     allowed.forEach((key) => {
       if (updateData[key] !== undefined) lot.zones[zIndex][key] = updateData[key];
@@ -170,6 +311,9 @@ const updateZone = async (req, res) => {
       fresh.zones[fzIndex].lastUpdated = new Date();
     });
 
+    const newZonePlain = toPlain(lot.zones[zIndex]);
+    await auditLog.record(req, "update", "zone", oldZonePlain, newZonePlain);
+
     return res.status(200).json({
       message: "Zone updated",
       data: { ...lot.zones[zIndex].toObject(), zone_id: effectiveZoneId(lot.zones[zIndex]) },
@@ -179,6 +323,63 @@ const updateZone = async (req, res) => {
       return res.status(409).json({ message: error.message });
     console.error("Update zone error:", error);
     return res.status(500).json({ message: "Error updating zone", error: error.message });
+  }
+};
+
+/**
+ * PATCH /api/lots/:lot_id/zones/:zone_id/layout
+ * Full replacement of zone mapLayout (row, column, layoutData, slots). Admin-only. Same validation as createZone.
+ */
+const updateZoneLayout = async (req, res) => {
+  try {
+    const { lot_id, zone_id } = req.params;
+    const body = req.body || {};
+
+    const lot = await Lot.findOne({ lot_id });
+    if (!lot) return res.status(404).json({ message: "Lot not found" });
+    const zIndex = (lot.zones || []).findIndex(
+      (z) =>
+        (z.zone_id && z.zone_id === zone_id) ||
+        (z.zoneID && z.zoneID.toString() === zone_id)
+    );
+    if (zIndex < 0) return res.status(404).json({ message: "Zone not found" });
+
+    const result = normalizeAndValidateMapLayout({
+      row: body.row,
+      column: body.column,
+      layoutData: body.layoutData,
+      slots: body.slots,
+    });
+    if (!result.ok)
+      return res.status(400).json({ message: result.reason });
+
+    const oldLayoutPlain = toPlain(lot.zones[zIndex].mapLayout);
+    lot.zones[zIndex].mapLayout = result.mapLayout;
+    lot.zones[zIndex].lastUpdated = new Date();
+
+    await saveLotWithRetry(lot, (fresh) => {
+      const fzIndex = (fresh.zones || []).findIndex(
+        (z) =>
+          (z.zone_id && z.zone_id === zone_id) ||
+          (z.zoneID && z.zoneID.toString() === zone_id)
+      );
+      if (fzIndex < 0) return;
+      fresh.zones[fzIndex].mapLayout = result.mapLayout;
+      fresh.zones[fzIndex].lastUpdated = new Date();
+    });
+
+    const zoneIdEffective = effectiveZoneId(lot.zones[zIndex]) || zone_id;
+    await auditLog.record(req, "update", "zone", { zone_id: zoneIdEffective, mapLayout: oldLayoutPlain }, { zone_id: zoneIdEffective, mapLayout: result.mapLayout });
+
+    return res.status(200).json({
+      message: "Zone layout updated",
+      data: { ...lot.zones[zIndex].toObject(), zone_id: effectiveZoneId(lot.zones[zIndex]) },
+    });
+  } catch (error) {
+    if (error instanceof ConcurrentModificationError)
+      return res.status(409).json({ message: error.message });
+    console.error("Update zone layout error:", error);
+    return res.status(500).json({ message: "Error updating zone layout", error: error.message });
   }
 };
 
@@ -196,6 +397,7 @@ const deleteZone = async (req, res) => {
         (z.zoneID && z.zoneID.toString() === zone_id)
     );
     if (zIndex < 0) return res.status(404).json({ message: "Zone not found" });
+    const deletedZonePlain = toPlain(lot.zones[zIndex]);
     lot.zones.splice(zIndex, 1);
 
     await saveLotWithRetry(lot, (fresh) => {
@@ -206,6 +408,8 @@ const deleteZone = async (req, res) => {
       );
       if (fzIndex >= 0) fresh.zones.splice(fzIndex, 1);
     });
+
+    await auditLog.record(req, "delete", "zone", deletedZonePlain, null);
 
     return res.status(200).json({ message: "Zone deleted" });
   } catch (error) {
@@ -249,8 +453,9 @@ const createSlotStandalone = async (req, res) => {
     const body = req.body || {};
 
     const slotNumber = typeof body.slotNumber === "string" ? body.slotNumber.trim() : "";
-    if (!slotNumber) {
-      return res.status(400).json({ message: "slotNumber is required" });
+    const slotNumberCheck = validateSlotNumber(slotNumber);
+    if (!slotNumberCheck.ok) {
+      return res.status(400).json({ message: slotNumberCheck.reason });
     }
     const SLOT_NUMBER_MAX_LENGTH = 64;
     if (slotNumber.length > SLOT_NUMBER_MAX_LENGTH) {
@@ -278,7 +483,7 @@ const createSlotStandalone = async (req, res) => {
     const zone = getZoneFromLot(lot, zone_id);
     if (!zone) return res.status(404).json({ message: "Zone not found" });
 
-    const check = canAddSlotToZone(lot, zone, position);
+    const check = canAddSlotToZone(lot, zone, position, slotNumber);
     if (!check.ok) {
       return res.status(400).json({ message: check.reason });
     }
@@ -318,9 +523,12 @@ const createSlotStandalone = async (req, res) => {
       fresh.zones[fzIndex].lastUpdated = new Date();
     });
 
+    const slotPayload = { ...newSlot, slot_id: effectiveSlotId(newSlot) || newSlot.slot_id, zone_id: zoneIdStable };
+    await auditLog.record(req, "create", "slot", null, slotPayload);
+
     return res.status(201).json({
       message: "Slot created",
-      data: { ...newSlot, slot_id: effectiveSlotId(newSlot) || newSlot.slot_id, zone_id: zoneIdStable },
+      data: slotPayload,
     });
   } catch (error) {
     if (error instanceof ConcurrentModificationError) {
@@ -372,9 +580,11 @@ const updateSlot = async (req, res) => {
     const updated = await Lot.findOne({ lot_id }).lean();
     const updatedZone = getZoneFromLot(updated, zone_id);
     const updatedSlot = updatedZone && getSlotFromZone(updatedZone, slot_id);
+    const newSlotData = { ...(updatedSlot || slot), slot_id: effectiveSlotId(updatedSlot) || effectiveId };
+    await auditLog.record(req, "update", "slot", { ...slot, slot_id: effectiveId }, newSlotData);
     return res.status(200).json({
       message: "Slot updated",
-      data: { ...(updatedSlot || slot), slot_id: effectiveSlotId(updatedSlot) || effectiveId },
+      data: newSlotData,
     });
   } catch (error) {
     console.error("Update slot error:", error);
@@ -387,6 +597,7 @@ module.exports = {
   createZone,
   getZoneById,
   updateZone,
+  updateZoneLayout,
   deleteZone,
   getSlots,
   createSlotStandalone,

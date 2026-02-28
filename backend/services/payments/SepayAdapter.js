@@ -5,24 +5,29 @@
  * Responsibilities:
  * - Check whether SePay is configured
  * - Build a kiosk-friendly checkout URL for initiate (card/QR)
- * - Verify webhook callbacks and normalize results
+ * - Verify webhook/IPN callbacks and normalize results
  *
- * NOTE: Field mappings for webhook payloads may need adjustment once you
- * see the exact sandbox payloads from your SePay account.
+ * IPN verification (per SePay docs: developer.sepay.vn/en/cong-thanh-toan/IPN):
+ * - When auth type = SECRET_KEY, SePay sends X-Secret-Key header
+ * - We verify it using constant-time comparison to prevent timing attacks
  */
 
+const crypto = require('crypto');
 const logger = require('../../lib/logger');
 const { SePayPgClient } = require('sepay-pg-node');
 
 let cachedClient = null;
 
+const configService = require('../../services/configService');
+
 /**
- * True when SePay configuration appears present in env.
+ * True when SePay configuration appears present in config.
  * Does NOT validate that credentials are correct, only that they exist.
  */
 function isConfigured() {
-  const { SEPAY_MERCHANT_ID, SEPAY_SECRET_KEY } = process.env;
-  return Boolean(SEPAY_MERCHANT_ID && SEPAY_SECRET_KEY);
+  const merchantId = configService.get('sepay_merchant_id');
+  const secretKey = configService.get('sepay_secret_key');
+  return Boolean(merchantId && secretKey);
 }
 
 function getEnv() {
@@ -30,7 +35,7 @@ function getEnv() {
   if (explicitEnv === 'sandbox' || explicitEnv === 'production') {
     return explicitEnv;
   }
-  const baseUrl = (process.env.SEPAY_BASE_URL || '').toLowerCase();
+  const baseUrl = (configService.get('sepay_base_url') || '').toLowerCase();
   if (baseUrl.includes('sandbox')) return 'sandbox';
   return 'production';
 }
@@ -42,12 +47,13 @@ function getClient() {
   if (cachedClient) return cachedClient;
 
   const env = getEnv();
-  const { SEPAY_MERCHANT_ID, SEPAY_SECRET_KEY } = process.env;
+  const merchantId = configService.get('sepay_merchant_id');
+  const secretKey = configService.get('sepay_secret_key');
 
   cachedClient = new SePayPgClient({
     env,
-    merchant_id: SEPAY_MERCHANT_ID,
-    secret_key: SEPAY_SECRET_KEY
+    merchant_id: merchantId,
+    secret_key: secretKey
   });
 
   return cachedClient;
@@ -122,7 +128,7 @@ function buildCheckoutFormFields({ sessionId, amount, method, returnUrl, notifyU
   // Ensure SePay receives non-empty, valid URLs
   const baseReturn =
     returnUrl ||
-    process.env.SEPAY_RETURN_URL ||
+    configService.get('sepay_return_url') ||
     (process.env.BASE_URL ? `${process.env.BASE_URL.replace(/\/+$/, '')}/sepay/result` : 'https://example.com');
 
   const fields = client.checkout.initOneTimePaymentFields({
@@ -154,28 +160,41 @@ function buildCheckoutFormFields({ sessionId, amount, method, returnUrl, notifyU
 }
 
 /**
+ * Verify X-Secret-Key header (SePay IPN auth when auth type = SECRET_KEY).
+ * Uses constant-time comparison to prevent timing attacks.
+ */
+function verifyIpnSecretKey(headers) {
+  const received = headers && (headers['x-secret-key'] || headers['X-Secret-Key']);
+  const expected = configService.get('sepay_webhook_secret') || configService.get('sepay_secret_key');
+  if (!expected) {
+    throw new Error('Webhook secret not configured (set SEPAY_SECRET_KEY or SEPAY_WEBHOOK_SECRET)');
+  }
+  if (!received || typeof received !== 'string') {
+    throw new Error('Missing or invalid X-Secret-Key header');
+  }
+  const expectedBuf = Buffer.from(expected, 'utf8');
+  const receivedBuf = Buffer.from(received, 'utf8');
+  if (expectedBuf.length !== receivedBuf.length || !crypto.timingSafeEqual(expectedBuf, receivedBuf)) {
+    throw new Error('Invalid X-Secret-Key');
+  }
+}
+
+/**
  * Verify SePay webhook/IPN callback and normalize to GatewayPaymentResult.
  *
- * NOTE: SePay's webhook payload format can vary by product. This mapper
- * assumes payment gateway webhooks include order + status information.
- * Adjust field names as needed once you see real sandbox payloads.
+ * Per SePay IPN doc (developer.sepay.vn/en/cong-thanh-toan/IPN): when auth type = SECRET_KEY,
+ * SePay sends X-Secret-Key header. We verify it before processing.
  *
  * @param {Object} payload - Parsed request body from SePay
- * @param {Object} headers - Request headers (for signature/HMAC if used)
- * @returns {Promise<{
- *   success: boolean,
- *   session_id?: string,
- *   amount?: number,
- *   transaction_id?: string,
- *   gateway_transaction_id?: string,
- *   gateway_status?: string,
- *   gateway_response?: object
- * }>}
+ * @param {Object} headers - Request headers (X-Secret-Key for IPN auth)
+ * @returns {Promise<{ success, session_id?, amount?, transaction_id?, gateway_transaction_id?, gateway_status?, gateway_response? }>}
  */
 async function verifyWebhook(payload, headers) {
   if (!isConfigured()) {
     throw new Error('SePay gateway is not configured');
   }
+
+  verifyIpnSecretKey(headers);
 
   const body = payload && typeof payload === 'object' ? payload : {};
 

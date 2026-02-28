@@ -40,7 +40,7 @@ description: Technical implementation notes for real payment handling in session
 - New: `backend/services/PaymentService.js` — initiate (card/QR → SePay URL) and cash confirm (cash drawer).
 - New: `backend/services/payments/SepayAdapter.js` (or equivalent) — thin wrapper around SePay’s client or REST API, handling URL/session creation and webhook verification based on env configuration.
 - New: `backend/services/CashDrawerService.js` — validate cash_drawer_confirmed and optionally confirmed_by; no record-only cash.
-- New: webhook route and handler (e.g. `POST /api/payments/webhook/vnpay`) — call VnpayAdapter (package’s verifyIpnCall), find session, update bill paid; can live in PaymentRoutes or SessionController.
+- Webhook route `POST /api/payments/webhook` and checkout redirect script `GET /api/payments/sepay/checkout-submit.js` — call SepayAdapter (X-Secret-Key verification) (package’s verifyWebhook), find session, update bill paid; lives in paymentRoutes.js. Checkout uses external script; form-action allows SePay.
 - SessionController: processPayment calls PaymentService (initiate or cash confirm); session is marked paid for cash in controller, for card/QR in webhook handler.
 
 ## Implementation Notes
@@ -82,7 +82,7 @@ description: Technical implementation notes for real payment handling in session
 ## Security Notes
 **What security measures are in place?**
 
-- SePay secrets in env only. **Webhook verification** is done via SePay’s official mechanism (SDK or documented HMAC), which performs signature/check; we do not implement custom crypto. Validate amount in webhook against session.bill.amount; do not log full callback payload; use HTTPS for webhook URL.
+- SePay secrets in env only. **Webhook verification** : X-Secret-Key verified with crypto.timingSafeEqual; configure SePay IPN auth’s type = SECRET_KEY in Payment Gateway → IPN, which performs signature/check; we do not implement custom crypto. Validate amount against session.bill.amount; HTTPS for webhook URL. **Checkout CSP:** External script for form auto-submit; Helmet form-action includes https://pay-sandbox.sepay.vn and https://pay.sepay.vn.
 
 ## Kiosk Integration
 **How do kiosks use the payment API?**
@@ -128,8 +128,8 @@ description: Technical implementation notes for real payment handling in session
 ## Deployment Notes
 **What needs to be configured for deployment?**
 
-- Set SePay env vars (API key/secret, merchant id, base URL, webhook secret, etc.) in `backend/.env` (see `.env.example`).
-- Expose a public HTTPS URL for `POST /api/payments/webhook/sepay` (or the chosen webhook route) and configure it as the notify/callback URL in the SePay merchant dashboard.
+- Set SePay env vars in `backend/.env` (see `.env.example`): `SEPAY_MERCHANT_ID`, `SEPAY_SECRET_KEY`, `SEPAY_ENV`, `BASE_URL`, optional `SEPAY_WEBHOOK_SECRET`. In SePay Payment Gateway → IPN: set auth type = SECRET_KEY (same value as SEPAY_SECRET_KEY).
+- Expose a public HTTPS URL for `POST /api/payments/webhook` and configure it as the IPN URL in SePay Payment Gateway → Configuration → IPN. Set auth type = SECRET_KEY and use your SEPAY_SECRET_KEY.
 - Ensure firewalls/load balancers allow SePay’s webhook IPs or domains to reach the webhook.
 - For sandbox testing, use a tunneling tool (e.g. ngrok) to expose the webhook and point the SePay sandbox to that URL.
 - The example browser return URL `http://localhost:3000/sepay/result` (and `SEPAY_RETURN_URL` pointing to it) is a **placeholder** for a real frontend page. In production, set `SEPAY_RETURN_URL` (or `BASE_URL` + `/sepay/result`) to your deployed frontend URL that will show payment success/error before the driver returns to the kiosk flow.

@@ -11,7 +11,8 @@ function authenticate(req, res, next) {
   }
 
   const token = header.slice(7);
-  const secret = process.env.JWT_SECRET;
+  const configService = require('../services/configService');
+  const secret = configService.get('jwt_secret');
   if (!secret) {
     return res.status(500).json({ success: false, message: "Server misconfiguration" });
   }

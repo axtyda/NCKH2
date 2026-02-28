@@ -7,10 +7,11 @@ const {
     deleteLot
 } = require('../controllers/LotController');  
 
+const { requireAdmin } = require('../middleware/auth');
 const router = express.Router();
 
-// Create a new lot
-router.post('/', createLot);
+// Create a new lot (admin-only for audit consistency)
+router.post('/', requireAdmin, createLot);
 
 // Get all lots with pagination
 router.get('/', getAllLots);
@@ -18,10 +19,10 @@ router.get('/', getAllLots);
 // Get lot by lot_id
 router.get('/:lot_id', getLotByLotId);
 
-// Update lot by lot_id
-router.put('/:lot_id', updateLot);
+// Update lot by lot_id (admin-only)
+router.put('/:lot_id', requireAdmin, updateLot);
 
-// Delete lot by lot_id
-router.delete('/:lot_id', deleteLot);
+// Delete lot by lot_id (admin-only)
+router.delete('/:lot_id', requireAdmin, deleteLot);
 
 module.exports = router;

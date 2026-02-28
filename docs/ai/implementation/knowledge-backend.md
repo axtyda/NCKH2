@@ -21,9 +21,9 @@ The **backend** is a Node.js (Express 5) API server for a **parking lot manageme
    - Pagination: `PAGINATION_MAX_LIMIT` (optional, default 100)
    - Sessions & billing: `DEFAULT_GUEST_USER_ID`, `RATE_PER_HOUR`, `ANPR_CONFIDENCE_THRESHOLD`, `MAX_MEMBERSHIP_COVERED_HOURS`
    - Session rate limiting: `SESSION_RATE_LIMIT_WINDOW_MS`, `SESSION_RATE_LIMIT_MAX`
-   - MQTT: `MQTT_ENABLED`, `MQTT_BROKER_URL`
+   - MQTT: `MQTT_ENABLED`, `MQTT_BROKER_URL`, `GATE_OPEN_DURATION_MS` (default 5000; used when session entry publishes gate-open to MQTT)
 2. **DB:** `connectDB()` from `mongodb.js` connects to MongoDB; on failure it logs and `process.exit(1)`.
-3. **HTTP:** `express()` app uses `cors()`, `express.json()`. Routes are mounted (see route table below).
+3. **HTTP:** `express()` app uses `helmet()` (CSP with form-action for SePay), `cors()` (explicit origins via CORS_ORIGINS/FRONTEND_URL), `express.json()`. Routes are mounted (see route table below).
 4. **Server:** `http.createServer(app)`; Socket.IO is attached via `attachSocket(server)`. `io` is stored as `app.set("io", io)` so controllers can emit (e.g. `req.app.get("io")`).
 5. **MQTT:** `mqttService.setIo(io)` then `mqttService.connect()`. If not enabled, it only logs and does not connect.
 
@@ -44,18 +44,21 @@ The **backend** is a Node.js (Express 5) API server for a **parking lot manageme
 | `/api/kiosks` | Kiosks |
 | `/api/guidance` | Guidance |
 | `/api/sessions` | Sessions |
+| `/api/payments` | SePay checkout redirect, checkout-submit.js, webhook |
+| `/api/config` | Config (e.g. session_completion_mode) |
 
 ### Core Patterns
 
 - **Lots → Zones → Slots:** Stored in a single **Lot** document; zones are `lot.zones[]`, slots live in `zone.mapLayout.slots[]`. Controllers use `lib/lotHelpers.js` to resolve `lot_id` / `zone_id` / `slot_id` and to normalize `zone_id` / `slot_id` (handling both string IDs and legacy `zoneID`/`slotID` ObjectIds). **Standalone slot creation:** `POST /api/lots/:lot_id/zones/:zone_id/slots` (admin only, via `requireAdmin`) creates a single slot in an existing zone with grid position and capacity checks; see ZoneController and `docs/ai/implementation/knowledge-lot-zone-slots.md`.
 - **Controllers:** Async route handlers; try/catch; `res.status(...).json({ message, data?, error?, pagination? })`. 404 when entity not found; 500 on server errors; 400 for validation.
 - **Real-time:** Controllers that change occupancy or need to push updates get `io` via `req.app.get("io")` and emit (e.g. `slot_occupancy`). MQTT handler also emits `mqtt_message` and `slot_occupancy` and writes to DB (Device, DeviceTelemetry, SlotOccupancyHistory).
+- **Devices:** The Device model includes `role` (sensor, light, ventilation, gate_controller, generic) and `target` (lot/zone/slot/gate). Light and ventilation devices are typically scoped per zone. **Session entry:** When creating a session, `gate_id` is required; the backend publishes `open_gate` to MQTT. If a gate has a paired gate_controller Device and MQTT is unavailable, entry returns 503. See `knowledge-iot-devices-mqtt.md`.
 - **Pagination:** Used where applicable (e.g. lots, occupancy history) with `page`, `limit`, and optional `sort_by` / `sort_order` or `from` / `to` for time ranges.
 
 ### Error Handling and Security
 
 - **Errors:** Centralized error middleware `middleware/errorHandler.js` handles thrown errors (including `ApiError` and Mongoose `ValidationError` / `CastError`) and logs via structured `lib/logger.js` (JSON with `timestamp`, `level`, `message`, `requestId`, etc.). Controllers still return 4xx/404/409 directly for expected business errors; unexpected errors should use `next(err)` to reach the handler.
-- **Security:** CORS enabled (currently broad). Auth: JWT via `middleware/auth.js` (`authenticate`, `requireAdmin`, `authUnlessAdminLogin`); `POST /api/admins/login` is public and returns a JWT in `data.token`; all other routes under `/api/admins`, `/users`, `/api/sessions`, `/api/lots`, `/SystemLog`, etc. require `Authorization: Bearer <token>`. Selected routes (e.g. `POST /api/lots/:lot_id/zones/:zone_id/slots`, SystemLog, `POST /api/sessions/:session_id/exit-override`) also use `requireAdmin`. `JWT_SECRET` must be set in `.env`. Passwords hashed with bcrypt in Admin/User models.
+- **Security:** Helmet for security headers; CSP form-action allows SePay checkout domains. CORS uses explicit origins (CORS_ORIGINS, FRONTEND_URL). Auth: JWT via `middleware/auth.js` (`authenticate`, `requireAdmin`, `authUnlessAdminLogin`); `POST /api/admins/login` is public and returns a JWT in `data.token`; all other routes require `Authorization: Bearer <token>`. `requireAdmin` used for: user create/update/delete, lot create/update/delete, device create/update/delete/pair, `POST /api/lots/:lot_id/zones/:zone_id/slots`, zone layout PATCH, SystemLog, `POST /api/sessions/:session_id/exit-override`, config. Server-side audit logging (`lib/auditLog.js`) records admin mutations to SystemLog. `JWT_SECRET` must be set in `.env`. Passwords hashed with bcrypt in Admin/User models.
 - **Performance:** Pagination and indexes (e.g. on Lot `lot_id`, SlotOccupancyHistory `lot_id/slot_id/detected_at`), plus session rate limiting middleware on `/api/sessions` (see `middleware/rateLimitSession.js` using `SESSION_RATE_LIMIT_*`), help prevent abuse and large scans.
 
 ---
@@ -177,7 +180,7 @@ flowchart TD
 - **Slot types:** Used in wayfinding/assignment: `regular`, `compact`, `electric`, `disabled`, `VIP`, `motorcycle` (in Lot model and ZoneController).
 - **Session and capacity:** Lot has `ongoing_count` for capacity; session lifecycle (create/complete) is expected to increment/decrement it (see Session model and SessionController for details).
 - **MQTT topics:** Prefix `parking/`; subtopics `devices/+/status`, `slots/+/occupancy`, `gates/+/control`, `lights/+/command`, `anpr/+/plate`. Handlers persist device status/telemetry and slot occupancy and broadcast via Socket.IO.
-- **Improvements / risks:** Consider stricter CORS; ensure all routes that modify data use auth middleware where required; add integration tests for critical paths (e.g. occupancy → slot update → WebSocket emit and full session lifecycle); monitor effectiveness of session rate limiting and adjust `SESSION_RATE_LIMIT_*` as needed; periodically run `node scripts/checkSessionLotDrift.js` (uses `SESSION_STUCK_THRESHOLD_HOURS`) to detect lot/session drift and very long-running sessions.
+- **Improvements / risks:** CORS and Helmet implemented; SePay webhook verifies X-Secret-Key. Ensure all routes that modify data use auth middleware where required; add integration tests for critical paths (e.g. occupancy → slot update → WebSocket emit and full session lifecycle); monitor effectiveness of session rate limiting and adjust `SESSION_RATE_LIMIT_*` as needed; periodically run `node scripts/checkSessionLotDrift.js` (uses `SESSION_STUCK_THRESHOLD_HOURS`) to detect lot/session drift and very long-running sessions.
 
 ---
 

@@ -1,16 +1,15 @@
 const SlotOccupancyHistory = require("../models/SlotOccupancyHistory");
-const Lot = require("../models/Lot");
 const {
   resolveLotZoneSlot,
   effectiveZoneId,
   effectiveSlotId,
 } = require("../lib/lotHelpers");
-const { slotArrayFilters } = require("../lib/lotConcurrency");
+const occupancyService = require("../services/occupancyService");
 
 /**
  * POST /api/lots/:lot_id/zones/:zone_id/slots/:slot_id/occupancy
- * Report occupancy from IoT sensor (or get history).
- * Single read (resolve) then atomic Lot update for slot status — no second findOne/save (TOCTOU-safe).
+ * Report occupancy from IoT sensor or REST client.
+ * Delegates to occupancyService (shared with MQTT). Updates slot isOccupied/status on Lot.
  */
 const reportOccupancy = async (req, res) => {
   try {
@@ -23,74 +22,30 @@ const reportOccupancy = async (req, res) => {
       session_id,
     } = req.body || {};
 
-    const { lot, zone, slot } = await resolveLotZoneSlot(lot_id, zone_id, slot_id);
-    if (!lot)
-      return res.status(404).json({ message: "Lot not found" });
-    if (!zone)
-      return res.status(404).json({ message: "Zone not found" });
-    if (!slot)
-      return res.status(404).json({ message: "Slot not found" });
-
-    const resolvedSlotId = effectiveSlotId(slot);
-    const resolvedZoneId = effectiveZoneId(zone);
-
-    const newStatus = status === "occupied" ? "occupied" : "vacant";
-    const record = new SlotOccupancyHistory({
-      slot_id: resolvedSlotId,
-      lot_id: lot.lot_id,
-      zone_id: resolvedZoneId,
-      session_id: session_id || null,
-      status: newStatus,
-      detected_at: new Date(),
-      detector_id: detector_id || sensor_id,
-      sensor_id: sensor_id || detector_id,
-      detection_confidence:
-        typeof detection_confidence === "number" ? detection_confidence : undefined,
-    });
-    await record.save();
-
-    // Atomic slot update (no second read/save — avoids TOCTOU)
-    const isOccupied = newStatus === "occupied";
-    const slotStatus = isOccupied ? "unavailable" : "available";
-
-    const updateResult = await Lot.updateOne(
-      { lot_id },
-      {
-        $set: {
-          "zones.$[z].mapLayout.slots.$[s].isOccupied": isOccupied,
-          "zones.$[z].mapLayout.slots.$[s].status": slotStatus,
-          "zones.$[z].lastUpdated": new Date(),
-        },
-      },
-      { arrayFilters: slotArrayFilters(zone_id, slot_id) }
-    );
-
-    // Emit for WebSocket if available
     const io = req.app.get("io");
-    if (io) {
-      io.emit("slot_occupancy", {
-        lot_id,
-        zone_id: resolvedZoneId,
-        slot_id: resolvedSlotId,
-        status: newStatus,
-        detected_at: record.detected_at,
-        detector_id: record.detector_id,
-        detection_confidence: record.detection_confidence,
-      });
-    }
+    const result = await occupancyService.reportOccupancy(
+      lot_id,
+      zone_id,
+      slot_id,
+      { status, detection_confidence, sensor_id, detector_id, session_id },
+      io
+    );
 
     return res.status(201).json({
       message: "Occupancy recorded",
       data: {
-        slot_id: resolvedSlotId,
-        zone_id: resolvedZoneId,
-        lot_id: lot.lot_id,
-        status: newStatus,
-        detected_at: record.detected_at,
-        occupancy_history_id: record._id,
+        slot_id: result.slot_id,
+        zone_id: result.zone_id,
+        lot_id: result.lot_id,
+        status: result.status,
+        detected_at: result.detected_at,
+        occupancy_history_id: result.record._id,
       },
     });
   } catch (error) {
+    if (error.message === "Lot not found" || error.message === "Zone not found" || error.message === "Slot not found") {
+      return res.status(404).json({ message: error.message });
+    }
     console.error("Report occupancy error:", error);
     return res.status(500).json({
       message: "Error reporting occupancy",

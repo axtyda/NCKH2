@@ -72,12 +72,31 @@ describe('paymentRoutes /webhook (SePay)', () => {
     expect(mockSession.save).toHaveBeenCalled();
   });
 
-  test('returns 400 on invalid signature (adapter throws) and does not touch session', async () => {
+  test('returns 401 on invalid or missing X-Secret-Key (adapter throws auth error)', async () => {
     const app = createApp();
 
     SepayAdapter.isConfigured.mockReturnValue(true);
     SepayAdapter.verifyWebhook.mockImplementation(() => {
-      throw new Error('Invalid signature');
+      throw new Error('Invalid X-Secret-Key');
+    });
+
+    const res = await request(app)
+      .post('/api/payments/webhook')
+      .send({ some: 'payload' })
+      .expect(401);
+
+    expect(res.body).toMatchObject({
+      message: 'Invalid or missing webhook authentication'
+    });
+    expect(Session.findOne).not.toHaveBeenCalled();
+  });
+
+  test('returns 400 on other adapter errors (e.g. invalid payload) and does not touch session', async () => {
+    const app = createApp();
+
+    SepayAdapter.isConfigured.mockReturnValue(true);
+    SepayAdapter.verifyWebhook.mockImplementation(() => {
+      throw new Error('Invalid payload structure');
     });
 
     const res = await request(app)
@@ -85,7 +104,7 @@ describe('paymentRoutes /webhook (SePay)', () => {
       .send({ some: 'payload' })
       .expect(400);
 
-    expect(res.body).toMatchObject({ message: 'Invalid signature' });
+    expect(res.body).toMatchObject({ message: 'Invalid payload structure' });
     expect(Session.findOne).not.toHaveBeenCalled();
   });
 

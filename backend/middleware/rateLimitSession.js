@@ -4,8 +4,9 @@
  */
 const rateLimit = require('express-rate-limit');
 
-const windowMs = Number(process.env.SESSION_RATE_LIMIT_WINDOW_MS) || 60 * 1000; // 1 minute
-const max = Number(process.env.SESSION_RATE_LIMIT_MAX) || 60; // 60 per minute per IP
+const configService = require('../services/configService');
+const windowMs = configService.get('session_rate_limit_window_ms');
+const max = configService.get('session_rate_limit_max');
 
 const sessionRateLimiter = rateLimit({
   windowMs,

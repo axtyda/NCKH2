@@ -161,33 +161,28 @@ async function seedFreshGuestCard() {
 function buildDemoLotPayload() {
   const lotId = process.env.SEED_LOT_ID || "LOT-1";
 
-  const rows = 2;
-  const cols = 3;
-  const slots = [];
-  let index = 1;
-  for (let row = 1; row <= rows; row += 1) {
-    for (let col = 1; col <= cols; col += 1) {
-      slots.push({
-        slotNumber: `S${index}`,
-        slot_type: "regular",
-        status: "available",
-        isOccupied: false,
-        position: { row, column: col },
-        slot_id: `${lotId}-Z1-R${row}C${col}`,
-      });
-      index += 1;
-    }
-  }
+  const rows = 4;
+  const cols = 6;
+  const layoutData = [
+    { row: 1, column: 1, type: "entry", span: { rows: 2, cols: 2 } },
+    { row: 3, column: 5, type: "exit", span: { rows: 2, cols: 2 } },
+    { row: 2, column: 3, type: "road" },
+    { row: 2, column: 4, type: "road" },
+  ];
+  const slots = [
+    { slotNumber: "1", slot_type: "regular", status: "available", isOccupied: false, position: { row: 1, column: 3 }, span: { rows: 1, cols: 2 }, slot_id: `${lotId}-Z1-1` },
+    { slotNumber: "2", slot_type: "regular", status: "available", isOccupied: false, position: { row: 3, column: 1 }, span: { rows: 1, cols: 2 }, slot_id: `${lotId}-Z1-2` },
+  ];
 
   const zone = {
     zone_id: "ZONE-A-1",
-    zoneName: "Zone A",
+    zoneName: "A",
     floor: 1,
     totalSpace: slots.length,
     mapLayout: {
       row: rows,
       column: cols,
-      layoutData: [],
+      layoutData,
       slots,
     },
     gates: [

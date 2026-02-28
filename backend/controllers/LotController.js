@@ -1,6 +1,7 @@
 const Lot = require('../models/Lot');
 const mongoose = require('mongoose');
 const { parseLimit, parsePage } = require('../lib/pagination');
+const auditLog = require('../lib/auditLog');
 
 /** Allowed sort fields for getAllLots (user-controlled sort_by is validated against this). */
 const ALLOWED_SORT_FIELDS = ['created_at', 'updated_at', 'lotName', 'lot_id', 'address', 'capacity', 'ongoing_count', 'status'];
@@ -20,7 +21,8 @@ const createLot = async (req, res) => {
         }
         
         const newLot = await lot.save();
-        
+        const newPlain = newLot && typeof newLot.toObject === 'function' ? newLot.toObject() : { ...newLot };
+        await auditLog.record(req, 'create', 'lot', null, newPlain);
         res.status(201).json({
             message: 'Lot created successfully',
             data: newLot
@@ -143,12 +145,15 @@ const updateLot = async (req, res) => {
                 message: 'Lot not found'
             });
         }
+        const oldPlain = existingLot && typeof existingLot.toObject === 'function' ? existingLot.toObject() : { ...existingLot };
 
         const lot = await Lot.findOneAndUpdate(
             { lot_id },
             updateData,
             { new: true, runValidators: true }
         );
+        const newPlain = lot && typeof lot.toObject === 'function' ? lot.toObject() : { ...lot };
+        await auditLog.record(req, 'update', 'lot', oldPlain, newPlain);
 
         res.status(200).json({
             message: 'Lot updated successfully',
@@ -184,10 +189,13 @@ const deleteLot = async (req, res) => {
                 data: { lot_id: lot.lot_id, status: lot.status, archived_at: lot.archived_at }
             });
         }
+        const deletedPlain = lot && typeof lot.toObject === 'function' ? lot.toObject() : { ...lot };
 
         lot.status = 'archived';
         lot.archived_at = new Date();
         await lot.save();
+
+        await auditLog.record(req, 'delete', 'lot', deletedPlain, null);
 
         res.status(200).json({
             message: 'Lot archived successfully',

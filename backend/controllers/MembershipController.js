@@ -1,4 +1,5 @@
 const Membership = require("../models/Membership");
+const auditLog = require("../lib/auditLog");
 
 // Lấy tất cả gói thành viên
 exports.getAllMemberships = async (req, res) => {
@@ -42,6 +43,8 @@ exports.createMembership = async (req, res) => {
     }
     const membership = new Membership({ name, stat });
     await membership.save();
+    const membershipPlain = membership && typeof membership.toObject === "function" ? membership.toObject() : { ...membership };
+    await auditLog.record(req, "create", "membership", null, membershipPlain);
     res.status(201).json({ success: true, data: membership });
   } catch (error) {
     if (error.code === 11000) {
@@ -59,6 +62,13 @@ exports.createMembership = async (req, res) => {
 exports.updateMembership = async (req, res) => {
   try {
     const { name, stat } = req.body;
+    const existing = await Membership.findOne({ membership_id: req.params.id });
+    if (!existing) {
+      return res
+        .status(404)
+        .json({ success: false, message: "Không tìm thấy gói thành viên" });
+    }
+    const oldPlain = existing && typeof existing.toObject === "function" ? existing.toObject() : { ...existing };
     const membership = await Membership.findOneAndUpdate(
       { membership_id: req.params.id },
       { name, stat },
@@ -69,6 +79,8 @@ exports.updateMembership = async (req, res) => {
         .status(404)
         .json({ success: false, message: "Không tìm thấy gói thành viên" });
     }
+    const newPlain = membership && typeof membership.toObject === "function" ? membership.toObject() : { ...membership };
+    await auditLog.record(req, "update", "membership", oldPlain, newPlain);
     res.status(200).json({ success: true, data: membership });
   } catch (error) {
     res
@@ -88,6 +100,8 @@ exports.deleteMembership = async (req, res) => {
         .status(404)
         .json({ success: false, message: "Không tìm thấy gói thành viên" });
     }
+    const deletedPlain = membership && typeof membership.toObject === "function" ? membership.toObject() : { ...membership };
+    await auditLog.record(req, "delete", "membership", deletedPlain, null);
     res
       .status(200)
       .json({ success: true, message: "Xóa gói thành viên thành công" });

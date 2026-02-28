@@ -13,7 +13,7 @@
     "monitoring"
   ],
   "createdAt": "2026-02-23T08:02:25.964Z",
-  "updatedAt": "2026-02-25T08:33:21.340Z",
+  "updatedAt": "2026-02-27T07:35:10.959Z",
   "skills": [
     {
       "registry": "softaworks/agent-toolkit",
@@ -26,6 +26,10 @@
     {
       "registry": "softaworks/agent-toolkit",
       "name": "backend-to-frontend-handoff-docs"
+    },
+    {
+      "registry": "CloudAI-X/claude-workflow-v2",
+      "name": "optimizing-performance"
     }
   ]
 }

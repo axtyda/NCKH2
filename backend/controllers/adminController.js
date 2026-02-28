@@ -1,11 +1,14 @@
 const Admin = require("../models/Admin");
 const jwt = require("jsonwebtoken");
+const auditLog = require("../lib/auditLog");
 
 // Tạo admin mới
 exports.createAdmin = async (req, res) => {
   try {
     const admin = new Admin(req.body);
     await admin.save();
+    const adminPlain = admin && typeof admin.toObject === "function" ? admin.toObject() : { ...admin };
+    await auditLog.record(req, "create", "admin", null, adminPlain);
     res.status(201).json({ success: true, data: admin });
   } catch (err) {
     res.status(400).json({ success: false, message: err.message });
@@ -48,11 +51,15 @@ exports.updateAdmin = async (req, res) => {
         .status(404)
         .json({ success: false, message: "Admin not found" });
 
+    const oldPlain = admin && typeof admin.toObject === "function" ? admin.toObject() : { ...admin };
     UPDATE_ALLOWED.forEach((key) => {
       if (req.body[key] !== undefined) admin[key] = req.body[key];
     });
 
     await admin.save({ runValidators: true });
+
+    const newPlain = admin && typeof admin.toObject === "function" ? admin.toObject() : { ...admin };
+    await auditLog.record(req, "update", "admin", oldPlain, newPlain);
 
     const data = admin.toObject ? admin.toObject() : { ...admin };
     delete data.password;
@@ -70,6 +77,8 @@ exports.deleteAdmin = async (req, res) => {
       return res
         .status(404)
         .json({ success: false, message: "Admin not found" });
+    const deletedPlain = admin && typeof admin.toObject === "function" ? admin.toObject() : { ...admin };
+    await auditLog.record(req, "delete", "admin", deletedPlain, null);
     res.json({ success: true, message: "Admin deleted successfully" });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
@@ -100,7 +109,8 @@ exports.loginAdmin = async (req, res) => {
     const data = admin.toObject ? admin.toObject() : { ...admin };
     delete data.password;
 
-    const secret = process.env.JWT_SECRET;
+    const configService = require('../services/configService');
+    const secret = configService.get('jwt_secret');
     if (!secret) {
       return res.status(500).json({ success: false, message: "Server misconfiguration" });
     }

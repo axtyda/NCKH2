@@ -22,8 +22,8 @@
   - `gates: [GateSchema]`
   - `lastUpdated: Date`
 - **MapLayout**
-  - `row`, `column`
-  - `layoutData: any[]`
+  - `row`, `column` — grid dimensions (rows × columns)
+  - `layoutData` — array of layout cell items (see layoutData schema below)
   - `slots: [SlotSchema]`
 - **Slot**
   - `slotID` (ObjectId, auto), `slot_id` (string, stable external id)
@@ -32,8 +32,42 @@
   - `status: "available" | "unavailable" | "reserved"`
   - `isOccupied: boolean`
   - `position: { row: number, column: number }`
+  - `span?: { rows?: number, cols?: number }` — optional; default `{ rows: 1, cols: 2 }` (horizontal 2-cell). Slots occupy 2 grid cells.
 
 Slots are always reached through a specific `lot_id` and `zone_id` (and then `slot_id`).
+
+---
+
+### layoutData schema
+
+Each item in `mapLayout.layoutData` represents one or more grid cells:
+
+```javascript
+// layoutData item shape
+{
+  row: number;      // 1-based
+  column: number;   // 1-based
+  type: "road" | "wall" | "entry" | "exit" | "walkway" | "obstacle" | "empty";  // extensible
+  span?: { rows?: number; cols?: number };  // optional; default 1×1 for road/wall
+}
+```
+
+- **1 cell:** `road`, `wall` — each occupy 1 grid cell (no span, or `span: { rows: 1, cols: 1 }`).
+- **4 cells (2×2):** `entry`, `exit` — each occupy a 2×2 square; use `span: { rows: 2, cols: 2 }`. The `(row, column)` is the top-left anchor. Exactly one entry and one exit per zone.
+- **Extensible types:** `walkway`, `obstacle`, `empty` are allowed for future use.
+- **Uniqueness:** No cell may be used by more than one layoutData item; no overlap with slot cells.
+
+**Cell resolution:** Helper `getLayoutDataCells(item)` (in lotHelpers) returns the set of grid cells for an item: 1 cell for road/wall, 4 cells for entry/exit (2×2).
+
+---
+
+### Coordinate convention
+
+Coordinates are **1-based**:
+- `row` ∈ [1, mapLayout.row]
+- `column` ∈ [1, mapLayout.column]
+
+All validation (layoutData bounds, slot span, entry/exit placement) enforces this convention.
 
 ---
 
@@ -51,7 +85,8 @@ Slots can be created in two ways:
 - **Body shape (relevant parts):**
   - `zoneName`, `floor`, `totalSpace?`
   - `mapLayout?` or `dimensions` + `layoutData` (rows/cols)
-  - `mapLayout.slots?: Slot[]` — optional initial slots
+  - `mapLayout.layoutData?` — array of layout items (road, wall, entry, exit, etc.); when non-empty, exactly one entry and one exit (each 2×2) required.
+  - `mapLayout.slots?: Slot[]` — optional initial slots; each may include `span?: { rows?, cols? }` (default `{ rows: 1, cols: 2 }`).
 
 Core logic:
 
@@ -64,7 +99,9 @@ Core logic:
       - `isOccupied` → boolean (`true` only if explicitly true)
       - `slot_type` → `"regular"` if falsy, restricted by `SLOT_TYPES`
       - `position` → `{ row: 0, column: 0 }` if missing
-    - Preserve any provided `slotNumber` and `position`.
+      - `span` → `{ rows: 1, cols: 2 }` if missing
+    - Preserve any provided `slotNumber`, `position`, and `span`.
+  - **Validation (before push):** `validateLayoutData`, and if layoutData non-empty then `validateEntryExit`; slot cells in bounds; `layoutDataConflictsWithSlots` and `slotsOverlap` must be false. On failure → 400 with reason.
   - Compute `zone_id`:
     - Use `body.zone_id` if given, else generate `ZONE-{zones.length + 1}-{Date.now().toString(36)}`.
   - Set `totalSpace` to `body.totalSpace` or `slots.length`.
@@ -174,9 +211,23 @@ Execution:
 - **Handler:** `updateZone`
 - **Route:** `PUT /api/lots/:lot_id/zones/:zone_id`
 - **Allowlist:** Only `["zoneName", "floor", "totalSpace", "gates"]` are writable.
-- **Important:** `mapLayout` is **not** in the allowlist. That protects slots from being accidentally wiped or replaced through a bulk zone update; slot structure/positioning is controlled either at **creation time** or through specialized PATCH handlers (slot or occupancy).
+- **Important:** `mapLayout` is **not** in the allowlist. That protects slots from being accidentally wiped or replaced through a bulk zone update; slot structure/positioning is controlled either at **creation time**, via **PATCH layout** (see below), or through specialized PATCH handlers (slot or occupancy).
 
 Zone lifecycle operations (create/update/delete) are persisted through `saveLotWithRetry` to deal with concurrent writes on the same `Lot` document.
+
+---
+
+### Zone layout update (PATCH layout)
+
+- **Handler:** `updateZoneLayout` in `ZoneController`
+- **Route:** `PATCH /api/lots/:lot_id/zones/:zone_id/layout` (admin-only: route uses `requireAdmin` in zoneRoutes)
+- **Body:** Full replacement of mapLayout:
+  - `row`, `column` — grid dimensions (1-based)
+  - `layoutData` — array of layout items (road, wall, entry, exit, etc.); when non-empty, exactly one entry and one exit (each 2×2) required
+  - `slots` — full replacement; each slot may include `span` (default `{ rows: 1, cols: 2 }`)
+- **Validation:** Same as createZone: `normalizeAndValidateMapLayout(body)` runs `validateLayoutData`, `validateEntryExit` (if layoutData non-empty), slot bounds, `layoutDataConflictsWithSlots`, `slotsOverlap`. On failure → 400 with reason.
+- **Persistence:** Replace `zone.mapLayout` and `zone.lastUpdated`; persist with `saveLotWithRetry`. 409 on concurrent modification.
+- **Response:** 200 with `"Zone layout updated"` and the updated zone (including full mapLayout).
 
 ---
 
@@ -203,6 +254,12 @@ Zone lifecycle operations (create/update/delete) are persisted through `saveLotW
   - `effectiveZoneId(zone)` / `effectiveSlotId(slot)` — compute stable IDs used in API responses.
   - `normalizeSlotPosition(body)` — maps request `position` (`{ x, y }` or `{ row, column }`) to `{ row, column }` for the slot schema; returns null if invalid.
   - `canAddSlotToZone(lot, zone, position)` — returns `{ ok: true }` or `{ ok: false, reason }`; enforces lot capacity (total slots in lot &lt; lot.capacity) and no duplicate grid position in the zone.
+  - `getLayoutDataCells(item)` — returns array of `{ row, col }` for a layoutData item: 1 cell for road/wall, 4 cells for entry/exit (2×2).
+  - `getSlotCells(slot)` — returns array of `{ row, col }` for a slot’s grid cells. Default span `{ rows: 1, cols: 2 }` yields 2 horizontal cells.
+  - `validateLayoutData(layoutData, rows, cols)` — structure, type enum, bounds (1-based); entry/exit require span 2×2. Returns `{ ok, reason }`.
+  - `validateEntryExit(layoutData)` — exactly one entry, one exit; each must have span 2×2. Returns `{ ok, reason }`.
+  - `layoutDataConflictsWithSlots(layoutData, slots)` — returns true if any layoutData cell overlaps any slot cell.
+  - `slotsOverlap(slots)` — returns true if any two slots share a grid cell.
 - `../lib/lotConcurrency`
   - `saveLotWithRetry(lot, reapplyMutationFn)` — optimistic concurrency helper for zone-level and slot-creation mutations (create zone, create slot standalone, update/delete zone).
   - `ConcurrentModificationError` — used to signal repeated version conflicts (409).
@@ -351,7 +408,7 @@ sequenceDiagram
 
 | Field | Value |
 |-------|--------|
-| **Date** | 2026-02-24 (updated for standalone slot creation) |
+| **Date** | 2026-02-28 (layoutData, slot span, PATCH layout, validation) |
 | **Depth** | 3 (ZoneController → Lot model / helpers / concurrency → MongoDB + consumers) |
 | **Files touched** | backend/controllers/ZoneController.js, backend/controllers/LotController.js, backend/models/Lot.js, backend/lib/lotHelpers.js, backend/lib/lotConcurrency.js, backend/routes/zoneRoutes.js (requireAdmin for POST slots) |
 

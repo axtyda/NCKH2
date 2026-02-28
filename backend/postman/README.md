@@ -1,37 +1,94 @@
 # Postman Collections
 
+For full implementation details (session entry, users/membership/RFID, calculate-bill), see **`docs/ai/implementation/`** (e.g. `knowledge-session.md`, `knowledge-session-controller.md`, `feature-users-membership-rfid.md`).
+
+## Overview
+
+Use the **Parking-Lot-Local** environment for all collections. It provides `base_url`, `baseUrl`, and every variable needed for Session & Payment tests (tokens, IDs, test data). Optional variables can stay empty and are set by the **Parking-Lot-API** run or by **Session & Payment Tests** (e.g. `guestSessionId`, `memberSessionId`).
+
 ## Collections
 
 | Collection | Purpose |
 |------------|--------|
-| **Session Controller – Entry→Exit Flows** | Guest flow (entry → attach-plate → calculate-bill → **payment** → complete) and member exit. Payment step uses `cash_drawer_confirmed: true` or, for gateway, assumes bill is already marked paid by SePay webhook. |
-| **Session Payment – Integration** | Payment API integration: cash success/reject and session receipt verification; SePay gateway initiate requests return a `payment_url` for sandbox testing, and the webhook marks the bill paid. |
-| **Session Controller – Manual tests** | Additional manual test cases. |
-| **Parking-Lot-API** | General API reference. |
+| **Parking Lot Management API** (`Parking-Lot-API.postman_collection.json`) | Full API: Health, Lots, Zones, Slots, Occupancy, Devices, Kiosks, Guidance, Layout Templates, Memberships, Non-Memberships, Users, Admins, **Config** (GET/PATCH runtime config), Sessions (CRUD + guest entry), System Log, Cleanup. Sets `lot_id`, `lotId`, and other IDs into the environment. **Zones** includes **Create zone with layout** (layoutData: roads, entry/exit 2×2, slot span, gates for session entry) and **Update zone layout (PATCH)** for full mapLayout replacement (admin). **Login admin** populates `authToken` and `adminToken` for subsequent requests. |
+| **Session & Payment Tests** (`Session-And-Payment-Tests.postman_collection.json`) | Single collection for all session and payment tests: **Guest Flow**, **Member Flow**, **Payment Integration**, **Manual & RBAC & Lookup**. Every request has test scripts; use Collection Runner for automation. |
 
-## Payment integration (Postman)
+## Recommended run order
 
-**Collection:** `session-payment-integration.postman_collection.json`
+1. **Environment**  
+   Select **Parking-Lot-Local**. Set `lotId` if you have seed data (e.g. `LOT-1` from `node scripts/seedDemoData.js`); otherwise run step 2 first. `gate_id` defaults to `Gate 1`.
 
-### Variables (collection or environment)
+2. **Parking-Lot-API** (recommended before session tests)  
+   Run Login admin first to populate authToken/adminToken, then the folders you need (e.g. Health → Lots → Zones → … → Users → Admins → Config → Sessions “Create session”). This populates `lot_id`, `lotId`, `zone_id`, `slot_id`, `device_id`, `kiosk_id`, `user_id`, `membership_plan_id`, `session_id`, `admin_id`, etc.
 
-- **baseUrl** – e.g. `http://localhost:3000`
-- **authToken** – Valid JWT (kiosk or admin)
-- **guestSessionId** – Session that has an **unpaid bill** (create via guest entry + attach-plate + calculate-bill, or use **Session Controller – Entry→Exit Flows** steps 1–3 first)
+3. **Session & Payment Tests**  
+   - **Guest Flow** – Run in order: 1. Guest entry → 2. Attach plate → 3. Calculate exit bill → 4. Process payment → 5. Complete session. Step 1 sets `guestSessionId` in the environment.  
+   - **Member Flow** – Run in order: 1. Member entry → 2. Attach plate (optional) → 3. Exit. Step 1 sets `memberSessionId`.  
+   - **Payment Integration** – Use when testing payment only: requires `guestSessionId` (e.g. from Guest Flow 1–3). Steps: Initiate (gateway or alternate), Cash success, Cash reject, Webhook (debug), Get session.  
+   - **Manual & RBAC & Lookup** – Run as needed. Set `exitOverrideSessionId`, `testPlate`, `testGuestRfid`, `testMemberRfid`, `testFreshCardRfid`, `lotId` in the environment when required.
 
-### Run order
+## Environment variables (Parking-Lot-Local)
 
-1. **1. Initiate payment (gateway)** or **1b. Initiate payment (card – avoid QR)** – Expect 200, `payment_url`. Open the URL in a browser to reach SePay sandbox and complete payment. Session stays unpaid until the SePay webhook is received.
-2. **2. Cash payment (success)** – Use a session with unpaid bill. Expect 200, `bill.status=paid`, receipt with `provider: cash`, `confirmed_via: cash_drawer`.
-3. **3. Cash payment (reject)** – Use another unpaid session (or skip step 2). Expect 400, message about `cash_drawer_confirmed`.
-4. **4. Get session** – Verify `bill.status` and `receipt` after payment.
+| Variable | Description |
+|----------|-------------|
+| `base_url`, `baseUrl` | API base URL (e.g. `http://localhost:3000`) |
+| `authToken`, `adminToken`, `userToken` | JWT for auth (set manually or from login) |
+| `lot_id`, `lotId` | Lot ID (set by Parking-Lot-API or manually; use `LOT-1` for seed demo) |
+| `gate_id` | Gate name for session entry (default `Gate 1`; must exist in lot zones) |
+| `zone_id`, `slot_id`, `device_id`, `kiosk_id` | Set by Parking-Lot-API |
+| `session_id`, `guestSessionId`, `memberSessionId`, `exitOverrideSessionId` | Set by Session & Payment Tests or manually |
+| `user_id`, `membership_id`, `membership_plan_id`, `non_membership_id`, `admin_id`, `log_id` | Set by Parking-Lot-API |
+| `guestRfid`, `guestUserId`, `guestPlate`, `guestRatePerHour` | Guest flow (defaults provided) |
+| `memberRfid`, `memberPlate` | Member flow (defaults provided) |
+| `testPlate`, `testGuestRfid`, `testFreshCardRfid`, `testMemberRfid`, `lotId` | Lookup / manual tests |
+| `staleUnpaidThreshold` | Minutes for stale-unpaid (default `30`) |
+| `paymentUrl`, `webhookAmountVnd` | Payment integration (optional) |
 
-### Full guest + payment flow (two collections)
+## Config API (admin-only)
 
-1. **Entry→Exit Flows:** Run **GUEST FLOW – 1, 2, 3** (entry, attach-plate, calculate-bill). Note `guestSessionId` (or let the script set it).
-2. **Payment Integration:** Set `guestSessionId`. Run **1. Initiate (QR)** to get a SePay `payment_url`, open it, and use “Giả lập thanh toán” (or equivalent) in SePay sandbox so the webhook marks the bill paid. Optionally run **2. Cash (success)** or **3. Cash (reject)** for cash flows.
-3. **Entry→Exit Flows:** Run the atomic exit/complete step for the same `guestSessionId` to finish the session once `bill.status === 'paid'`.
+- **GET /api/config** – Effective runtime config with sensitive keys masked. Includes per-key effect metadata (immediate, restart_required, auth_reconfirm_required).
+- **PATCH /api/config** – Update any config key (e.g. `rate_per_hour`, `session_completion_mode`). Response includes `requires_restart` and `requires_auth_reconfirm` when applicable.
 
-### Notes
+## Session entry (one reader at the booth)
 
-- For SePay, do not call the webhook endpoint manually from Postman; it is invoked by SePay sandbox when you complete payment via the `payment_url`.
+Use **POST /api/sessions/entry** with body `{ "RFID": "<card>", "lot_id": "<id>", "gate_id": "<gate>" }` (required `gate_id`; optional `device_id`). Requires admin or kiosk role. The server resolves from RFID only:
+
+- **Guest card** (in GuestCard table) → guest session (unpaid bill).
+- **Member card** (in User.rfid_cards with active membership) → member session (membership-covered).
+
+No `user_id` or `entry_mode` in the body. The booth sends the same request for every scan.
+
+- **POST /api/sessions/guest-entry** – Same body (RFID + lot_id + gate_id). Use when you know the card is a guest card; `user_id` is optional (if omitted, guest user is resolved from RFID).
+- **POST /api/sessions** – For explicit member session with optional `user_id` and `entry_mode`.
+
+## Payment integration (Session & Payment Tests)
+
+- **Collection folder:** Session & Payment Tests → Payment Integration.
+- **Prerequisite:** A session with an **unpaid bill** (e.g. run Guest Flow 1–3, or create session + attach-plate + calculate-bill via API).
+- **Variables:** `baseUrl`, `authToken`, `guestSessionId` (from environment).
+- **Flow:**  
+  1. Initiate payment (gateway) or 1b (alternate) → expect 200 and `payment_url`. Open the URL in a browser to complete payment in SePay sandbox; the webhook marks the bill paid.  
+  2. Cash payment (success) – use a session with unpaid bill; expect 200, `bill.status=paid`, receipt `provider: cash`, `confirmed_via: cash_drawer`.  
+  3. Cash payment (reject) – expect 400 when `cash_drawer_confirmed` is missing.  
+  4. Gateway webhook – manual debug only; expect 400/404/501/503 with empty payload.  
+  5. Get session – verify `bill.status` and receipt after payment.
+
+Do not call the payment webhook from Postman in normal flows; it is invoked by the SePay sandbox when you complete payment via `payment_url`.
+
+## Users: membership and RFID (admin only)
+
+**POST /users** and **PUT /users/:uid** no longer accept `membership_plan` or `rfid_cards`. Those fields are managed only by admin endpoints:
+
+- **POST /users/:uid/grant-membership** (admin) – Body: `{ "plan": "<Membership _id or membership_id>", "start_date?", "end_date?" }`. Use after a membership purchase to activate a plan for the user.
+- **POST /users/:uid/assign-rfid** (admin) – Body: `{ "rfid": "<card id>" }`. Assigns an RFID card to the user (uniqueness enforced). Use after card issuance.
+
+So the flow is: create user (profile, user_name, password, guest_type) → admin grants membership → admin assigns RFID.
+
+## Calculate-bill: amount vs rate_per_hour
+
+**POST /api/sessions/:session_id/calculate-bill** accepts both `amount` (fixed) and `rate_per_hour`. Precedence is controlled by env **BILL_PREFER_FIXED_WHEN_BOTH** (default `true`):
+
+- **true** – When both are sent, use fixed `amount` (`amount_source: "fixed"`).
+- **false** – When both are sent, use `rate_per_hour` (hourly or rate_card).
+
+So with default config, sending `{ "amount": 15000, "rate_per_hour": 10000 }` yields a fixed 15000 VND bill. The rule is documented in `SessionService.computeGuestBill`.

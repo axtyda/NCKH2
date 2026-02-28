@@ -4,12 +4,17 @@
     "description": "Full API tests for the parking lot management system backend.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
+  "auth": {
+    "type": "bearer",
+    "bearer": [{ "key": "token", "value": "{{authToken}}", "type": "string" }]
+  },
   "variable": [
     { "key": "base_url", "value": "http://localhost:3000" }
   ],
   "item": [
     {
       "name": "Health",
+      "auth": { "type": "noauth" },
       "item": [
         {
           "name": "Health check",
@@ -61,7 +66,7 @@
             "script": {
               "exec": [
                 "pm.test('Status is 201', () => pm.response.to.have.status(201));",
-                "const j = pm.response.json(); if (j.data && j.data.lot_id) { pm.environment.set('lot_id', j.data.lot_id); }"
+                "const j = pm.response.json(); if (j.data && j.data.lot_id) { pm.environment.set('lot_id', j.data.lot_id); pm.environment.set('lotId', j.data.lot_id); }"
               ],
               "type": "text/javascript"
             }
@@ -116,7 +121,29 @@
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"zoneName\": \"Zone A\",\n  \"floor\": 1,\n  \"totalSpace\": 20,\n  \"dimensions\": { \"rows\": 4, \"cols\": 5 },\n  \"mapLayout\": {\n    \"row\": 4,\n    \"column\": 5,\n    \"layoutData\": [],\n    \"slots\": [\n      { \"slotNumber\": \"A-1\", \"slot_id\": \"A-1\", \"slot_type\": \"regular\", \"status\": \"available\", \"isOccupied\": false, \"position\": { \"row\": 1, \"column\": 1 } }\n    ]\n  }\n}\n"
+              "raw": "{\n  \"zoneName\": \"Zone A\",\n  \"floor\": 1,\n  \"totalSpace\": 20,\n  \"dimensions\": { \"rows\": 4, \"cols\": 5 },\n  \"mapLayout\": {\n    \"row\": 4,\n    \"column\": 5,\n    \"layoutData\": [],\n    \"slots\": [\n      { \"slotNumber\": \"1\", \"slot_type\": \"regular\", \"status\": \"available\", \"isOccupied\": false, \"position\": { \"row\": 1, \"column\": 1 }, \"span\": { \"rows\": 1, \"cols\": 2 } }\n    ]\n  }\n}\n"
+            },
+            "url": { "raw": "{{base_url}}/api/lots/{{lot_id}}/zones", "host": ["{{base_url}}"], "path": ["api", "lots", "{{lot_id}}", "zones"] }
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                "const j = pm.response.json(); if (j.data && j.data.zone_id) pm.environment.set('zone_id', j.data.zone_id);"
+              ],
+              "type": "text/javascript"
+            }
+          }]
+        },
+        {
+          "name": "Create zone with layout (roads, entry, exit, slot span)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"zoneName\": \"Zone B\",\n  \"floor\": 1,\n  \"totalSpace\": 4,\n  \"mapLayout\": {\n    \"row\": 6,\n    \"column\": 8,\n    \"layoutData\": [\n      { \"row\": 1, \"column\": 1, \"type\": \"entry\", \"span\": { \"rows\": 2, \"cols\": 2 } },\n      { \"row\": 5, \"column\": 7, \"type\": \"exit\", \"span\": { \"rows\": 2, \"cols\": 2 } },\n      { \"row\": 1, \"column\": 7, \"type\": \"road\" },\n      { \"row\": 2, \"column\": 4, \"type\": \"road\" },\n      { \"row\": 3, \"column\": 4, \"type\": \"wall\" }\n    ],\n    \"slots\": [\n      { \"slotNumber\": \"1\", \"position\": { \"row\": 1, \"column\": 3 }, \"span\": { \"rows\": 1, \"cols\": 2 }, \"slot_type\": \"regular\" },\n      { \"slotNumber\": \"2\", \"position\": { \"row\": 1, \"column\": 5 }, \"span\": { \"rows\": 1, \"cols\": 2 }, \"slot_type\": \"regular\" }\n    ]\n  },\n  \"gates\": [\n    { \"gateName\": \"Gate 1\", \"gateType\": \"entry\", \"status\": \"open\" },\n    { \"gateName\": \"Gate 2\", \"gateType\": \"exit\", \"status\": \"open\" }\n  ]\n}\n"
             },
             "url": { "raw": "{{base_url}}/api/lots/{{lot_id}}/zones", "host": ["{{base_url}}"], "path": ["api", "lots", "{{lot_id}}", "zones"] }
           },
@@ -139,6 +166,41 @@
             "url": { "raw": "{{base_url}}/api/lots/{{lot_id}}/zones/{{zone_id}}", "host": ["{{base_url}}"], "path": ["api", "lots", "{{lot_id}}", "zones", "{{zone_id}}"] }
           },
           "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }]
+        },
+        {
+          "name": "Update zone layout (PATCH)",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"row\": 6,\n  \"column\": 8,\n  \"layoutData\": [\n    { \"row\": 1, \"column\": 1, \"type\": \"entry\", \"span\": { \"rows\": 2, \"cols\": 2 } },\n    { \"row\": 5, \"column\": 7, \"type\": \"exit\", \"span\": { \"rows\": 2, \"cols\": 2 } },\n    { \"row\": 1, \"column\": 7, \"type\": \"road\" },\n    { \"row\": 2, \"column\": 4, \"type\": \"road\" }\n  ],\n  \"slots\": [\n    { \"slotNumber\": \"1\", \"position\": { \"row\": 1, \"column\": 3 }, \"span\": { \"rows\": 1, \"cols\": 2 }, \"slot_type\": \"regular\" },\n    { \"slotNumber\": \"2\", \"position\": { \"row\": 1, \"column\": 5 }, \"span\": { \"rows\": 1, \"cols\": 2 }, \"slot_type\": \"regular\" }\n  ]\n}\n"
+            },
+            "url": { "raw": "{{base_url}}/api/lots/{{lot_id}}/zones/{{zone_id}}/layout", "host": ["{{base_url}}"], "path": ["api", "lots", "{{lot_id}}", "zones", "{{zone_id}}", "layout"] }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }]
+        },
+        {
+          "name": "Create slot",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"slotNumber\": \"2\",\n  \"position\": { \"row\": 1, \"column\": 2 },\n  \"slot_type\": \"regular\",\n  \"status\": \"available\"\n}"
+            },
+            "url": { "raw": "{{base_url}}/api/lots/{{lot_id}}/zones/{{zone_id}}/slots", "host": ["{{base_url}}"], "path": ["api", "lots", "{{lot_id}}", "zones", "{{zone_id}}", "slots"] }
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                "const j = pm.response.json(); if (j.data && (j.data.slot_id || j.data.slotNumber)) pm.environment.set('slot_id', j.data.slot_id || j.data.slotNumber);"
+              ],
+              "type": "text/javascript"
+            }
+          }]
         },
         {
           "name": "Get slots",
@@ -521,7 +583,7 @@
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"user_name\": \"user001\",\n  \"password\": \"secret123\",\n  \"profile\": { \"full_name\": \"John Doe\", \"phone\": 901234567, \"email\": \"john@example.com\" },\n  \"rfid_cards\": [\"CARD001\"],\n  \"membership_plan\": { \"status\": \"yes\", \"plan\": \"{{membership_plan_id}}\", \"start_date\": \"2025-01-01\", \"end_date\": \"2026-12-31\" }\n}"
+              "raw": "{\n  \"user_name\": \"user001\",\n  \"password\": \"secret123\",\n  \"profile\": { \"full_name\": \"John Doe\", \"phone\": 901234567, \"email\": \"john@example.com\" },\n  \"guest_type\": \"\"\n}"
             },
             "url": { "raw": "{{base_url}}/users", "host": ["{{base_url}}"], "path": ["users"] }
           },
@@ -535,6 +597,35 @@
               "type": "text/javascript"
             }
           }]
+        },
+        {
+          "name": "Grant membership (admin)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{authToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"plan\": \"{{membership_plan_id}}\",\n  \"start_date\": \"2025-01-01\",\n  \"end_date\": \"2026-12-31\"\n}"
+            },
+            "url": { "raw": "{{base_url}}/users/{{user_id}}/grant-membership", "host": ["{{base_url}}"], "path": ["users", "{{user_id}}", "grant-membership"] }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }]
+        },
+        {
+          "name": "Assign RFID (admin)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{authToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"rfid\": \"CARD001\"\n}" },
+            "url": { "raw": "{{base_url}}/users/{{user_id}}/assign-rfid", "host": ["{{base_url}}"], "path": ["users", "{{user_id}}", "assign-rfid"] }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }]
         },
         {
           "name": "Get user by UID",
@@ -599,18 +690,71 @@
         {
           "name": "Login admin",
           "request": {
+            "auth": { "type": "noauth" },
             "method": "POST",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": { "mode": "raw", "raw": "{\n  \"user_name\": \"admin1\",\n  \"password\": \"admin123\"\n}" },
             "url": { "raw": "{{base_url}}/api/admins/login", "host": ["{{base_url}}"], "path": ["api", "admins", "login"] }
           },
-          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }]
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));", "const j = pm.response.json(); if (j.data && j.data.token) { pm.environment.set('authToken', j.data.token); pm.environment.set('adminToken', j.data.token); }"], "type": "text/javascript" } }]
+        }
+      ]
+    },
+    {
+      "name": "Config",
+      "item": [
+        {
+          "name": "Get effective config",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{authToken}}" }],
+            "url": { "raw": "{{base_url}}/api/config", "host": ["{{base_url}}"], "path": ["api", "config"] }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));", "const j = pm.response.json(); pm.expect(j).to.be.an('object'); pm.expect(Object.keys(j).length).to.be.above(0);"], "type": "text/javascript" } }]
+        },
+        {
+          "name": "Patch config (immediate key)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{authToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"rate_per_hour\": 10000\n}" },
+            "url": { "raw": "{{base_url}}/api/config", "host": ["{{base_url}}"], "path": ["api", "config"] }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));", "const j = pm.response.json(); pm.expect(j).to.have.property('success', true); pm.expect(j).to.have.property('applied', true);"], "type": "text/javascript" } }]
         }
       ]
     },
     {
       "name": "Sessions",
       "item": [
+        {
+          "name": "Entry (unified – booth: RFID + lot_id + gate_id)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{authToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"RFID\": \"{{guestRfid}}\",\n  \"lot_id\": \"{{lot_id}}\",\n  \"gate_id\": \"{{gate_id}}\"\n}"
+            },
+            "url": { "raw": "{{base_url}}/api/sessions/entry", "host": ["{{base_url}}"], "path": ["api", "sessions", "entry"] }
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('Status is 201 or 200', () => { const s = pm.response.code; pm.expect([200, 201]).to.include(s); });",
+                "const j = pm.response.json(); if (j.data && j.data.session_id) { pm.environment.set('session_id', j.data.session_id); pm.environment.set('guestSessionId', j.data.session_id); }"
+              ],
+              "type": "text/javascript"
+            }
+          }]
+        },
         {
           "name": "Create session",
           "request": {
@@ -694,17 +838,29 @@
           "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }]
         },
         {
-          "name": "Guest entry",
+          "name": "Guest entry (RFID + lot_id + gate_id; RFID must be a guest card)",
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{authToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"RFID\": \"GUEST_CARD_01\",\n  \"user_id\": \"{{user_id}}\",\n  \"lot_id\": \"{{lot_id}}\"\n}"
+              "raw": "{\n  \"RFID\": \"{{guestRfid}}\",\n  \"lot_id\": \"{{lot_id}}\",\n  \"gate_id\": \"{{gate_id}}\"\n}"
             },
             "url": { "raw": "{{base_url}}/api/sessions/guest-entry", "host": ["{{base_url}}"], "path": ["api", "sessions", "guest-entry"] }
           },
-          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 201 or 400/404', () => { const s = pm.response.code; pm.expect([201, 400, 404]).to.include(s); });"], "type": "text/javascript" } }]
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('Status is 201 or 200', () => { const s = pm.response.code; pm.expect([200, 201]).to.include(s); });",
+                "const j = pm.response.json(); if (j.data && j.data.session_id) { pm.environment.set('session_id', j.data.session_id); pm.environment.set('guestSessionId', j.data.session_id); }"
+              ],
+              "type": "text/javascript"
+            }
+          }]
         }
       ]
     },

@@ -13,8 +13,6 @@ beforeAll(async () => {
 
   app = express();
   app.use(express.json());
-
-  // Mount zone routes without auth for integration tests.
   app.use("/api/lots/:lot_id/zones", zoneRoutes);
 });
 

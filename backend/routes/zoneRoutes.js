@@ -5,6 +5,7 @@ const {
   createZone,
   getZoneById,
   updateZone,
+  updateZoneLayout,
   deleteZone,
   getSlots,
   createSlotStandalone,
@@ -25,6 +26,7 @@ router.use("/:zone_id/slots/:slot_id/occupancy", occupancyRoutes);
 
 router.get("/:zone_id", getZoneById);
 router.put("/:zone_id", updateZone);
+router.patch("/:zone_id/layout", requireAdmin, updateZoneLayout);
 router.delete("/:zone_id", deleteZone);
 
 module.exports = router;
