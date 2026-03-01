@@ -30,6 +30,10 @@ const SlotSchema = new Schema(
       rows: { type: Number },
       cols: { type: Number },
     },
+    /** When reservation expires; slot treated as available if reserved_until < now. Optional for backward compatibility. */
+    reserved_until: { type: Date },
+    /** Session ID that claimed this reservation (optional). Set when session is created; advisory in V1. */
+    reserved_session_id: { type: String },
   },
   { _id: false }
 );

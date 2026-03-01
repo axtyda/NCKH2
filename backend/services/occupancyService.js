@@ -78,7 +78,7 @@ async function reportOccupancy(lot_id, zone_id, slot_id, options = {}, io = null
   );
 
   if (io) {
-    io.emit('slot_occupancy', {
+    io.to('lot:' + lot_id).emit('slot_occupancy', {
       lot_id,
       zone_id: resolvedZoneId,
       slot_id: resolvedSlotId,

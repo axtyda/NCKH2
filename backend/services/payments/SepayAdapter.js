@@ -148,13 +148,10 @@ function buildCheckoutFormFields({ sessionId, amount, method, returnUrl, notifyU
     })
   });
 
-  // Temporary debug log to inspect what we send to SePay.
-  // Remove or downgrade once sandbox integration is verified.
-  // eslint-disable-next-line no-console
-  console.log('SePay checkout init', {
-    checkoutURL,
-    fields
-  });
+  if (process.env.NODE_ENV !== 'production') {
+    // eslint-disable-next-line no-console
+    console.log('SePay checkout init', { checkoutURL, fields });
+  }
 
   return { checkoutURL, fields };
 }

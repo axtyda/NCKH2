@@ -13,6 +13,11 @@
 let client = null;
 let io = null;
 
+const deviceTelemetryLastStored = new Map();
+const rawInterval = parseInt(process.env.DEVICE_TELEMETRY_SAMPLE_INTERVAL_MS || "60000", 10);
+const TELEMETRY_INTERVAL_MS =
+  Number.isNaN(rawInterval) || rawInterval < 1000 ? 60000 : rawInterval;
+
 function getClient() {
   return client;
 }
@@ -108,12 +113,17 @@ async function handleMessage(topic, data) {
           }
         );
         if (typeof data === "object" && data.metrics) {
-          const telemetry = new DeviceTelemetry({
-            device_id: deviceId,
-            timestamp: new Date(),
-            metrics: data.metrics,
-          });
-          await telemetry.save().catch(() => {});
+          const now = Date.now();
+          const last = deviceTelemetryLastStored.get(deviceId) ?? 0;
+          if (now - last >= TELEMETRY_INTERVAL_MS) {
+            deviceTelemetryLastStored.set(deviceId, now);
+            const telemetry = new DeviceTelemetry({
+              device_id: deviceId,
+              timestamp: new Date(),
+              metrics: data.metrics,
+            });
+            await telemetry.save().catch(() => {});
+          }
         }
       }
       break;
@@ -168,6 +178,11 @@ function disconnect() {
   }
 }
 
+/** For tests: clear in-memory telemetry sampling state (per-device last stored time). */
+function clearTelemetrySamplingState() {
+  deviceTelemetryLastStored.clear();
+}
+
 module.exports = {
   connect,
   disconnect,
@@ -176,4 +191,6 @@ module.exports = {
   setIo,
   publish,
   TOPIC_PREFIX,
+  handleMessage,
+  clearTelemetrySamplingState,
 };

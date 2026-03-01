@@ -17,37 +17,37 @@ describe('PaymentService', () => {
   });
 
   describe('initiate', () => {
-    it('throws when method is invalid', () => {
+    it('throws when method is invalid', async () => {
       const session = { session_id: 's', bill: { amount: 100 } };
-      expect(() => PaymentService.initiate(session, 'invalid', {})).toThrow('Invalid or missing payment method');
-      expect(() => PaymentService.initiate(session, '', {})).toThrow('Invalid or missing payment method');
+      await expect(PaymentService.initiate(session, 'invalid', {})).rejects.toThrow('Invalid or missing payment method');
+      await expect(PaymentService.initiate(session, '', {})).rejects.toThrow('Invalid or missing payment method');
     });
 
-    it('throws when method is not gateway (e.g. cash)', () => {
+    it('throws when method is not gateway (e.g. cash)', async () => {
       const session = { session_id: 's', bill: { amount: 100 } };
-      expect(() => PaymentService.initiate(session, 'cash', {})).toThrow('Initiate only applies to gateway methods');
+      await expect(PaymentService.initiate(session, 'cash', {})).rejects.toThrow('Initiate only applies to gateway methods');
     });
 
-    it('throws when session bill amount is zero or negative', () => {
+    it('throws when session bill amount is zero or negative', async () => {
       const session = { session_id: 's', bill: { amount: 0 } };
-      expect(() => PaymentService.initiate(session, 'qr', {})).toThrow('Session bill amount must be greater than zero');
+      await expect(PaymentService.initiate(session, 'qr', {})).rejects.toThrow('Session bill amount must be greater than zero to initiate payment');
 
       session.bill.amount = -1;
-      expect(() => PaymentService.initiate(session, 'qr', {})).toThrow('Session bill amount must be greater than zero');
+      await expect(PaymentService.initiate(session, 'qr', {})).rejects.toThrow('Session bill amount must be greater than zero to initiate payment');
     });
 
-    it('throws when session has no session_id', () => {
+    it('throws when session has no session_id', async () => {
       const session = { bill: { amount: 100 } };
-      expect(() => PaymentService.initiate(session, 'qr', {})).toThrow('Session has no session_id');
+      await expect(PaymentService.initiate(session, 'qr', {})).rejects.toThrow('Session has no session_id');
     });
 
-    it('throws when gateway is not configured even for valid gateway method and session', () => {
+    it('throws when gateway is not configured even for valid gateway method and session', async () => {
       const session = {
         session_id: 'sess-123',
         bill: { amount: 50000 }
       };
 
-      expect(() => PaymentService.initiate(session, 'qr', {})).toThrow('Payment gateway is not configured');
+      await expect(PaymentService.initiate(session, 'qr', {})).rejects.toThrow('SePay gateway is not configured');
     });
   });
 

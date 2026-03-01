@@ -157,8 +157,9 @@ describe("occupancyService.reportOccupancy", () => {
     );
   });
 
-  test("emits slot_occupancy when io is provided", async () => {
-    const io = { emit: jest.fn() };
+  test("emits slot_occupancy to lot room when io is provided", async () => {
+    const roomEmit = jest.fn();
+    const io = { to: jest.fn().mockReturnValue({ emit: roomEmit }) };
 
     await occupancyService.reportOccupancy(
       "LOT1",
@@ -168,7 +169,8 @@ describe("occupancyService.reportOccupancy", () => {
       io
     );
 
-    expect(io.emit).toHaveBeenCalledWith(
+    expect(io.to).toHaveBeenCalledWith("lot:LOT1");
+    expect(roomEmit).toHaveBeenCalledWith(
       "slot_occupancy",
       expect.objectContaining({
         lot_id: "LOT1",

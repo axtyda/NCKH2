@@ -66,19 +66,19 @@ description: Pre-push code review findings for main branch before merge.
 
 | Severity | Count | Items |
 |----------|-------|-------|
-| **Blocking** | 3 | .env tracking, failing occupancy tests, createZone missing requireAdmin |
-| **Important** | 4 | Zone update/delete auth, rate limit load-time comment, SePay checkout logging |
+| **Blocking** | 3 → 0 | All addressed: .env verified, tests passing, requireAdmin added |
+| **Important** | 4 → 0 | All addressed: zone auth, rate-limit comment, SePay log guarded |
 | **Nice-to-have** | 2 | Config GET shape, occupancy input validation |
 
 ## 6. Final Checklist
 
-| Item | Status |
-|------|--------|
-| Design alignment | ⚠️ createZone admin check missing |
-| Logic gaps | OK |
-| Security | ⚠️ .env tracking risk; otherwise addressed |
-| Tests | ⚠️ occupancy tests failing |
-| Docs | ✅ Updated |
+| Item | Initial | After follow-up |
+|------|---------|-----------------|
+| Design alignment | ⚠️ createZone admin check missing | ✅ All zone mutations admin-protected |
+| Logic gaps | OK | OK |
+| Security | ⚠️ .env tracking risk; otherwise addressed | ✅ .env verified not tracked |
+| Tests | ⚠️ occupancy tests failing | ✅ All passing |
+| Docs | ✅ Updated | ✅ Updated |
 
 ## 7. Recommended Actions (for later)
 
@@ -88,3 +88,90 @@ description: Pre-push code review findings for main branch before merge.
 4. **Remove/guard SePay debug log**: In `SepayAdapter.buildCheckoutFormFields`, remove or gate the `console.log`.
 5. **Optionally**: Add `requireAdmin` to `updateZone` and `deleteZone` per design.
 6. **Optionally**: Implement occupancy input validation per security audit.
+
+---
+
+## 8. Progress Update (2025-02-28)
+
+| Action | Status | Notes |
+|--------|--------|-------|
+| Verify `.env` | ✅ Done | `git ls-files backend/.env` empty; `.gitignore` includes `.env*` and `backend/.env*`. |
+| Add requireAdmin to createZone | ✅ Done | `router.post("/", requireAdmin, createZone)`. |
+| Fix occupancy tests | ✅ Done | All 8 tests pass. |
+| Guard SePay debug log | ✅ Done | Wrapped in `NODE_ENV !== 'production'`. |
+| Add requireAdmin to updateZone/deleteZone | ✅ Done | Both routes now use `requireAdmin`. |
+| Add rate-limit load-time comment | ✅ Done | Comment added in `rateLimitAdminLogin.js`. |
+| Occupancy input validation | ⏳ Pending | Nice-to-have per security audit. |
+
+### Test isolation note
+
+Integration tests that use a shared MongoDB can fail when Jest runs them in parallel (`beforeEach` wipes the DB while other tests are mid-run). Run zone/occupancy integration tests serially: `npm run test:integration` (or `jest --runInBand --testPathPattern=integration`).
+
+### Remaining (optional)
+
+- **Occupancy input validation**: Schema validation for status enum, max lengths, detection_confidence range.
+- **Config GET shape**: Consider `{ config, effects }` or document current structure.
+
+---
+
+## 9. Code Review — Scalability Phase 1 + Test Fixes (2025-02-28)
+
+**Scope:** Changes for Scalability Medium-Term Phase 1 (room-based `slot_occupancy`, TTL, DeviceTelemetry sampling), test fixes (ZoneController, PaymentService), and related docs. Other modified files in the working tree (GuidanceController, KioskController, SepayAdapter, Postman, etc.) are out of scope for this design.
+
+**Design reference:** `docs/ai/design/feature-scalability-medium-term-phase1.md`
+
+### 9.1 Design alignment
+
+| Design intent | Implementation | Status |
+|---------------|----------------|--------|
+| Emit `slot_occupancy` only to `io.to('lot:' + lot_id)` | `occupancyService.js`: `io.to('lot:' + lot_id).emit(...)` | ✅ |
+| Clients must `subscribe_lot(lot_id)` to receive | Documented in `knowledge-iot-devices-mqtt.md` | ✅ |
+| TTL index on `SlotOccupancyHistory.detected_at` | Model: `expireAfterSeconds` from env (default 90 days) | ✅ |
+| Config vars: TTL days, telemetry interval | `configSchema.js` + `.env.example` | ✅ |
+| DeviceTelemetry sampled by interval; Device updated every message | `mqttService.js`: Map + interval; Device `findOneAndUpdate` outside sampling block | ✅ |
+| First message per device always stored | `last ?? 0` so first insert allowed | ✅ |
+| Migration script for existing collections | `scripts/addOccupancyTTLIndex.js` | ✅ |
+
+### 9.2 Findings
+
+#### Blocking (fix before push)
+
+| # | File | Issue | Impact | Recommendation |
+|---|------|-------|--------|----------------|
+| — | — | None | — | — |
+
+#### Important (fix soon)
+
+| # | File | Issue | Impact | Recommendation |
+|---|------|-------|--------|----------------|
+| 1 | `backend/models/SlotOccupancyHistory.js` | ~~`TTL_DAYS` from env not validated~~ | — | **Done:** Clamp to min 1 day; NaN/invalid → default 90. |
+| 2 | `backend/services/mqttService.js` | ~~`TELEMETRY_INTERVAL_MS` not validated~~ | — | **Done:** Clamp to min 1000 ms; NaN/invalid → default 60000. |
+| 3 | `backend/scripts/addOccupancyTTLIndex.js` | ~~Re-running with different TTL causes IndexOptionsConflict~~ | — | **Done:** Doc updated (collMod / drop index); catch code 85 and print hint. |
+
+#### Nice-to-have
+
+| # | File | Issue | Impact | Recommendation |
+|---|------|-------|--------|----------------|
+| 4 | `backend/services/occupancyService.js` | Emit uses param `lot_id`; return uses `lot.lot_id` | Minor consistency; both valid after `resolveLotZoneSlot` | Consider `lot.lot_id` in emit for consistency with return. |
+| 5 | `backend/services/mqttService.js` | `handleMessage` and `clearTelemetrySamplingState` exported for tests | Slightly larger public API | Acceptable; document as test support or keep as-is. |
+| 6 | `backend/__tests__/slotOccupancy.room.integration.test.js` | Uses fixed 50 ms / 200 ms delays for socket and assert | May be flaky on slow CI | Consider event-driven assert (e.g. resolve Promise on first `slot_occupancy`) with timeout fallback. |
+
+### 9.3 Cross-cutting
+
+| Check | Result |
+|-------|--------|
+| Naming | `lot_id`, `subscribe_lot`, room `lot:{id}` consistent with design |
+| Security | No new auth surface; `lot_id` from resolved lot/params; room names not used for authorization |
+| Error handling | TTL index at model load; migration script exits on error; telemetry save already has `.catch(() => {})` |
+| Docs | `knowledge-iot-devices-mqtt.md` and `.env.example` updated; planning doc status updated |
+| Tests | Unit: occupancyService (room emit), mqttService.telemetrySampling; integration: slotOccupancy.room; ZoneController + PaymentService fixes |
+
+### 9.4 Summary
+
+| Severity | Count |
+|----------|-------|
+| **Blocking** | 0 |
+| **Important** | 3 (config validation + migration doc) |
+| **Nice-to-have** | 3 |
+
+**Verdict:** Safe to push from a Scalability Phase 1 and test-fix perspective. Recommend addressing config validation (TTL_DAYS, TELEMETRY_INTERVAL_MS) and migration script behavior in a follow-up if not done before push.

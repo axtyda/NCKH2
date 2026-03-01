@@ -10,7 +10,7 @@ Use the **Parking-Lot-Local** environment for all collections. It provides `base
 
 | Collection | Purpose |
 |------------|--------|
-| **Parking Lot Management API** (`Parking-Lot-API.postman_collection.json`) | Full API: Health, Lots, Zones, Slots, Occupancy, Devices, Kiosks, Guidance, Layout Templates, Memberships, Non-Memberships, Users, Admins, **Config** (GET/PATCH runtime config), Sessions (CRUD + guest entry), System Log, Cleanup. Sets `lot_id`, `lotId`, and other IDs into the environment. **Zones** includes **Create zone with layout** (layoutData: roads, entry/exit 2×2, slot span, gates for session entry) and **Update zone layout (PATCH)** for full mapLayout replacement (admin). **Login admin** populates `authToken` and `adminToken` for subsequent requests. |
+| **Parking Lot Management API** (`Parking-Lot-API.postman_collection.json`) | Full API: Health, Lots, Zones, Slots, Occupancy, Devices (incl. Pair, Delete), Kiosks (incl. Get by ID, Update, Delete), Guidance, Layout Templates, Memberships (incl. Delete), Non-Memberships (incl. Update, Delete), Users (incl. Delete), Admins (incl. Update, Delete), **Config** (GET/PATCH), Sessions (incl. Estimate bill, Update, Update plate), System Log (incl. Update, Delete), Cleanup. **Login admin** populates `authToken` and `adminToken`. |
 | **Session & Payment Tests** (`Session-And-Payment-Tests.postman_collection.json`) | Single collection for all session and payment tests: **Guest Flow**, **Member Flow**, **Payment Integration**, **Manual & RBAC & Lookup**. Every request has test scripts; use Collection Runner for automation. |
 
 ## Recommended run order
@@ -25,7 +25,7 @@ Use the **Parking-Lot-Local** environment for all collections. It provides `base
    - **Guest Flow** – Run in order: 1. Guest entry → 2. Attach plate → 3. Calculate exit bill → 4. Process payment → 5. Complete session. Step 1 sets `guestSessionId` in the environment.  
    - **Member Flow** – Run in order: 1. Member entry → 2. Attach plate (optional) → 3. Exit. Step 1 sets `memberSessionId`.  
    - **Payment Integration** – Use when testing payment only: requires `guestSessionId` (e.g. from Guest Flow 1–3). Steps: Initiate (gateway or alternate), Cash success, Cash reject, Webhook (debug), Get session.  
-   - **Manual & RBAC & Lookup** – Run as needed. Set `exitOverrideSessionId`, `testPlate`, `testGuestRfid`, `testMemberRfid`, `testFreshCardRfid`, `lotId` in the environment when required.
+   - **Manual & RBAC & Lookup** – Run as needed. Includes Estimate bill, Update plate, Lookup by plate/RFID, Exit override (RBAC), Stale unpaid. Set `exitOverrideSessionId`, `testPlate`, `testGuestRfid`, `testMemberRfid`, `testFreshCardRfid`, `lotId` in the environment when required.
 
 ## Environment variables (Parking-Lot-Local)
 
@@ -35,7 +35,7 @@ Use the **Parking-Lot-Local** environment for all collections. It provides `base
 | `authToken`, `adminToken`, `userToken` | JWT for auth (set manually or from login) |
 | `lot_id`, `lotId` | Lot ID (set by Parking-Lot-API or manually; use `LOT-1` for seed demo) |
 | `gate_id` | Gate name for session entry (default `Gate 1`; must exist in lot zones) |
-| `zone_id`, `slot_id`, `device_id`, `kiosk_id` | Set by Parking-Lot-API |
+| `zone_id`, `slot_id`, `device_id`, `kiosk_id` | Set by Parking-Lot-API or manually (see Device pairing below) |
 | `session_id`, `guestSessionId`, `memberSessionId`, `exitOverrideSessionId` | Set by Session & Payment Tests or manually |
 | `user_id`, `membership_id`, `membership_plan_id`, `non_membership_id`, `admin_id`, `log_id` | Set by Parking-Lot-API |
 | `guestRfid`, `guestUserId`, `guestPlate`, `guestRatePerHour` | Guest flow (defaults provided) |
@@ -43,6 +43,16 @@ Use the **Parking-Lot-Local** environment for all collections. It provides `base
 | `testPlate`, `testGuestRfid`, `testFreshCardRfid`, `testMemberRfid`, `lotId` | Lookup / manual tests |
 | `staleUnpaidThreshold` | Minutes for stale-unpaid (default `30`) |
 | `paymentUrl`, `webhookAmountVnd` | Payment integration (optional) |
+
+## Device pairing (Postman)
+
+**POST /api/devices/:device_id/pair** pairs a physical IoT device to a target (slot, zone, gate). In production, `device_id` comes from scanning the device (barcode, QR, or firmware ID). **In Postman, you simulate scanning by manually setting `device_id`** to any string (e.g. `my-sensor-001`, `detector-iot-1`).
+
+- **No create-first needed**: The pair endpoint **upserts**—if the device does not exist, it is created; if it exists, its target is updated.
+- **Environment**: Set `device_id` in Parking-Lot-Local to your chosen value, or edit the URL directly (e.g. `{{base_url}}/api/devices/my-sensor-001/pair`).
+- **Body**: `{ "kind": "slot", "lot_id": "{{lot_id}}", "zone_id": "{{zone_id}}", "slot_id": "{{slot_id}}" }` (ensure lot, zone, slot exist from seed or prior API calls).
+
+See `docs/ai/implementation/knowledge-iot-devices-mqtt.md` for full device model and pairing semantics.
 
 ## Config API (admin-only)
 

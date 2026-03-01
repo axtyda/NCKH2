@@ -1,13 +1,12 @@
 const Lot = require("../models/Lot");
-const Session = require("../models/Session");
-const { getZoneFromLot, effectiveZoneId, effectiveSlotId } = require("../lib/lotHelpers");
-
-const SLOT_TYPES = ["regular", "compact", "electric", "disabled", "VIP", "motorcycle"];
-const PRIORITY_ORDER = ["disabled", "VIP", "electric", "regular", "compact", "motorcycle"];
+const { effectiveZoneId, effectiveSlotId } = require("../lib/lotHelpers");
+const slotAssignmentService = require("../services/slotAssignmentService");
+const { getAvailableSlotsFromLot } = require("../lib/slotAvailability");
 
 /**
  * GET /api/guidance/lots/:lot_id/available-slots
- * Available slots per zone, optional filter by slot_type and entry gate.
+ * Available slots per zone, optional filter by slot_type, zone_id, floor.
+ * Uses shared slotAvailability helper; treats reserved_until < now as available.
  */
 const getAvailableSlots = async (req, res) => {
   try {
@@ -17,37 +16,11 @@ const getAvailableSlots = async (req, res) => {
     const lot = await Lot.findOne({ lot_id }).lean();
     if (!lot) return res.status(404).json({ message: "Lot not found" });
 
-    let zones = lot.zones || [];
-    if (zone_id)
-      zones = zones.filter(
-        (z) => z.zone_id === zone_id || (z.zoneID && z.zoneID.toString() === zone_id)
-      );
-    if (floor != null) zones = zones.filter((z) => z.floor === parseInt(floor, 10));
-
-    const byZone = [];
-    for (const zone of zones) {
-      const slots = (zone.mapLayout && zone.mapLayout.slots) || [];
-      const available = slots
-        .filter((s) => (s.status === undefined || s.status === null || s.status === "available") && s.isOccupied !== true)
-        .filter((s) => !slot_type || (s.slot_type || "regular") === slot_type)
-        .map((s) => ({
-          slot_id: effectiveSlotId(s) || s.slotNumber,
-          slot_number: s.slotNumber,
-          slot_type: s.slot_type || "regular",
-          position: s.position,
-        }));
-      byZone.push({
-        zone_id: effectiveZoneId(zone),
-        zone_name: zone.zoneName,
-        floor: zone.floor,
-        available_count: available.length,
-        slots: available,
-      });
-    }
+    const { zones } = getAvailableSlotsFromLot(lot, { zone_id, slot_type, floor }, { groupByZone: true });
 
     return res.status(200).json({
       message: "Available slots by zone",
-      data: { lot_id, zones: byZone },
+      data: { lot_id, zones },
     });
   } catch (error) {
     console.error("Guidance available slots error:", error);
@@ -60,7 +33,7 @@ const getAvailableSlots = async (req, res) => {
 
 /**
  * POST /api/guidance/lots/:lot_id/assign-slot
- * Assign best slot: nearest available, priority by user/slot type (disabled, EV, VIP), load balancing.
+ * Assign best slot atomically (reserves slot before return). Priority by slot type, load balancing.
  * Body: { entry_gate_id?, zone_id?, preferred_slot_type?, user_id? (for member/disabled) }
  */
 const assignSlot = async (req, res) => {
@@ -68,67 +41,22 @@ const assignSlot = async (req, res) => {
     const { lot_id } = req.params;
     const { entry_gate_id, zone_id, preferred_slot_type, user_id } = req.body || {};
 
-    const lot = await Lot.findOne({ lot_id }).lean();
-    if (!lot) return res.status(404).json({ message: "Lot not found" });
+    const lotExists = await Lot.exists({ lot_id });
+    if (!lotExists) return res.status(404).json({ message: "Lot not found" });
 
-    let zones = lot.zones || [];
-    if (zone_id)
-      zones = zones.filter(
-        (z) => z.zone_id === zone_id || (z.zoneID && z.zoneID.toString() === zone_id)
-      );
+    const assigned = await slotAssignmentService.assignSlot(lot_id, {
+      zone_id,
+      preferred_slot_type,
+      entry_gate_id,
+      user_id,
+    });
 
-    const candidates = [];
-    for (const zone of zones) {
-      const slots = (zone.mapLayout && zone.mapLayout.slots) || [];
-      const effectiveZoneIdVal = effectiveZoneId(zone);
-      for (const s of slots) {
-        const status = s.status === undefined || s.status === null ? "available" : s.status;
-        const occupied = s.isOccupied === true;
-        if (status !== "available" || occupied) continue;
-        const st = s.slot_type || "regular";
-        const priority = PRIORITY_ORDER.indexOf(st);
-        candidates.push({
-          slot_id: effectiveSlotId(s) || s.slotNumber,
-          slot_number: s.slotNumber,
-          slot_type: st,
-          zone_id: effectiveZoneIdVal,
-          zone_name: zone.zoneName,
-          floor: zone.floor,
-          position: s.position,
-          priority: priority >= 0 ? priority : 99,
-        });
-      }
-    }
-
-    if (candidates.length === 0) {
+    if (!assigned) {
       return res.status(200).json({
         message: "No available slots",
         data: { lot_id, assigned: null },
       });
     }
-
-    // Prefer slot type: disabled > VIP > electric > regular > compact > motorcycle (or user preference)
-    const preferred = preferred_slot_type && SLOT_TYPES.includes(preferred_slot_type)
-      ? preferred_slot_type
-      : "regular";
-    const preferredCandidates = candidates.filter((c) => c.slot_type === preferred);
-    const pool = preferredCandidates.length > 0 ? preferredCandidates : candidates;
-    // Load balancing: pick zone with most availability, then pick first slot (or nearest to gate if we had coordinates)
-    const byZone = {};
-    pool.forEach((c) => {
-      if (!byZone[c.zone_id]) byZone[c.zone_id] = [];
-      byZone[c.zone_id].push(c);
-    });
-    const zoneIds = Object.keys(byZone);
-    const leastLoadedZone =
-      zoneIds.length > 0
-        ? zoneIds.reduce((a, b) =>
-            byZone[a].length <= byZone[b].length ? a : b
-          )
-        : null;
-    const assigned = leastLoadedZone && byZone[leastLoadedZone].length > 0
-      ? byZone[leastLoadedZone][0]
-      : pool[0];
 
     return res.status(200).json({
       message: "Slot assigned",
@@ -143,6 +71,7 @@ const assignSlot = async (req, res) => {
           zone_name: assigned.zone_name,
           floor: assigned.floor,
           position: assigned.position,
+          reserved_until: assigned.reserved_until,
         },
       },
     });

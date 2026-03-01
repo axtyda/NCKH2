@@ -134,6 +134,16 @@ const SCHEMA = {
     effect: EFFECT.RESTART_REQUIRED,
     default: 'mqtt://localhost:1883'
   },
+  slot_occupancy_history_ttl_days: {
+    type: 'number',
+    effect: EFFECT.RESTART_REQUIRED,
+    default: 90
+  },
+  device_telemetry_sample_interval_ms: {
+    type: 'number',
+    effect: EFFECT.RESTART_REQUIRED,
+    default: 60000
+  },
   sepay_base_url: {
     type: 'string',
     effect: EFFECT.RESTART_REQUIRED,
@@ -195,6 +205,8 @@ const KEY_TO_ENV = {
   cors_origins: 'CORS_ORIGINS',
   frontend_url: 'FRONTEND_URL',
   mqtt_broker_url: 'MQTT_BROKER_URL',
+  slot_occupancy_history_ttl_days: 'SLOT_OCCUPANCY_HISTORY_TTL_DAYS',
+  device_telemetry_sample_interval_ms: 'DEVICE_TELEMETRY_SAMPLE_INTERVAL_MS',
   sepay_base_url: 'SEPAY_BASE_URL',
   sepay_return_url: 'SEPAY_RETURN_URL',
   jwt_secret: 'JWT_SECRET',

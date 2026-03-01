@@ -5,6 +5,8 @@
 const rateLimit = require("express-rate-limit");
 
 const configService = require("../services/configService");
+// Load-time invocation: configService may not be fully initialized yet;
+// values fall back to env vars or defaults. Acceptable for rate-limiter setup.
 const windowMs = configService.get("admin_login_rate_limit_window_ms");
 const max = configService.get("admin_login_rate_limit_max");
 

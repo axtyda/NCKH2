@@ -8,12 +8,17 @@ const Lot = require("../models/Lot");
 
 let app;
 
+function adminMiddleware(req, res, next) {
+  req.user = { id: "int-test-admin", role: "admin" };
+  next();
+}
+
 beforeAll(async () => {
   await connectDB();
 
   app = express();
   app.use(express.json());
-  app.use("/api/lots/:lot_id/zones", zoneRoutes);
+  app.use("/api/lots/:lot_id/zones", adminMiddleware, zoneRoutes);
 });
 
 beforeEach(async () => {

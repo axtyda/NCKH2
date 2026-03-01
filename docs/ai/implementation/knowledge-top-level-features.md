@@ -68,6 +68,9 @@ Feature names used in requirements/design/planning/implementation/testing docs. 
 | **Occupancy MQTT integration** | Occupancy reporting and MQTT |
 | **Session controller (gaps)** | Session controller coverage and known gaps |
 | **System log audit** | Server-side audit logging: audit helper (`lib/auditLog.js`), wiring (user, lot, zone, slot, device, admin, membership, config, session exit-override); requireAdmin on user/lot/device CRUD; grantMembership, assignRfid, pairDeviceToTarget wired |
+| **Guidance improvements** | Atomic assign-slot (reservation), shared available-slots logic, integration tests; see `docs/ai/requirements/feature-guidance-improvements.md` |
+| **Scalability medium-term phase 1** | Room-based `slot_occupancy` emit, SlotOccupancyHistory TTL, DeviceTelemetry sampling; see `docs/ai/requirements/feature-scalability-medium-term-phase1.md` |
+| **Scalability medium-term phase 2** | MQTT queue + batch occupancy, Lot/slot caching (Redis), read replica support; see `docs/ai/requirements/feature-scalability-medium-term-phase2.md` |
 
 ## 3. Existing knowledge docs (deep dives)
 

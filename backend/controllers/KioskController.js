@@ -4,6 +4,7 @@ const GuestCard = require("../models/GuestCard");
 const Lot = require("../models/Lot");
 const Session = require("../models/Session");
 const { getZoneFromLot, getSlotFromZone, effectiveSlotId } = require("../lib/lotHelpers");
+const { getAvailableSlotsFromLot } = require("../lib/slotAvailability");
 
 /**
  * CRUD
@@ -143,12 +144,13 @@ const scanRfid = async (req, res) => {
 
 /**
  * GET /api/kiosks/:kiosk_id/available-slots
- * Available slots for the kiosk's lot/zone for wayfinding.
+ * Available slots for the kiosk's lot. Query: zone_id, slot_type, floor.
+ * Uses shared slotAvailability helper; treats reserved_until < now as available.
  */
 const getAvailableSlots = async (req, res) => {
   try {
     const { kiosk_id } = req.params;
-    const { zone_id, slot_type } = req.query;
+    const { zone_id, slot_type, floor } = req.query;
 
     const kiosk = await Kiosk.findOne({ kiosk_id });
     if (!kiosk) return res.status(404).json({ message: "Kiosk not found" });
@@ -156,27 +158,7 @@ const getAvailableSlots = async (req, res) => {
     const lot = await Lot.findOne({ lot_id: kiosk.lot_id }).lean();
     if (!lot) return res.status(404).json({ message: "Lot not found" });
 
-    const zones = (lot.zones || []).filter(
-      (z) => !zone_id || z.zone_id === zone_id || (z.zoneID && z.zoneID.toString() === zone_id)
-    );
-    const slots = [];
-    for (const zone of zones) {
-      const zoneSlots = (zone.mapLayout && zone.mapLayout.slots) || [];
-      const effectiveZoneId = zone.zone_id || (zone.zoneID && zone.zoneID.toString());
-      for (const s of zoneSlots) {
-        if (s.status !== "available" || s.isOccupied) continue;
-        if (slot_type && s.slot_type !== slot_type) continue;
-        slots.push({
-          slot_id: effectiveSlotId(s) || s.slotNumber,
-          slot_number: s.slotNumber,
-          slot_type: s.slot_type || "regular",
-          zone_id: effectiveZoneId,
-          zone_name: zone.zoneName,
-          floor: zone.floor,
-          position: s.position,
-        });
-      }
-    }
+    const { slots } = getAvailableSlotsFromLot(lot, { zone_id, slot_type, floor }, { groupByZone: false });
 
     return res.status(200).json({
       message: "Available slots",

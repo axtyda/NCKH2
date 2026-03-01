@@ -23,4 +23,12 @@ const SlotOccupancyHistorySchema = new Schema(
 SlotOccupancyHistorySchema.index({ lot_id: 1, slot_id: 1, detected_at: -1 });
 SlotOccupancyHistorySchema.index({ detected_at: -1 });
 
+const rawTtlDays = parseInt(process.env.SLOT_OCCUPANCY_HISTORY_TTL_DAYS || "90", 10);
+const TTL_DAYS = Number.isNaN(rawTtlDays) || rawTtlDays < 1 ? 90 : rawTtlDays;
+const EXPIRE_SECONDS = TTL_DAYS * 24 * 60 * 60;
+SlotOccupancyHistorySchema.index(
+  { detected_at: 1 },
+  { expireAfterSeconds: EXPIRE_SECONDS }
+);
+
 module.exports = mongoose.model("SlotOccupancyHistory", SlotOccupancyHistorySchema);

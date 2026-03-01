@@ -9,6 +9,10 @@ jest.mock("../lib/lotConcurrency", () => ({
   slotArrayFilters: jest.fn(),
 }));
 
+jest.mock("../lib/auditLog", () => ({
+  record: jest.fn().mockResolvedValue(undefined),
+}));
+
 const { createSlotStandalone } = require("../controllers/ZoneController");
 const Lot = require("../models/Lot");
 

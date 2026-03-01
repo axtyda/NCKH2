@@ -30,6 +30,10 @@ Backend-side MQTT integration is handled by `mqttService.js`:
     - `MQTT_BROKER_URL` (e.g. `mqtt://localhost:1883`)
   - If `MQTT_ENABLED` is not `"true"`, the service logs a message and **does not connect**.
 
+- **Scalability (Phase 1) config** (see `docs/ai/planning/feature-scalability-medium-term-phase1.md`):
+  - `SLOT_OCCUPANCY_HISTORY_TTL_DAYS` — TTL for `SlotOccupancyHistory` documents (default 90). MongoDB auto-expires older records.
+  - `DEVICE_TELEMETRY_SAMPLE_INTERVAL_MS` — Max one `DeviceTelemetry` insert per device per interval (default 60000 = 1 min). Reduces write volume; `Device.mqtt.last_seen_at` still updates on every message.
+
 - **Broker connection**:
   - Uses `mqtt.connect(brokerUrl, { reconnectPeriod: 5000, connectTimeout: 10000 })`.
   - Handles standard events:
@@ -134,6 +138,17 @@ Device management is centered around:
     - Upserts the `Device` by `device_id` and sets its `target` (and optionally `name`, `status`, `mqtt`, `config`). Set `role` via the pair body or a follow-up `PUT /api/devices/:device_id` for typed devices (e.g. light, ventilation).
   - This flow matches a real-world “scan device → choose target → pair” workflow and ensures devices cannot be paired to non-existent targets.
 
+### 3.2 Testing in Postman
+
+When testing with Postman (no physical scanner):
+
+- **Simulate scanning**: Set `device_id` to any string you choose (e.g. `my-sensor-001`, `detector-iot-1`). In production this value comes from a barcode/QR scan or the device firmware.
+- **No create-first required**: The pair endpoint upserts; you can call `POST /api/devices/:device_id/pair` directly without creating the device beforehand. If the device does not exist, it will be created.
+- **Environment**: In Parking-Lot-Local, set `device_id` manually, or use the value in the URL path (e.g. `/api/devices/my-sensor-001/pair`).
+- **Body**: For slot pairing, send `{ "kind": "slot", "lot_id": "...", "zone_id": "...", "slot_id": "..." }`. Ensure the lot, zone, and slot exist (e.g. from seed data or prior API calls).
+
+See `backend/postman/README.md` for the Device pairing section and collection variables.
+
 ### 4. How MQTT stays in sync with the system
 
 MQTT messages are bridged into the system through `mqttService.handleMessage`:
@@ -203,10 +218,13 @@ Current behavior:
   - `subscribe_lot(lot_id)` → joins room `lot:{lot_id}`
   - `subscribe_kiosk(kiosk_id)` → joins room `kiosk:{kiosk_id}`
 
-MQTT and device controller both use `io.emit(...)` to broadcast:
-- `slot_occupancy` (from MQTT)
-- `device_control` (from REST control endpoint)
-- `mqtt_message` (generic MQTT bridge)
+**Clients must call `subscribe_lot(lot_id)` to receive `slot_occupancy`.**  
+`slot_occupancy` is emitted only to the room `lot:{lot_id}` (not globally). If a client never emits `subscribe_lot`, it will not receive any slot occupancy updates.
+
+Socket.io usage:
+- `slot_occupancy` — emitted to `io.to('lot:' + lot_id)` only (from occupancyService / MQTT slot occupancy)
+- `device_control` — `io.emit(...)` (global)
+- `mqtt_message` — `io.emit(...)` (generic MQTT bridge)
 
 ---
 
