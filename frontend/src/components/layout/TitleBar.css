@@ -1,0 +1,21 @@
+/**
+ * TitleBar styles — design tokens + ui-ux-pro-max compliance
+ * Focus states (Critical), transitions (150–200ms), prefers-reduced-motion
+ */
+.title-bar__btn {
+  transition:
+    background-color 150ms ease,
+    color 150ms ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .title-bar__btn {
+    transition: none;
+  }
+}
+.title-bar__btn:focus-visible {
+  outline: 2px solid var(--color-primary-main);
+  outline-offset: -2px;
+}
+.title-bar__btn--close:focus-visible {
+  outline-color: var(--color-error-main);
+}

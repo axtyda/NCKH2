@@ -13,7 +13,7 @@
     "monitoring"
   ],
   "createdAt": "2026-02-23T08:02:25.964Z",
-  "updatedAt": "2026-02-27T07:35:10.959Z",
+  "updatedAt": "2026-03-01T15:11:38.856Z",
   "skills": [
     {
       "registry": "softaworks/agent-toolkit",
@@ -30,6 +30,14 @@
     {
       "registry": "CloudAI-X/claude-workflow-v2",
       "name": "optimizing-performance"
+    },
+    {
+      "registry": "anthropics/skills",
+      "name": "frontend-design"
+    },
+    {
+      "registry": "sickn33/antigravity-awesome-skills",
+      "name": "ui-ux-pro-max"
     }
   ]
 }

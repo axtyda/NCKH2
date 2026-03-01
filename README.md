@@ -95,6 +95,14 @@ The API will be available at `http://localhost:3000` (or your `PORT`).
 - Health: `GET http://localhost:3000/` → `{ "status": "ok" }`
 - WebSocket: same host, path `/socket.io` (for dashboard/kiosk clients).
 
+## Frontend (Electron + React)
+
+A desktop app shell lives in **`frontend/`**. It uses Electron and React (Vite) and connects to the backend API.
+
+- **Install & run:** See [frontend/README.md](frontend/README.md) for install, `npm start`, and setting the API base URL (`VITE_API_URL`).
+- **API reference:** [docs/ai/implementation/api-handoff.md](docs/ai/implementation/api-handoff.md) — auth, endpoints, CORS.
+- **Design system:** [docs/ai/design/frontend-design-system.md](docs/ai/design/frontend-design-system.md) — typography, grid, colors. **All frontend UIs must follow this.**
+
 ## Project structure (backend)
 
 ```

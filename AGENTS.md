@@ -12,6 +12,10 @@ This project uses ai-devkit for structured AI-assisted development. Phase docume
 - `docs/ai/deployment/` - Deployment and infrastructure docs
 - `docs/ai/monitoring/` - Monitoring and observability setup
 
+## Frontend Design System
+- **All frontend UIs** must follow the design system: **Phosphor icons only** (`@phosphor-icons/react`), typography (Public Sans primary, Barlow secondary), grid (24/32/40/80px), and color tokens.
+- Reference: `docs/ai/design/frontend-design-system.md` | Tokens: `frontend/src/design-tokens.css`
+
 ## Code Style & Standards
 - Follow the project's established code style and conventions
 - Write clear, self-documenting code with meaningful variable names

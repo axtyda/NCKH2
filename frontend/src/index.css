@@ -1,0 +1,36 @@
+@import './design-tokens.css';
+
+* {
+  box-sizing: border-box;
+}
+
+/* All text unselectable (no window blue selection) per project guideline */
+*,
+*::before,
+*::after {
+  -webkit-user-select: none;
+  -moz-user-select: none;
+  -ms-user-select: none;
+  user-select: none;
+}
+
+input,
+textarea,
+[contenteditable='true'] {
+  -webkit-user-select: text;
+  -moz-user-select: text;
+  -ms-user-select: text;
+  user-select: text;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-primary);
+  background: var(--color-grey-900);
+  color: var(--color-grey-100);
+  min-height: 100vh;
+}
+
+#root {
+  min-height: 100vh;
+}
