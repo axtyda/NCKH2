@@ -1,0 +1,124 @@
+/**
+ * Checkbox styles — design tokens only.
+ * @see docs/ai/design/feature-checkbox-component.md
+ */
+
+.checkbox-root {
+  --checkbox-box-size: var(--checkbox-size-md);
+  --checkbox-border: 2px solid var(--color-grey-400);
+  --checkbox-bg: transparent;
+  --checkbox-checked-bg: var(--color-primary-main);
+  --checkbox-halo: 0 0 0 2px color-mix(in srgb, var(--color-primary-main) 20%, transparent);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  font-family: var(--font-primary);
+  user-select: none;
+}
+
+.checkbox-root[data-size='small'] {
+  --checkbox-box-size: var(--checkbox-size-sm);
+}
+
+.checkbox-input {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+  margin: 0;
+  pointer-events: none;
+}
+
+.checkbox-box {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--checkbox-box-size);
+  height: var(--checkbox-box-size);
+  min-width: var(--checkbox-box-size);
+  min-height: var(--checkbox-box-size);
+  border: var(--checkbox-border);
+  background: var(--checkbox-bg);
+  border-radius: 4px;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.checkbox-icon {
+  color: white;
+  flex-shrink: 0;
+}
+
+/* Checked: fill with color */
+.checkbox-root:has(.checkbox-input:checked) .checkbox-box {
+  background: var(--checkbox-checked-bg);
+  border-color: var(--checkbox-checked-bg);
+}
+
+/* Color variants (checked state) */
+.checkbox-root.checkbox--default:has(.checkbox-input:checked) .checkbox-box {
+  --checkbox-checked-bg: var(--color-grey-800);
+}
+.checkbox-root.checkbox--primary:has(.checkbox-input:checked) .checkbox-box {
+  --checkbox-checked-bg: var(--color-primary-main);
+}
+.checkbox-root.checkbox--secondary:has(.checkbox-input:checked) .checkbox-box {
+  --checkbox-checked-bg: var(--color-secondary-main);
+}
+.checkbox-root.checkbox--info:has(.checkbox-input:checked) .checkbox-box {
+  --checkbox-checked-bg: var(--color-info-main);
+}
+.checkbox-root.checkbox--success:has(.checkbox-input:checked) .checkbox-box {
+  --checkbox-checked-bg: var(--color-success-main);
+}
+.checkbox-root.checkbox--warning:has(.checkbox-input:checked) .checkbox-box {
+  --checkbox-checked-bg: var(--color-warning-main);
+}
+.checkbox-root.checkbox--error:has(.checkbox-input:checked) .checkbox-box {
+  --checkbox-checked-bg: var(--color-error-main);
+}
+
+/* Hover halo (not disabled) */
+.checkbox-root:not(.checkbox--disabled):hover .checkbox-box {
+  box-shadow: var(--checkbox-halo);
+}
+
+.checkbox-root:not(.checkbox--disabled):has(.checkbox-input:checked):hover .checkbox-box {
+  box-shadow: var(--checkbox-halo);
+}
+
+/* Disabled */
+.checkbox-root.checkbox--disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+.checkbox-root.checkbox--disabled .checkbox-label {
+  color: var(--color-grey-500);
+}
+
+.checkbox-root.checkbox--disabled:has(.checkbox-input:checked) .checkbox-box {
+  background: var(--color-grey-400);
+  border-color: var(--color-grey-400);
+}
+
+.checkbox-root.checkbox--disabled:has(.checkbox-input:checked) .checkbox-icon {
+  color: var(--color-grey-600);
+}
+
+/* Focus visible */
+.checkbox-input:focus-visible + .checkbox-box {
+  outline: 2px solid var(--color-primary-main);
+  outline-offset: 2px;
+}
+
+/* prefers-reduced-motion */
+@media (prefers-reduced-motion: reduce) {
+  .checkbox-box {
+    transition: none;
+  }
+}

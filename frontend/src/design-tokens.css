@@ -19,6 +19,10 @@
   --icon-size-sm: 16px;
   --icon-size-md: 24px;
 
+  /* Checkbox sizes (per docs/ai/design/feature-checkbox-component.md) */
+  --checkbox-size-sm: 16px;
+  --checkbox-size-md: 20px;
+
   /* Primary (Green) */
   --color-primary-lighter: #C8FAD6;
   --color-primary-light: #5BE49B;
