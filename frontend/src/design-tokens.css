@@ -61,6 +61,28 @@
   --color-error-dark: #B71D18;
   --color-error-darker: #7A0916;
 
+  /* Button aliases (black/white map to greys per design) */
+  --color-black: var(--color-grey-900);
+  --color-white: var(--color-grey-100);
+
+  /* Button size tokens (padding, font, icon per design spec) */
+  --btn-padding-y-sm: 8px;
+  --btn-padding-x-sm: 16px;
+  --btn-font-size-sm: 14px;
+  --btn-icon-size-sm: 16px;
+  --btn-padding-y-md: 12px;
+  --btn-padding-x-md: 24px;
+  --btn-font-size-md: 16px;
+  --btn-icon-size-md: 20px;
+  --btn-padding-y-lg: 16px;
+  --btn-padding-x-lg: 32px;
+  --btn-font-size-lg: 18px;
+  --btn-icon-size-lg: 24px;
+  --btn-padding-y-xl: 20px;
+  --btn-padding-x-xl: 40px;
+  --btn-font-size-xl: 20px;
+  --btn-icon-size-xl: 28px;
+
   /* Grey (Neutrals) */
   --color-grey-100: #F9FAFB;
   --color-grey-200: #F4F6F8;

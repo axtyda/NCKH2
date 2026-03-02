@@ -1,0 +1,160 @@
+/**
+ * Button styles — Design system tokens only.
+ * @see docs/ai/design/feature-button-components.md
+ */
+
+/* Base */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-family: var(--font-primary);
+  font-weight: 500;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn {
+    transition: none;
+  }
+}
+
+.btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--color-grey-100), 0 0 0 4px var(--color-grey-800);
+}
+
+/* Color variants */
+.btn--primary {
+  background-color: var(--color-primary-main);
+  color: white;
+}
+.btn--primary:hover:not(.btn--disabled) {
+  background-color: var(--color-primary-dark);
+}
+
+.btn--info {
+  background-color: var(--color-info-main);
+  color: white;
+}
+.btn--info:hover:not(.btn--disabled) {
+  background-color: var(--color-info-dark);
+}
+
+.btn--success {
+  background-color: var(--color-success-main);
+  color: white;
+}
+.btn--success:hover:not(.btn--disabled) {
+  background-color: var(--color-success-dark);
+}
+
+.btn--warning {
+  background-color: var(--color-warning-main);
+  color: white;
+}
+.btn--warning:hover:not(.btn--disabled) {
+  background-color: var(--color-warning-dark);
+}
+
+.btn--error {
+  background-color: var(--color-error-main);
+  color: white;
+}
+.btn--error:hover:not(.btn--disabled) {
+  background-color: var(--color-error-dark);
+}
+
+.btn--black {
+  background-color: var(--color-black);
+  color: white;
+}
+.btn--black:hover:not(.btn--disabled) {
+  background-color: var(--color-grey-800);
+}
+
+.btn--white {
+  background-color: var(--color-white);
+  color: var(--color-grey-900);
+  border: 1px solid var(--color-grey-300);
+}
+.btn--white:hover:not(.btn--disabled) {
+  background-color: var(--color-grey-200);
+}
+
+.btn--inherit {
+  background-color: var(--color-grey-800);
+  color: white;
+}
+.btn--inherit:hover:not(.btn--disabled) {
+  background-color: var(--color-grey-700);
+}
+
+/* Disabled (overrides color) */
+.btn--disabled,
+.btn:disabled {
+  background-color: var(--color-grey-300) !important;
+  color: var(--color-grey-500) !important;
+  border-color: transparent !important;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+/* White disabled needs border reset */
+.btn--white.btn--disabled {
+  border-color: var(--color-grey-300) !important;
+}
+
+/* Size variants */
+.btn--small {
+  padding: var(--btn-padding-y-sm) var(--btn-padding-x-sm);
+  font-size: var(--btn-font-size-sm);
+}
+.btn--small .btn__icon {
+  font-size: var(--btn-icon-size-sm);
+}
+
+.btn--medium {
+  padding: var(--btn-padding-y-md) var(--btn-padding-x-md);
+  font-size: var(--btn-font-size-md);
+}
+.btn--medium .btn__icon {
+  font-size: var(--btn-icon-size-md);
+}
+
+.btn--large {
+  padding: var(--btn-padding-y-lg) var(--btn-padding-x-lg);
+  font-size: var(--btn-font-size-lg);
+}
+.btn--large .btn__icon {
+  font-size: var(--btn-icon-size-lg);
+}
+
+.btn--x-large {
+  padding: var(--btn-padding-y-xl) var(--btn-padding-x-xl);
+  font-size: var(--btn-font-size-xl);
+}
+.btn--x-large .btn__icon {
+  font-size: var(--btn-icon-size-xl);
+}
+
+/* Icon layout */
+.btn__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.btn__icon--start {
+  order: -1;
+}
+
+.btn__label {
+  white-space: nowrap;
+}

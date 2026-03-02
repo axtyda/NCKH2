@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import TitleBar from './components/layout/TitleBar';
+import { Button } from './components/ui/Button';
 import logoSvg from './assets/Logo_Dai_hoc_Can_Tho.svg';
 
 const apiBaseUrl = import.meta.env.VITE_API_URL || 'http://localhost:3000';
@@ -34,23 +35,16 @@ function App() {
       <h1 style={{ fontFamily: 'var(--font-primary)' }}>Frontend — connect to API</h1>
       <p style={{ fontFamily: 'var(--font-primary)' }}>Parking Lot Management (Electron + React)</p>
       <p style={{ color: 'var(--color-grey-500)', fontFamily: 'var(--font-secondary)', fontSize: '0.9rem' }}>API: {apiBaseUrl}</p>
-      <button
+      <Button
         type="button"
+        color="primary"
+        size="medium"
         onClick={checkHealth}
         disabled={loading}
-        style={{
-          marginTop: 'var(--grid-xs)',
-          padding: '0.5rem 1rem',
-          background: 'var(--color-primary-main)',
-          color: 'white',
-          border: 'none',
-          borderRadius: '4px',
-          fontFamily: 'var(--font-primary)',
-          cursor: loading ? 'not-allowed' : 'pointer',
-        }}
+        style={{ marginTop: 'var(--grid-xs)' }}
       >
         {loading ? 'Checking…' : 'Health check'}
-      </button>
+      </Button>
       {health.status === 'ok' && <p style={{ color: 'var(--color-success-main)', marginTop: 'var(--grid-xs)' }}>API status: ok</p>}
       {health.error && <p style={{ color: 'var(--color-error-main)', marginTop: 'var(--grid-xs)' }}>{health.error}</p>}
     </div>
