@@ -50,18 +50,21 @@ feature: radio-component
   - A form with radios submits the selected `value` when posted; switching selection updates the submitted value.
 
 **Automated tests:**
-- `frontend/src/components/ui/Radio.test.jsx` — 27 unit tests
-- `frontend/src/components/ui/Radio.integration.test.jsx` — 6 integration tests
-- Run: `npm test` or `npm run test:coverage` from `frontend/`
+- Unit: `frontend/src/components/ui/Radio.test.jsx` (27 tests)
+- Integration: `frontend/src/components/ui/Radio.integration.test.jsx` (6 tests)
+- E2E: `frontend/e2e/radio.spec.js` (3 tests — User flows 1 & 2)
+- Run: `npm test` / `npm run test:coverage` / `npm run test:e2e` from `frontend/`
 
 ## End-to-End Tests
 
 **What user flows need validation?**
 
-- [ ] **User flow 1:** User selects an option in a settings or onboarding form using mouse/touch and submits; the server or mocked handler receives the expected choice.
-- [ ] **User flow 2:** Keyboard-only user navigates to a radio group, changes the selection using arrows and Space, and submits successfully.
+- [x] **User flow 1:** User selects an option in a settings or onboarding form using mouse/touch and submits; the server or mocked handler receives the expected choice.
+- [x] **User flow 2:** Keyboard-only user navigates to a radio group, changes the selection using arrows and Space, and submits successfully.
 - [ ] **Critical path:** Ensure that radios used in any primary flows (e.g., important configuration choices) function correctly across supported browsers.
 - [ ] **Regression:** Verify that introducing the Radio component does not break existing checkbox or form behavior.
+
+**Playwright E2E tests:** `frontend/e2e/radio.spec.js`. Run with `npm run test:e2e` from `frontend/`.
 
 ## Test Data
 
@@ -76,7 +79,7 @@ feature: radio-component
 
 - Run unit/integration tests with coverage: `npm run test:coverage` in `frontend/`.
 - Coverage for `Radio.jsx`: **100%** statements, branches, functions, lines.
-- **Intentional gaps:** Focus-visible styles (Test case 6) and E2E flows 1–2 are manual; Enter key activation is browser-specific (Space tested in automated tests).
+- **Intentional gaps:** Focus-visible styles (Test case 6) are manual; Enter key activation is browser-specific (Space tested in unit/integration).
 
 ## Manual Testing
 
