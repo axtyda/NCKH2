@@ -1,0 +1,148 @@
+/**
+ * Radio styles — design tokens only.
+ * @see docs/ai/design/feature-radio-component.md
+ */
+
+.radio-root {
+  --radio-ring-size: var(--radio-size-md);
+  --radio-dot-size: var(--radio-dot-size-md);
+  --radio-border: 2px solid var(--color-grey-400);
+  --radio-dot-bg: transparent;
+  --radio-checked-border: var(--color-primary-main);
+  --radio-checked-dot: var(--color-primary-main);
+  --radio-halo: 0 0 0 2px color-mix(in srgb, var(--color-primary-main) 20%, transparent);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  font-family: var(--font-primary);
+  user-select: none;
+}
+
+.radio-root[data-size='small'] {
+  --radio-ring-size: var(--radio-size-sm);
+  --radio-dot-size: var(--radio-dot-size-sm);
+}
+
+.radio-input {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+  margin: 0;
+  pointer-events: none;
+}
+
+.radio-ring {
+  position: relative;
+  width: var(--radio-ring-size);
+  height: var(--radio-ring-size);
+  min-width: var(--radio-ring-size);
+  min-height: var(--radio-ring-size);
+  border: var(--radio-border);
+  background: var(--radio-dot-bg);
+  border-radius: 50%;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.radio-dot {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--radio-dot-size);
+  height: var(--radio-dot-size);
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: var(--radio-checked-dot);
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+/* Checked: show inner dot and update ring */
+.radio-root:has(.radio-input:checked) .radio-ring {
+  border-color: var(--radio-checked-border);
+}
+
+.radio-root:has(.radio-input:checked) .radio-dot {
+  opacity: 1;
+  background: var(--radio-checked-dot);
+}
+
+/* Color variants (checked state) */
+.radio-root.radio--default:has(.radio-input:checked) .radio-ring,
+.radio-root.radio--default:has(.radio-input:checked) .radio-dot {
+  --radio-checked-border: var(--color-grey-800);
+  --radio-checked-dot: var(--color-grey-800);
+}
+.radio-root.radio--primary:has(.radio-input:checked) .radio-ring,
+.radio-root.radio--primary:has(.radio-input:checked) .radio-dot {
+  --radio-checked-border: var(--color-primary-main);
+  --radio-checked-dot: var(--color-primary-main);
+}
+.radio-root.radio--secondary:has(.radio-input:checked) .radio-ring,
+.radio-root.radio--secondary:has(.radio-input:checked) .radio-dot {
+  --radio-checked-border: var(--color-secondary-main);
+  --radio-checked-dot: var(--color-secondary-main);
+}
+.radio-root.radio--info:has(.radio-input:checked) .radio-ring,
+.radio-root.radio--info:has(.radio-input:checked) .radio-dot {
+  --radio-checked-border: var(--color-info-main);
+  --radio-checked-dot: var(--color-info-main);
+}
+.radio-root.radio--success:has(.radio-input:checked) .radio-ring,
+.radio-root.radio--success:has(.radio-input:checked) .radio-dot {
+  --radio-checked-border: var(--color-success-main);
+  --radio-checked-dot: var(--color-success-main);
+}
+.radio-root.radio--warning:has(.radio-input:checked) .radio-ring,
+.radio-root.radio--warning:has(.radio-input:checked) .radio-dot {
+  --radio-checked-border: var(--color-warning-main);
+  --radio-checked-dot: var(--color-warning-main);
+}
+.radio-root.radio--error:has(.radio-input:checked) .radio-ring,
+.radio-root.radio--error:has(.radio-input:checked) .radio-dot {
+  --radio-checked-border: var(--color-error-main);
+  --radio-checked-dot: var(--color-error-main);
+}
+
+/* Hover halo (not disabled) — primary/teal per design spec */
+.radio-root:not(.radio--disabled):hover .radio-ring {
+  box-shadow: var(--radio-halo);
+}
+
+.radio-root:not(.radio--disabled):has(.radio-input:checked):hover .radio-ring {
+  box-shadow: var(--radio-halo);
+}
+
+/* Disabled */
+.radio-root.radio--disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+.radio-root.radio--disabled .radio-label {
+  color: var(--color-grey-500);
+}
+
+.radio-root.radio--disabled:has(.radio-input:checked) .radio-ring,
+.radio-root.radio--disabled:has(.radio-input:checked) .radio-dot {
+  border-color: var(--color-grey-400);
+  --radio-checked-dot: var(--color-grey-400);
+}
+
+/* Focus visible */
+.radio-input:focus-visible + .radio-ring {
+  outline: 2px solid var(--color-primary-main);
+  outline-offset: 2px;
+}
+
+/* prefers-reduced-motion */
+@media (prefers-reduced-motion: reduce) {
+  .radio-ring,
+  .radio-dot {
+    transition: none;
+  }
+}

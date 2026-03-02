@@ -23,6 +23,12 @@
   --checkbox-size-sm: 16px;
   --checkbox-size-md: 20px;
 
+  /* Radio sizes (per docs/ai/design/feature-radio-component.md) */
+  --radio-size-sm: 16px;
+  --radio-size-md: 20px;
+  --radio-dot-size-sm: 10px;  /* ~62.5% of 16px ring, integer for crisp rendering */
+  --radio-dot-size-md: 12px;  /* 60% of 20px ring, integer for crisp rendering */
+
   /* Primary (Green) */
   --color-primary-lighter: #C8FAD6;
   --color-primary-light: #5BE49B;

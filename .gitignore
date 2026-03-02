@@ -26,3 +26,6 @@ dist-ssr
 .env*
 
 backend/.env*
+
+# Test coverage
+frontend/coverage
