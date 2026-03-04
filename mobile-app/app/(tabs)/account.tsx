@@ -1,0 +1,74 @@
+import { StyleSheet, View } from 'react-native';
+
+import { ThemedText } from '@/components/themed-text';
+import { ThemedView } from '@/components/themed-view';
+import { useAuth } from '@/hooks/useAuth';
+import { Link } from 'expo-router';
+
+export default function AccountScreen() {
+  const { user, logout } = useAuth();
+
+  const email = user?.profile?.email ?? 'Unknown email';
+  const name = user?.profile?.full_name ?? user?.user_name ?? 'User';
+
+  const handleLogoutPress = async () => {
+    await logout();
+  };
+
+  return (
+    <ThemedView style={styles.container}>
+      <View style={styles.card}>
+        <ThemedText type="title" style={styles.heading}>
+          Account
+        </ThemedText>
+        <ThemedText type="subtitle">{name}</ThemedText>
+        <ThemedText>{email}</ThemedText>
+      </View>
+
+      <View style={styles.section}>
+        <ThemedText type="subtitle">Sessions & history</ThemedText>
+        <ThemedText>
+          In future versions, this screen will show your parking history, receipts, and membership
+          details.
+        </ThemedText>
+      </View>
+
+      <View style={styles.section}>
+        <Link href="/modal">
+          <ThemedText type="link">Open account actions (including Sign out)</ThemedText>
+        </Link>
+      </View>
+
+      <View style={styles.section}>
+        <ThemedText type="subtitle">Sign out</ThemedText>
+        <ThemedText onPress={handleLogoutPress} style={styles.logoutLink} type="link">
+          Sign out of this device
+        </ThemedText>
+      </View>
+    </ThemedView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    padding: 24,
+    gap: 24,
+  },
+  card: {
+    padding: 16,
+    borderRadius: 12,
+    backgroundColor: 'rgba(0,0,0,0.04)',
+    gap: 4,
+  },
+  heading: {
+    marginBottom: 4,
+  },
+  section: {
+    gap: 8,
+  },
+  logoutLink: {
+    marginTop: 4,
+  },
+});
+

@@ -1,12 +1,13 @@
 ---
-phase: requirements
+
+## phase: requirements
 title: Requirements & Problem Understanding
 description: Clarify the problem space, gather requirements, and define success criteria
----
 
 # Requirements & Problem Understanding — Mobile Offline Sync
 
 ## Problem Statement
+
 **What problem are we solving?**
 
 - Mobile users may use the parking app in environments with unreliable or no connectivity (e.g. underground lots), but the app currently assumes online access for all key operations and data views.
@@ -14,6 +15,7 @@ description: Clarify the problem space, gather requirements, and define success 
 - There is no explicit strategy for caching data on the device or synchronizing changes back to the backend when connectivity is restored.
 
 ## Goals & Objectives
+
 **What do we want to achieve?**
 
 - Allow the mobile app to continue displaying key information (recent lots, layout, history, membership) when offline using cached data.
@@ -21,6 +23,7 @@ description: Clarify the problem space, gather requirements, and define success 
 - Introduce a simple, observable sync mechanism so the app can refresh its data set when connectivity returns without corrupting backend state.
 
 ## User Stories & Use Cases
+
 **How will users interact with the solution?**
 
 - As a parking customer, I want to **see the last known lot map and availability state** even if my phone temporarily loses connection so I’m not staring at a blank screen.
@@ -29,6 +32,7 @@ description: Clarify the problem space, gather requirements, and define success 
 - As a parking customer, I want to **understand when data may be stale** (e.g. a timestamp indicator) so I know I’m not seeing real-time information.
 
 ## Success Criteria
+
 **How will we know when we're done?**
 
 - The app can start and show cached data for lots, history, and membership while offline, with a clear “last updated” indicator.
@@ -37,6 +41,7 @@ description: Clarify the problem space, gather requirements, and define success 
 - Network status changes are detected reliably in the app and drive appropriate UI/behavior changes (e.g. offline banners, disabling certain actions).
 
 ## Constraints & Assumptions
+
 **What limitations do we need to work within?**
 
 - Backend remains the source of truth; offline support is primarily a client-side concern with optional backend support for incremental sync.
@@ -45,6 +50,7 @@ description: Clarify the problem space, gather requirements, and define success 
 - Some operations (e.g. session start/stop, payment) may be deliberately disabled while offline for safety.
 
 ## Questions & Open Items
+
 **What do we still need to clarify?**
 
 - Which data sets must be cached for offline (lots, layouts, history, membership, settings) and which can remain online-only?

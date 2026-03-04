@@ -72,6 +72,10 @@ const layoutTemplateRoutes = require("./routes/layoutTemplateRoutes");
 const sessionRoutes = require("./routes/SessionRoutes");
 const paymentRoutes = require("./routes/paymentRoutes");
 const configRoutes = require("./routes/configRoutes");
+const authRoutes = require("./routes/authRoutes");
+
+// Public user auth endpoints (mobile app)
+app.use("/api/auth", authRoutes);
 
 app.use("/SystemLog", authenticate, requireAdmin, SystemLogRoute);
 app.use("/api/memberships", authenticate, membershipRoutes);

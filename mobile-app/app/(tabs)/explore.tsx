@@ -1,112 +1,489 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  ActivityIndicator,
+  FlatList,
+  RefreshControl,
+  StyleSheet,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 
-import { Collapsible } from '@/components/ui/collapsible';
-import { ExternalLink } from '@/components/external-link';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { IconSymbol } from '@/components/ui/icon-symbol';
-import { Fonts } from '@/constants/theme';
+import {
+  FloorGroup,
+  Lot,
+  Slot,
+  ZoneAvailability,
+  getLotAvailabilityLabel,
+  getLotZones,
+  groupZonesByFloor,
+  isSlotAvailable,
+  loadCachedLotZones,
+  loadCachedLots,
+  persistLotZonesCache,
+  persistLotsCache,
+  getLots,
+} from '@/api/parking';
 
-export default function TabTwoScreen() {
+type LoadState = 'idle' | 'loading' | 'error';
+
+const STALE_MS = 5 * 60 * 1000;
+
+export default function ParkingMapScreen() {
+  const [lots, setLots] = useState<Lot[]>([]);
+  const [lotsState, setLotsState] = useState<LoadState>('idle');
+  const [lotsError, setLotsError] = useState<string | null>(null);
+  const [lotsLastUpdated, setLotsLastUpdated] = useState<Date | null>(null);
+
+  const [selectedLotId, setSelectedLotId] = useState<string | null>(null);
+  const [zonesByLot, setZonesByLot] = useState<Record<string, FloorGroup[]>>({});
+  const [detailState, setDetailState] = useState<LoadState>('idle');
+  const [detailError, setDetailError] = useState<string | null>(null);
+  const [lotZonesLastUpdated, setLotZonesLastUpdated] = useState<Record<string, Date>>({});
+
+  const selectedLot = useMemo(
+    () => lots.find((lot) => lot.lot_id === selectedLotId) ?? null,
+    [lots, selectedLotId],
+  );
+
+  const loadLots = useCallback(async () => {
+    setLotsState('loading');
+    setLotsError(null);
+    try {
+      const data = await getLots();
+      setLots(data);
+      setLotsLastUpdated(new Date());
+      void persistLotsCache(data);
+      if (!selectedLotId && data.length > 0) {
+        setSelectedLotId(data[0].lot_id);
+      }
+      setLotsState('idle');
+    } catch (error: any) {
+      setLotsState('error');
+      setLotsError(error?.message ?? 'Failed to load parking lots.');
+    }
+  }, [selectedLotId]);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    (async () => {
+      const cached = await loadCachedLots();
+      if (cached && isMounted) {
+        setLots(cached.data);
+        setLotsLastUpdated(new Date(cached.updatedAt));
+        if (!selectedLotId && cached.data.length > 0) {
+          setSelectedLotId(cached.data[0].lot_id);
+        }
+      }
+      if (isMounted) {
+        void loadLots();
+      }
+    })();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [loadLots, selectedLotId]);
+
+  const loadLotDetail = useCallback(
+    async (lotId: string, opts: { force?: boolean } = {}) => {
+      const { force = false } = opts;
+      if (!force && zonesByLot[lotId]) {
+        return;
+      }
+      setDetailState('loading');
+      setDetailError(null);
+      try {
+        if (!zonesByLot[lotId]) {
+          const cached = await loadCachedLotZones(lotId);
+          if (cached) {
+            const groupedCached = groupZonesByFloor(cached.data);
+            setZonesByLot((prev) => ({ ...prev, [lotId]: groupedCached }));
+            setLotZonesLastUpdated((prev) => ({
+              ...prev,
+              [lotId]: new Date(cached.updatedAt),
+            }));
+          }
+        }
+
+        const zones = await getLotZones(lotId);
+        const grouped = groupZonesByFloor(zones);
+        setZonesByLot((prev) => ({ ...prev, [lotId]: grouped }));
+        setLotZonesLastUpdated((prev) => ({
+          ...prev,
+          [lotId]: new Date(),
+        }));
+        void persistLotZonesCache(lotId, zones);
+        setDetailState('idle');
+      } catch (error: any) {
+        setDetailState('error');
+        setDetailError(error?.message ?? 'Failed to load lot details.');
+      }
+    },
+    [zonesByLot],
+  );
+
+  const handleSelectLot = useCallback(
+    async (lotId: string) => {
+      setSelectedLotId(lotId);
+      void loadLotDetail(lotId);
+    },
+    [loadLotDetail],
+  );
+
+  const floorsForSelected = selectedLotId ? zonesByLot[selectedLotId] ?? [] : [];
+  const selectedLotLastUpdated =
+    (selectedLotId && lotZonesLastUpdated[selectedLotId]) || lotsLastUpdated;
+
+  const isStale =
+    selectedLotLastUpdated != null &&
+    Date.now() - selectedLotLastUpdated.getTime() > STALE_MS;
+
   return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#D0D0D0', dark: '#353636' }}
-      headerImage={
-        <IconSymbol
-          size={310}
-          color="#808080"
-          name="chevron.left.forwardslash.chevron.right"
-          style={styles.headerImage}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText
-          type="title"
-          style={{
-            fontFamily: Fonts.rounded,
-          }}>
-          Explore
-        </ThemedText>
-      </ThemedView>
-      <ThemedText>This app includes example code to help you get started.</ThemedText>
-      <Collapsible title="File-based routing">
+    <ThemedView style={styles.container}>
+      <View style={styles.header}>
+        <ThemedText type="title">Parking lots</ThemedText>
         <ThemedText>
-          This app has two screens:{' '}
-          <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> and{' '}
-          <ThemedText type="defaultSemiBold">app/(tabs)/explore.tsx</ThemedText>
+          Choose a lot to view its zones, floors, and approximate free/occupied slots.
         </ThemedText>
+        <ThemedText style={styles.hint}>
+          Availability and map show slot status from sensors; may differ from cars in lot.
+        </ThemedText>
+      </View>
+
+      <FlatList
+        data={lots}
+        keyExtractor={(item) => item.lot_id}
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.lotList}
+        refreshControl={
+          <RefreshControl
+            refreshing={lotsState === 'loading'}
+            onRefresh={() => {
+              void loadLots();
+            }}
+          />
+        }
+        ListEmptyComponent={
+          lotsState === 'loading' ? (
+            <View style={styles.emptyState}>
+              <ActivityIndicator />
+              <ThemedText>Loading lots…</ThemedText>
+            </View>
+          ) : (
+            <View style={styles.emptyState}>
+              <ThemedText>No lots available.</ThemedText>
+              {lotsError ? <ThemedText>{lotsError}</ThemedText> : null}
+            </View>
+          )
+        }
+        renderItem={({ item }) => {
+          const selected = item.lot_id === selectedLotId;
+          const floorsForLot = zonesByLot[item.lot_id];
+
+          let totalSlots: number | null = null;
+          let availableSlots: number | null = null;
+
+          if (floorsForLot) {
+            totalSlots = 0;
+            availableSlots = 0;
+            for (const floor of floorsForLot) {
+              for (const z of floor.zones) {
+                totalSlots += z.totalSlots;
+                availableSlots += z.availableSlots;
+              }
+            }
+          }
+
+          const occupiedRatioOverride =
+            totalSlots && totalSlots > 0 && availableSlots != null
+              ? (totalSlots - availableSlots) / totalSlots
+              : null;
+
+          const availability = getLotAvailabilityLabel(item, occupiedRatioOverride);
+
+          const secondaryText =
+            totalSlots && availableSlots != null
+              ? `${availableSlots}/${totalSlots} slots free`
+              : `${item.ongoing_count}/${item.capacity} in use`;
+
+          return (
+            <TouchableOpacity
+              style={[styles.lotCard, selected && styles.lotCardSelected]}
+              onPress={() => {
+                void handleSelectLot(item.lot_id);
+              }}>
+              <ThemedText type="subtitle">{item.lotName}</ThemedText>
+              <ThemedText numberOfLines={1}>{item.address}</ThemedText>
+              <View style={styles.lotMetaRow}>
+                <View style={[styles.badge, styles[`badge_${availability.level}`] as any]}>
+                  <ThemedText style={styles.badgeText}>{availability.label}</ThemedText>
+                </View>
+                <ThemedText style={styles.capacityText}>{secondaryText}</ThemedText>
+              </View>
+            </TouchableOpacity>
+          );
+        }}
+      />
+
+      <View style={styles.detailContainer}>
+        {selectedLot ? (
+          <>
+            <View style={styles.detailHeader}>
+              <ThemedText type="subtitle">{selectedLot.lotName}</ThemedText>
+              <ThemedText>{selectedLot.address}</ThemedText>
+              {selectedLotLastUpdated ? (
+                <ThemedText style={styles.lastUpdatedText}>
+                  Last updated {selectedLotLastUpdated.toLocaleTimeString()}
+                  {isStale ? ' • Data may be stale' : ''}
+                </ThemedText>
+              ) : null}
+              <ThemedText style={styles.hint}>Slot status from sensors</ThemedText>
+            </View>
+            {detailState === 'loading' && !floorsForSelected.length ? (
+              <View style={styles.emptyState}>
+                <ActivityIndicator />
+                <ThemedText>Loading layout…</ThemedText>
+              </View>
+            ) : detailError && !floorsForSelected.length ? (
+              <View style={styles.emptyState}>
+                <ThemedText>{detailError}</ThemedText>
+              </View>
+            ) : (
+              <FlatList
+                data={floorsForSelected}
+                keyExtractor={(item) => String(item.floor)}
+                contentContainerStyle={styles.floorsList}
+                refreshControl={
+                  <RefreshControl
+                    refreshing={detailState === 'loading'}
+                    onRefresh={() => {
+                      if (selectedLotId) {
+                        void loadLotDetail(selectedLotId, { force: true });
+                      }
+                    }}
+                  />
+                }
+                renderItem={({ item }) => <FloorSection group={item} />}
+              />
+            )}
+          </>
+        ) : (
+          <View style={styles.emptyState}>
+            <ThemedText>Select a lot to view its map.</ThemedText>
+          </View>
+        )}
+      </View>
+    </ThemedView>
+  );
+}
+
+function FloorSection({ group }: { group: FloorGroup }) {
+  const title = group.floor === 0 ? 'Ground level' : `Floor ${group.floor}`;
+  return (
+    <View style={styles.floorSection}>
+      <ThemedText type="subtitle">{title}</ThemedText>
+      {group.zones.map((z) => (
+        <ZoneCard key={z.zone.zone_id ?? z.zone.zoneID ?? z.zone.zoneName} zoneAvailability={z} />
+      ))}
+    </View>
+  );
+}
+
+function ZoneCard({ zoneAvailability }: { zoneAvailability: ZoneAvailability }) {
+  const { zone, totalSlots, availableSlots } = zoneAvailability;
+  const layout = zone.mapLayout;
+  return (
+    <View style={styles.zoneCard}>
+      <View style={styles.zoneHeader}>
+        <ThemedText type="defaultSemiBold">{zone.zoneName}</ThemedText>
         <ThemedText>
-          The layout file in <ThemedText type="defaultSemiBold">app/(tabs)/_layout.tsx</ThemedText>{' '}
-          sets up the tab navigator.
+          {availableSlots}/{totalSlots} free
         </ThemedText>
-        <ExternalLink href="https://docs.expo.dev/router/introduction">
-          <ThemedText type="link">Learn more</ThemedText>
-        </ExternalLink>
-      </Collapsible>
-      <Collapsible title="Android, iOS, and web support">
-        <ThemedText>
-          You can open this project on Android, iOS, and the web. To open the web version, press{' '}
-          <ThemedText type="defaultSemiBold">w</ThemedText> in the terminal running this project.
+      </View>
+      {layout && layout.row > 0 && layout.column > 0 ? (
+        <SlotGrid rows={layout.row} columns={layout.column} slots={layout.slots ?? []} />
+      ) : (
+        <ThemedText style={styles.zoneFallbackText}>
+          Layout not configured yet for this zone.
         </ThemedText>
-      </Collapsible>
-      <Collapsible title="Images">
-        <ThemedText>
-          For static images, you can use the <ThemedText type="defaultSemiBold">@2x</ThemedText> and{' '}
-          <ThemedText type="defaultSemiBold">@3x</ThemedText> suffixes to provide files for
-          different screen densities
-        </ThemedText>
-        <Image
-          source={require('@/assets/images/react-logo.png')}
-          style={{ width: 100, height: 100, alignSelf: 'center' }}
-        />
-        <ExternalLink href="https://reactnative.dev/docs/images">
-          <ThemedText type="link">Learn more</ThemedText>
-        </ExternalLink>
-      </Collapsible>
-      <Collapsible title="Light and dark mode components">
-        <ThemedText>
-          This template has light and dark mode support. The{' '}
-          <ThemedText type="defaultSemiBold">useColorScheme()</ThemedText> hook lets you inspect
-          what the user&apos;s current color scheme is, and so you can adjust UI colors accordingly.
-        </ThemedText>
-        <ExternalLink href="https://docs.expo.dev/develop/user-interface/color-themes/">
-          <ThemedText type="link">Learn more</ThemedText>
-        </ExternalLink>
-      </Collapsible>
-      <Collapsible title="Animations">
-        <ThemedText>
-          This template includes an example of an animated component. The{' '}
-          <ThemedText type="defaultSemiBold">components/HelloWave.tsx</ThemedText> component uses
-          the powerful{' '}
-          <ThemedText type="defaultSemiBold" style={{ fontFamily: Fonts.mono }}>
-            react-native-reanimated
-          </ThemedText>{' '}
-          library to create a waving hand animation.
-        </ThemedText>
-        {Platform.select({
-          ios: (
-            <ThemedText>
-              The <ThemedText type="defaultSemiBold">components/ParallaxScrollView.tsx</ThemedText>{' '}
-              component provides a parallax effect for the header image.
-            </ThemedText>
-          ),
-        })}
-      </Collapsible>
-    </ParallaxScrollView>
+      )}
+    </View>
+  );
+}
+
+function SlotGrid({ rows, columns, slots }: { rows: number; columns: number; slots: Slot[] }) {
+  const grid: (ReturnType<typeof buildCell> | null)[][] = [];
+
+  for (let r = 0; r < rows; r++) {
+    grid[r] = [];
+    for (let c = 0; c < columns; c++) {
+      grid[r][c] = null;
+    }
+  }
+
+  function buildCell(slot: Slot) {
+    const available = isSlotAvailable(slot);
+    return { available };
+  }
+
+  for (const slot of slots) {
+    const pos = slot.position;
+    if (!pos) continue;
+    const r = pos.row - 1;
+    const c = pos.column - 1;
+    if (r < 0 || r >= rows || c < 0 || c >= columns) continue;
+    grid[r][c] = buildCell(slot);
+  }
+
+  return (
+    <View style={styles.gridContainer}>
+      {grid.map((row, rowIndex) => (
+        <View key={rowIndex} style={styles.gridRow}>
+          {row.map((cell, colIndex) => (
+            <View
+              // eslint-disable-next-line react/no-array-index-key
+              key={colIndex}
+              style={[
+                styles.gridCell,
+                cell == null && styles.gridCellEmpty,
+                cell?.available === true && styles.gridCellAvailable,
+                cell?.available === false && styles.gridCellOccupied,
+              ]}
+            />
+          ))}
+        </View>
+      ))}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  headerImage: {
-    color: '#808080',
-    bottom: -90,
-    left: -35,
-    position: 'absolute',
+  container: {
+    flex: 1,
+    padding: 16,
+    gap: 12,
   },
-  titleContainer: {
+  header: {
+    gap: 4,
+  },
+  lotList: {
+    paddingVertical: 8,
+    gap: 12,
+  },
+  lotCard: {
+    width: 220,
+    padding: 12,
+    marginRight: 12,
+    borderRadius: 12,
+    backgroundColor: 'rgba(0,0,0,0.04)',
+    gap: 6,
+  },
+  lotCardSelected: {
+    borderWidth: 1,
+    borderColor: 'rgba(0,0,0,0.3)',
+  },
+  lotMetaRow: {
+    marginTop: 4,
     flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     gap: 8,
+  },
+  badge: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  badgeText: {
+    fontSize: 12,
+  },
+  badge_low: {
+    backgroundColor: '#DCFCE7',
+  },
+  badge_medium: {
+    backgroundColor: '#FEF9C3',
+  },
+  badge_high: {
+    backgroundColor: '#FFEDD5',
+  },
+  badge_full: {
+    backgroundColor: '#FEE2E2',
+  },
+  badge_unknown: {
+    backgroundColor: '#E5E7EB',
+  },
+  capacityText: {
+    fontSize: 12,
+  },
+  detailContainer: {
+    flex: 1,
+    marginTop: 8,
+  },
+  detailHeader: {
+    marginBottom: 8,
+    gap: 2,
+  },
+  lastUpdatedText: {
+    fontSize: 12,
+  },
+  hint: {
+    fontSize: 11,
+    opacity: 0.8,
+    marginTop: 2,
+  },
+  emptyState: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  floorsList: {
+    paddingBottom: 24,
+    gap: 12,
+  },
+  floorSection: {
+    marginBottom: 12,
+    gap: 8,
+  },
+  zoneCard: {
+    borderRadius: 10,
+    padding: 10,
+    backgroundColor: 'rgba(0,0,0,0.02)',
+    gap: 6,
+  },
+  zoneHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  zoneFallbackText: {
+    fontSize: 12,
+  },
+  gridContainer: {
+    marginTop: 4,
+    gap: 4,
+  },
+  gridRow: {
+    flexDirection: 'row',
+    gap: 4,
+  },
+  gridCell: {
+    width: 10,
+    height: 10,
+    borderRadius: 2,
+    backgroundColor: '#E5E7EB',
+  },
+  gridCellEmpty: {
+    opacity: 0.25,
+  },
+  gridCellAvailable: {
+    backgroundColor: '#22C55E',
+  },
+  gridCellOccupied: {
+    backgroundColor: '#EF4444',
   },
 });

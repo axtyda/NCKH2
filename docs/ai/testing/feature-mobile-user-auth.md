@@ -17,21 +17,21 @@ description: Define testing approach, test cases, and quality assurance
 **What individual components need testing?**
 
 ### AuthController (backend)
-- [ ] Test case 1: Successful login with valid credentials returns JWT and safe user data.
-- [ ] Test case 2: Login with invalid password returns 401 and does not issue token.
-- [ ] Test case 3: Login with non-existent user returns 401.
-- [ ] Test case 4: Successful registration creates user with hashed password and returns token.
+- [x] Test case 1: Successful login with valid credentials returns JWT and safe user data. (`backend/__tests__/AuthController.test.js`)
+- [x] Test case 2: Login with invalid password returns 401 and does not issue token. (`backend/__tests__/AuthController.test.js`)
+- [x] Test case 3: Login with non-existent user returns 401. (`backend/__tests__/AuthController.test.js`)
+- [x] Test case 4: Successful registration creates user with hashed password and returns token. (`backend/__tests__/AuthController.test.js`)
 
 ### User Model (backend)
-- [ ] Test case 1: Password is hashed on create/update (`pre('save')`).
-- [ ] Test case 2: `comparePassword` correctly validates correct and incorrect passwords.
+- [x] Test case 1: Password is hashed on create/update (`pre('save')`). (`backend/__tests__/UserModel.password.test.js`)
+- [x] Test case 2: `comparePassword` correctly validates correct and incorrect passwords. (`backend/__tests__/UserModel.password.test.js`)
 
 ## Integration Tests
 **How do we test component interactions?**
 
-- [ ] Integration scenario 1: `POST /api/auth/register` then `POST /api/auth/login` with same credentials.
-- [ ] Integration scenario 2: Authenticated request to `/api/sessions` using user JWT returns only that user’s sessions.
-- [ ] API endpoint tests: verify `authenticate` middleware accepts user tokens and rejects invalid/expired tokens.
+- [x] Integration scenario 1: `POST /api/auth/register` then `POST /api/auth/login` with same credentials. (`backend/__tests__/AuthController.test.js`)
+- [x] Integration scenario 2: Authenticated request to `/api/sessions` using user JWT returns only that user’s sessions. (`backend/__tests__/AuthController.test.js`)
+- [x] API endpoint tests: verify `authenticate` middleware accepts user tokens and rejects missing tokens. (`backend/__tests__/AuthController.test.js`)
 
 ## End-to-End Tests
 **What user flows need validation?**
@@ -57,7 +57,10 @@ description: Define testing approach, test cases, and quality assurance
 ## Manual Testing
 **What requires human validation?**
 
-- Verify mobile login/register UX (error messages, loading indicators, validation feedback).
+- Verify mobile login/register UX (error messages, loading indicators, validation feedback) via:
+  - `app/login.tsx` and `app/register.tsx` screens.
+  - Guarded tabs in `app/(tabs)/_layout.tsx` (unauthenticated users redirected to `/login`).
+  - Account and modal flows for logout (`app/(tabs)/account.tsx`, `app/modal.tsx`).
 - Confirm that protected screens behave correctly on token expiration and logout.
 - Check that no sensitive data (passwords, secrets) is visible in network responses or logs.
 

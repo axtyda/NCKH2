@@ -32,7 +32,7 @@ description: Technical implementation notes, patterns, and code guidelines
 - **JWT issuance for users**
   - Token payload: `{ sub: user.user_id, role: "user" }`.
   - Use the same secret and algorithm as admin tokens (`HS256`).
-  - Keep token lifetime reasonable (e.g. `1h`) and document for mobile client.
+  - Keep token lifetime reasonable and configurable via `user_access_token_ttl_minutes` (default ~60 minutes).
 
 - **Password handling**
   - Ensure the `User` model hashes `password` via a pre-save hook (similar to `Admin.comparePassword` behavior).
@@ -41,13 +41,34 @@ description: Technical implementation notes, patterns, and code guidelines
 
 - **Responses**
   - Standardize user auth responses:
-    - On success: `{ success: true, message: "Login successful", data: { user: SafeUser, token } }`.
-    - On failure: `{ success: false, message: "Invalid credentials" }` with status `401`.
+    - On success (register/login):  
+      `{ success: true, message, data: { user: SafeUser, token, accessToken, refreshToken } }`.
+    - On success (refresh):  
+      `{ success: true, message, data: { user: SafeUser, token, accessToken, refreshToken } }`.
+    - On failure: `{ success: false, message }` with appropriate status (`400`, `401`, `409`, etc.).
 
 - **Mobile integration**
-  - Store tokens in secure storage (`AsyncStorage`, `SecureStore`, etc. depending on stack).
-  - Attach `Authorization: Bearer <token>` to all protected API calls.
-  - Implement automatic logout on 401/expired token where appropriate.
+  - Store tokens in secure storage (`expo-secure-store` in the current app).
+  - Attach `Authorization: Bearer <accessToken>` to all protected API calls via a shared `authorizedFetch` helper (`mobile-app/api/auth.ts`).
+  - Use refresh tokens to transparently renew access tokens on 401 where possible; fall back to logout when refresh fails.
+
+## Minimal Mobile UI for Manual Testing
+**How can we manually exercise auth?**
+
+- **Screens & routes**
+  - `app/login.tsx`: Login form (email/username + password) with validation and error alerts.
+  - `app/register.tsx`: Registration form (email, username, password/confirm) that auto-logs in on success.
+  - `app/(tabs)/_layout.tsx`: Tab navigator guarded by `useAuth` (redirects unauthenticated users to `/login`).
+  - `app/(tabs)/index.tsx`: Home screen welcoming the signed-in user and describing current capabilities.
+  - `app/(tabs)/explore.tsx`: Simple “roadmap” screen describing planned features (sessions, receipts, membership).
+  - `app/(tabs)/account.tsx`: Account screen showing current user details with a clear **Sign out** action.
+  - `app/modal.tsx`: Modal with a secondary **Sign out** button for testing logout behavior.
+
+- **Typical manual test flow**
+  - Launch app → redirected to `/login`.
+  - Tap “Create an account” → `/register` → register → automatically land on tabs.
+  - Kill and relaunch app → still on tabs (token rehydration).
+  - Navigate to **Account** tab → tap **Sign out of this device** → returned to `/login`.
 
 ## Integration Points
 **How do pieces connect?**

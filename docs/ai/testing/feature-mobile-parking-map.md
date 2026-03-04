@@ -22,10 +22,17 @@ description: Define testing approach, test cases, and quality assurance
 - [ ] Test case 3: `GET /api/lots/:lot_id/zones` returns zones and slots for the lot.
 - [ ] Test case 4: `GET /api/lots/:lot_id/zones/:zone_id/slots/:slot_id/occupancy` returns history filtered by lot/zone/slot and respects `limit`.
 
+### Mobile API helpers (`mobile-app/api/parking.ts`)
+- [x] Test case 1: `getLotAvailabilityLabel` correctly classifies occupancy levels, preferring slot-based ratios when provided and falling back to `ongoing_count/capacity` when not.
+- [x] Test case 2: `isSlotAvailable` mirrors backend availability logic (occupied vs available vs reserved with/without `reserved_until`).
+- [x] Test case 3: `computeZoneAvailability` and `groupZonesByFloor` correctly aggregate free/total slots by zone and floor.
+- [x] Test case 4: Caching helpers (`loadCachedLots`/`persistLotsCache`, `loadCachedLotZones`/`persistLotZonesCache`) correctly read/write SecureStore and handle missing/invalid data.
+- [x] Test case 5: Network helpers (`getLots`, `getLotZones`) call `authorizedFetch` with expected paths and handle missing `data` fields by returning empty arrays.
+
 ### Mobile components
-- [ ] Test case 1: Map/List component renders list of lots from mocked API.
-- [ ] Test case 2: Lot detail component renders zones and slots correctly with mocked data.
-- [ ] Test case 3: Slot occupancy indicator correctly reflects mocked status values.
+- [ ] Test case 1: Map/List component renders list of lots from mocked API and shows slot-based `<available>/<total> slots free` when layout data is present (falls back to session-based text otherwise).
+- [ ] Test case 2: Lot detail component renders floors, zones, and slot grid correctly with mocked data, including per-zone `<available>/<total> free`.
+- [ ] Test case 3: Stale indicator and "slot status from sensors" hints are shown when last-updated exceeds the configured threshold.
 
 ## Integration Tests
 **How do we test component interactions?**

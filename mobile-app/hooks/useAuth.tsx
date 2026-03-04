@@ -1,0 +1,155 @@
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+} from 'react';
+import * as SecureStore from 'expo-secure-store';
+
+import {
+  type AuthSuccessPayload,
+  type LoginRequest,
+  type RegisterRequest,
+  login as loginApi,
+  register as registerApi,
+  setTokens,
+} from '@/api/auth';
+
+type AuthContextValue = {
+  user: AuthSuccessPayload['user'] | null;
+  token: string | null;
+  initializing: boolean;
+  login: (payload: LoginRequest) => Promise<void>;
+  register: (payload: RegisterRequest) => Promise<void>;
+  logout: () => Promise<void>;
+};
+
+const AuthContext = createContext<AuthContextValue | undefined>(undefined);
+
+const TOKEN_KEY = 'auth_access_token';
+const REFRESH_TOKEN_KEY = 'auth_refresh_token';
+const USER_KEY = 'auth_user';
+
+async function loadStoredAuth(): Promise<AuthSuccessPayload | null> {
+  const [accessToken, refreshToken, userJson] = await Promise.all([
+    SecureStore.getItemAsync(TOKEN_KEY),
+    SecureStore.getItemAsync(REFRESH_TOKEN_KEY),
+    SecureStore.getItemAsync(USER_KEY),
+  ]);
+
+  if (!accessToken || !refreshToken || !userJson) {
+    return null;
+  }
+
+  try {
+    const user = JSON.parse(userJson) as AuthSuccessPayload['user'];
+    return {
+      user,
+      token: accessToken,
+      accessToken,
+      refreshToken,
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function persistAuth(payload: AuthSuccessPayload | null): Promise<void> {
+  if (!payload) {
+    await Promise.all([
+      SecureStore.deleteItemAsync(TOKEN_KEY),
+      SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY),
+      SecureStore.deleteItemAsync(USER_KEY),
+    ]);
+    return;
+  }
+
+  await Promise.all([
+    SecureStore.setItemAsync(TOKEN_KEY, payload.accessToken),
+    SecureStore.setItemAsync(REFRESH_TOKEN_KEY, payload.refreshToken),
+    SecureStore.setItemAsync(USER_KEY, JSON.stringify(payload.user)),
+  ]);
+}
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [user, setUser] = useState<AuthSuccessPayload['user'] | null>(null);
+  const [token, setToken] = useState<string | null>(null);
+  const [initializing, setInitializing] = useState(true);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    loadStoredAuth()
+      .then((stored) => {
+        if (!isMounted || !stored) return;
+        setUser(stored.user);
+        setToken(stored.token);
+        setTokens({
+          accessToken: stored.accessToken,
+          refreshToken: stored.refreshToken,
+        });
+      })
+      .finally(() => {
+        if (isMounted) setInitializing(false);
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  const handleLoginOrRegister = useCallback(async (result: AuthSuccessPayload) => {
+    setUser(result.user);
+    setToken(result.token);
+    setTokens({
+      accessToken: result.accessToken,
+      refreshToken: result.refreshToken,
+    });
+    await persistAuth(result);
+  }, []);
+
+  const login = useCallback(
+    async (payload: LoginRequest) => {
+      const result = await loginApi(payload);
+      await handleLoginOrRegister(result);
+    },
+    [handleLoginOrRegister],
+  );
+
+  const register = useCallback(
+    async (payload: RegisterRequest) => {
+      const result = await registerApi(payload);
+      await handleLoginOrRegister(result);
+    },
+    [handleLoginOrRegister],
+  );
+
+  const logout = useCallback(async () => {
+    setUser(null);
+    setToken(null);
+    setTokens(null);
+    await persistAuth(null);
+  }, []);
+
+  const value: AuthContextValue = {
+    user,
+    token,
+    initializing,
+    login,
+    register,
+    logout,
+  };
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+export function useAuth(): AuthContextValue {
+  const ctx = useContext(AuthContext);
+  if (!ctx) {
+    throw new Error('useAuth must be used within an AuthProvider');
+  }
+  return ctx;
+}
+

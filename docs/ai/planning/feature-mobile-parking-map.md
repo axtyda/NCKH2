@@ -9,29 +9,31 @@ description: Break down work into actionable tasks and estimate timeline
 ## Milestones
 **What are the major checkpoints?**
 
-- [ ] Milestone 1: Backend APIs for lots, zones, and occupancy validated and documented for mobile use.
-- [ ] Milestone 2: Mobile lot list/map screen implemented and integrated with backend.
-- [ ] Milestone 3: Lot detail screen with layout and slot status implemented and tested, including basic offline behavior.
+- [ ] Milestone 1: Backend APIs for lots, zones/floors, and occupancy validated and documented for mobile use (including any summary/aggregation endpoints).
+- [ ] Milestone 2: Mobile lot list/map screen implemented and integrated with backend, showing high-level availability per lot.
+- [ ] Milestone 3: Lot detail screen with multi-floor layout and slot status implemented and tested, including basic offline behavior and “last updated” indicators.
 
 ## Task Breakdown
 **What specific work needs to be done?**
 
 ### Phase 1: Backend/API Readiness
-- [ ] Verify and document existing `GET /api/lots` and `GET /api/lots/:lot_id` responses for mobile needs.
-- [ ] Verify and document `GET /api/lots/:lot_id/zones` and slot layout structure.
+- [x] Verify and document existing `GET /api/lots` and `GET /api/lots/:lot_id` responses for mobile needs.
+- [ ] Verify and document `GET /api/lots/:lot_id/zones` and slot layout structure, including how floors are represented (e.g. `floor` metadata on zones or slots) for multi-floor lots.
 - [ ] Verify `GET /api/lots/:lot_id/zones/:zone_id/slots/:slot_id/occupancy` usage pattern for “latest status”.
 - [ ] Add any minimal query options (e.g. `?limit=1`) if needed to optimize for mobile.
+- [ ] Decide whether a bulk/summary occupancy endpoint (e.g. `GET /api/lots/:lot_id/occupancy-summary`) is needed, and implement it if required to avoid excessive per-slot calls.
+- [ ] Define and, if possible, implement backend-side aggregation fields (e.g. `total_slots`, `free_slots`, `availability_label`) exposed on lot/zone/floor responses.
 
 ### Phase 2: Mobile UI & Data Integration
-- [ ] Implement API client functions for lots, zones, slots, and occupancy.
-- [ ] Build lot list/map screen (list of lots, search/filter, basic availability indicator).
-- [ ] Build lot detail screen showing zones and slot layout with visual free/occupied markers.
-- [ ] Implement loading, error, and empty states.
+- [x] Implement API client functions for lots, zones, slots, and occupancy.
+- [x] Build lot list/map screen (list of lots, search/filter, high-level availability indicator per lot).
+- [x] Build lot detail screen showing zones and slot layout with visual free/occupied markers, including a floor selector for multi-floor lots when `floor` metadata is present.
+- [x] Implement loading, error, and empty states.
 
 ### Phase 3: Integration, Offline Behavior & Polish
-- [ ] Add data caching for lot/zone/slot responses (local storage or in-memory cache).
-- [ ] Implement manual refresh and/or periodic polling for occupancy.
-- [ ] Handle offline mode by showing last known layout and a “stale data” indicator.
+- [x] Add data caching for lot/zone/slot and last-known occupancy responses (local storage or in-memory cache) with timestamps.
+- [x] Implement manual refresh and/or periodic polling for occupancy, respecting a configurable refresh interval to balance freshness and backend load.
+- [x] Handle offline mode by showing last known layout and a “stale data” indicator, including clear “last updated” timestamps and behavior when cached data exceeds the acceptable age.
 - [ ] UI/UX polish to match the design system (icons, typography, colors).
 
 ## Dependencies

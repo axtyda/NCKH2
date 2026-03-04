@@ -10,7 +10,7 @@ description: Break down work into actionable tasks and estimate timeline
 **What are the major checkpoints?**
 
 - [ ] Milestone 1: Backend-ready for mobile (all required endpoints from sub-features implemented and documented).
-- [ ] Milestone 2: Core mobile shell + navigation + design system integration in place.
+- [x] Milestone 2: Core mobile shell + navigation + design system integration in place (initial shell with auth, tabs, and basic UX for manual testing).
 - [ ] Milestone 3: Feature set completed:
   - `mobile-user-auth`
   - `mobile-parking-map`
@@ -24,10 +24,10 @@ description: Break down work into actionable tasks and estimate timeline
 **What specific work needs to be done?**
 
 ### Phase 1: Foundation & Infrastructure
-- [ ] Choose mobile stack details (Expo vs bare RN, navigation library, storage).
-- [ ] Initialize mobile project structure and configure TypeScript, linting, and theming.
-- [ ] Implement core providers: auth, theme, and sync.
-- [ ] Wire base API client (base URL, auth headers, global error handling).
+- [x] Choose mobile stack details (Expo vs bare RN, navigation library, storage).
+- [x] Initialize mobile project structure and configure TypeScript, linting, and theming.
+- [x] Implement core providers: auth, theme, and sync (auth + theme in place; sync to be expanded in `mobile-offline-sync`).
+- [x] Wire base API client (base URL, auth headers, global error handling via `authorizedFetch` in `mobile-app/api/auth.ts`).
 
 ### Phase 2: Backend Feature Completion (Cross-cutting)
 - [ ] Implement and verify all backend endpoints required by:
@@ -40,7 +40,7 @@ description: Break down work into actionable tasks and estimate timeline
 - [ ] Add or update backend documentation and Postman collections for mobile usage.
 
 ### Phase 3: Feature Implementation (Frontend)
-- [ ] Implement `mobile-user-auth` screens and flows and integrate with app shell.
+- [x] Implement `mobile-user-auth` screens and flows and integrate with app shell.
 - [ ] Implement `mobile-parking-map` screens and integrate into main navigation.
 - [ ] Implement `mobile-history-receipts` screens and connect with sessions API.
 - [ ] Implement `mobile-membership` screens and flows.
