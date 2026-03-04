@@ -31,6 +31,7 @@ export type Slot = {
   slot_type?: 'regular' | 'compact' | 'electric' | 'disabled' | 'VIP' | 'motorcycle';
   status?: 'available' | 'unavailable' | 'reserved';
   isOccupied?: boolean;
+  /** 1-based row/column from backend; convert to 0-based for grid rendering. */
   position?: {
     row: number;
     column: number;

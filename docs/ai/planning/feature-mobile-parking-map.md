@@ -18,11 +18,11 @@ description: Break down work into actionable tasks and estimate timeline
 
 ### Phase 1: Backend/API Readiness
 - [x] Verify and document existing `GET /api/lots` and `GET /api/lots/:lot_id` responses for mobile needs.
-- [ ] Verify and document `GET /api/lots/:lot_id/zones` and slot layout structure, including how floors are represented (e.g. `floor` metadata on zones or slots) for multi-floor lots.
-- [ ] Verify `GET /api/lots/:lot_id/zones/:zone_id/slots/:slot_id/occupancy` usage pattern for “latest status”.
-- [ ] Add any minimal query options (e.g. `?limit=1`) if needed to optimize for mobile.
-- [ ] Decide whether a bulk/summary occupancy endpoint (e.g. `GET /api/lots/:lot_id/occupancy-summary`) is needed, and implement it if required to avoid excessive per-slot calls.
-- [ ] Define and, if possible, implement backend-side aggregation fields (e.g. `total_slots`, `free_slots`, `availability_label`) exposed on lot/zone/floor responses.
+- [x] Verify and document `GET /api/lots/:lot_id/zones` and slot layout structure, including how floors are represented (e.g. `floor` metadata on zones or slots) for multi-floor lots.
+- [x] Mobile uses **embedded slot state** on `Lot.zones[].mapLayout.slots` (`isOccupied`, `status`, `reserved_until`) from the zones response; no per-slot occupancy history calls from mobile.
+- [ ] (Optional) Verify `GET /api/lots/:lot_id/zones/:zone_id/slots/:slot_id/occupancy` for other clients; add `?limit=1` if needed.
+- [ ] (Optional) Bulk/summary occupancy endpoint not required for mobile v1; client aggregates from zone/slot data.
+- [ ] (Optional) Backend-side aggregation fields on lot/zone responses; mobile currently computes availability client-side from slot data.
 
 ### Phase 2: Mobile UI & Data Integration
 - [x] Implement API client functions for lots, zones, slots, and occupancy.

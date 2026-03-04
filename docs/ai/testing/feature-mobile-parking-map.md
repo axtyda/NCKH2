@@ -13,6 +13,8 @@ description: Define testing approach, test cases, and quality assurance
 - UI and integration tests for the mobile lot list and lot detail screens.
 - Basic end-to-end tests for fetching and displaying lots and slot status.
 
+**Current status:** All mobile API helper unit tests (parking.ts) are implemented. UI component tests and E2E scenarios below are deferred; manual testing covers list/detail, refresh, and error/empty states.
+
 ## Unit Tests
 **What individual components need testing?**
 

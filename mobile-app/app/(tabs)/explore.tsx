@@ -11,6 +11,7 @@ import {
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import {
+  AvailabilityLevel,
   FloorGroup,
   Lot,
   Slot,
@@ -55,15 +56,13 @@ export default function ParkingMapScreen() {
       setLots(data);
       setLotsLastUpdated(new Date());
       void persistLotsCache(data);
-      if (!selectedLotId && data.length > 0) {
-        setSelectedLotId(data[0].lot_id);
-      }
       setLotsState('idle');
+      setSelectedLotId((prev) => (prev ? prev : data.length > 0 ? data[0].lot_id : null));
     } catch (error: any) {
       setLotsState('error');
       setLotsError(error?.message ?? 'Failed to load parking lots.');
     }
-  }, [selectedLotId]);
+  }, []);
 
   useEffect(() => {
     let isMounted = true;
@@ -73,8 +72,8 @@ export default function ParkingMapScreen() {
       if (cached && isMounted) {
         setLots(cached.data);
         setLotsLastUpdated(new Date(cached.updatedAt));
-        if (!selectedLotId && cached.data.length > 0) {
-          setSelectedLotId(cached.data[0].lot_id);
+        if (cached.data.length > 0) {
+          setSelectedLotId((prev) => prev ?? cached.data[0].lot_id);
         }
       }
       if (isMounted) {
@@ -85,7 +84,7 @@ export default function ParkingMapScreen() {
     return () => {
       isMounted = false;
     };
-  }, [loadLots, selectedLotId]);
+  }, [loadLots]);
 
   const loadLotDetail = useCallback(
     async (lotId: string, opts: { force?: boolean } = {}) => {
@@ -177,6 +176,9 @@ export default function ParkingMapScreen() {
             <View style={styles.emptyState}>
               <ThemedText>No lots available.</ThemedText>
               {lotsError ? <ThemedText>{lotsError}</ThemedText> : null}
+              <TouchableOpacity style={styles.retryButton} onPress={() => void loadLots()}>
+                <ThemedText style={styles.retryButtonText}>Retry</ThemedText>
+              </TouchableOpacity>
             </View>
           )
         }
@@ -219,7 +221,7 @@ export default function ParkingMapScreen() {
               <ThemedText type="subtitle">{item.lotName}</ThemedText>
               <ThemedText numberOfLines={1}>{item.address}</ThemedText>
               <View style={styles.lotMetaRow}>
-                <View style={[styles.badge, styles[`badge_${availability.level}`] as any]}>
+                <View style={[styles.badge, BADGE_STYLE[availability.level]]}>
                   <ThemedText style={styles.badgeText}>{availability.label}</ThemedText>
                 </View>
                 <ThemedText style={styles.capacityText}>{secondaryText}</ThemedText>
@@ -251,6 +253,11 @@ export default function ParkingMapScreen() {
             ) : detailError && !floorsForSelected.length ? (
               <View style={styles.emptyState}>
                 <ThemedText>{detailError}</ThemedText>
+                <TouchableOpacity
+                  style={styles.retryButton}
+                  onPress={() => selectedLotId && void loadLotDetail(selectedLotId, { force: true })}>
+                  <ThemedText style={styles.retryButtonText}>Retry</ThemedText>
+                </TouchableOpacity>
               </View>
             ) : (
               <FlatList
@@ -330,6 +337,7 @@ function SlotGrid({ rows, columns, slots }: { rows: number; columns: number; slo
     return { available };
   }
 
+  // Backend uses 1-based row/column; convert to 0-based grid indices.
   for (const slot of slots) {
     const pos = slot.position;
     if (!pos) continue;
@@ -416,6 +424,17 @@ const styles = StyleSheet.create({
   badge_unknown: {
     backgroundColor: '#E5E7EB',
   },
+  retryButton: {
+    marginTop: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 8,
+    backgroundColor: 'rgba(0,0,0,0.08)',
+  },
+  retryButtonText: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
   capacityText: {
     fontSize: 12,
   },
@@ -487,3 +506,11 @@ const styles = StyleSheet.create({
     backgroundColor: '#EF4444',
   },
 });
+
+const BADGE_STYLE: Record<AvailabilityLevel, object> = {
+  low: styles.badge_low,
+  medium: styles.badge_medium,
+  high: styles.badge_high,
+  full: styles.badge_full,
+  unknown: styles.badge_unknown,
+};
