@@ -176,6 +176,11 @@ sessionSchema.index(
     }
 );
 
+// Support history queries for a single user ordered by time/status.
+// This helps /api/sessions (mobile history) which filters by user_id and often status,
+// and sorts by createdAt/start_time.
+sessionSchema.index({ user_id: 1, status: 1, start_time: -1, createdAt: -1 });
+
 // Generate session_id like "SES" + compact unique suffix if not provided
 sessionSchema.pre("save", function (next) {
     if (!this.session_id) {

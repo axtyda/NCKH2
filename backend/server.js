@@ -70,6 +70,7 @@ const kioskRoutes = require("./routes/kioskRoutes");
 const guidanceRoutes = require("./routes/guidanceRoutes");
 const layoutTemplateRoutes = require("./routes/layoutTemplateRoutes");
 const sessionRoutes = require("./routes/SessionRoutes");
+const memberHistoryGuard = require("./middleware/memberHistoryGuard");
 const paymentRoutes = require("./routes/paymentRoutes");
 const configRoutes = require("./routes/configRoutes");
 const authRoutes = require("./routes/authRoutes");
@@ -89,7 +90,7 @@ app.use("/api/lots", authenticate, lotRoutes);
 app.use("/api/devices", authenticate, deviceRoutes);
 app.use("/api/kiosks", authenticate, kioskRoutes);
 app.use("/api/guidance", authenticate, guidanceRoutes);
-app.use("/api/sessions", sessionRateLimiter, authenticate, sessionRoutes);
+app.use("/api/sessions", sessionRateLimiter, authenticate, memberHistoryGuard, sessionRoutes);
 app.use("/api/config", authenticate, requireAdmin, configRoutes);
 app.use("/api/payments", paymentRoutes);
 

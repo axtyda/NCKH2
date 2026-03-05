@@ -28,7 +28,6 @@ const SESSION_ID_MAX_LEN = 32;
 /** Only these fields may be set via PUT /:session_id (prevents mass-assignment of status, bill, end_time, etc.). */
 const ALLOWED_UPDATE_FIELDS = ['license_plate', 'gate_id', 'device_id', 'review', 'anpr', 'media'];
 
-const { ApiError } = require('../middleware/errorHandler');
 const { getGateFromLot } = require('../lib/lotHelpers');
 const mqttService = require('../services/mqttService');
 const configService = require('../services/configService');
@@ -42,6 +41,90 @@ function validateSessionId(session_id) {
   if (trimmed.length > SESSION_ID_MAX_LEN) return 'session_id too long';
   if (!SESSION_ID_REGEX.test(trimmed)) return 'session_id must match format SES + alphanumeric';
   return null;
+}
+
+/**
+ * Map a Session document (with attached user/lot) to the mobile history summary DTO.
+ * This is the shape consumed by the mobile app for the history list.
+ */
+function mapSessionToMobileSummary(session) {
+  const obj = session.toObject ? session.toObject() : { ...session };
+  const bill = obj.bill || {};
+  const totalAmount = Number(bill.amount || 0);
+  const membershipCovered =
+    totalAmount === 0 &&
+    (obj.membership_covered_at_entry === true ||
+      (bill.receipt && bill.receipt.method === 'membership'));
+
+  return {
+    id: obj.session_id,
+    lotId: obj.lot_id,
+    lotName: obj.lot && obj.lot.lotName ? obj.lot.lotName : undefined,
+    vehiclePlate: obj.license_plate || (obj.anpr && obj.anpr.plate) || undefined,
+    startTime: obj.start_time,
+    endTime: obj.end_time || null,
+    status: obj.status,
+    billStatus: bill.status || 'unpaid',
+    totalAmount,
+    currency: bill.currency || 'VND',
+    membershipCovered
+  };
+}
+
+/**
+ * Map a Session document (with attached user/lot) to the mobile receipt/detail DTO.
+ * This is the shape consumed by the mobile app for the session detail screen.
+ */
+function mapSessionToMobileDetail(session) {
+  const obj = session.toObject ? session.toObject() : { ...session };
+  const bill = obj.bill || {};
+  const totalAmount = Number(bill.amount || 0);
+
+  const membershipCovered =
+    totalAmount === 0 &&
+    (obj.membership_covered_at_entry === true ||
+      (bill.receipt && bill.receipt.method === 'membership'));
+
+  const start = obj.start_time ? new Date(obj.start_time) : null;
+  const end = obj.end_time ? new Date(obj.end_time) : new Date();
+  const durationMinutes =
+    start && end ? Math.max(0, Math.floor((end.getTime() - start.getTime()) / 60000)) : 0;
+
+  const listPrice =
+    typeof bill.list_price === 'number'
+      ? bill.list_price
+      : typeof bill.original_amount === 'number'
+      ? bill.original_amount
+      : totalAmount;
+
+  const discountAmount =
+    listPrice > totalAmount ? listPrice - totalAmount : membershipCovered ? totalAmount : 0;
+
+  const receipt = bill.receipt || {};
+
+  return {
+    id: obj.session_id,
+    lotId: obj.lot_id,
+    lotName: obj.lot && obj.lot.lotName ? obj.lot.lotName : undefined,
+    vehiclePlate: obj.license_plate || (obj.anpr && obj.anpr.plate) || undefined,
+    startTime: obj.start_time,
+    endTime: obj.end_time || null,
+    status: obj.status,
+    billStatus: bill.status || 'unpaid',
+    totalAmount,
+    currency: bill.currency || 'VND',
+    membershipCovered,
+    durationMinutes,
+    rateLabel: bill.amount_source || 'membership/guest',
+    receipt: {
+      amount: totalAmount,
+      listPrice,
+      discountAmount,
+      method: receipt.method || (membershipCovered ? 'membership' : undefined),
+      transactionId: receipt.transaction_id,
+      createdAt: receipt.createdAt || bill.calculated_at || obj.end_time || obj.updated_at
+    }
+  };
 }
 
 /**
@@ -320,6 +403,7 @@ const createSession = async (req, res, next) => {
 // Get All Sessions
 const getAllSessions = async (req, res, next) => {
   try {
+    const startedAt = Date.now();
     logger.info('Get all sessions', { requestId: req.id, method: req.method, path: req.originalUrl });
     const {
       status,
@@ -356,10 +440,20 @@ const getAllSessions = async (req, res, next) => {
     ]);
 
     const populated = await attachUserAndLotToSessions(sessions);
+    const mobileSummaries = populated.map(mapSessionToMobileSummary);
+
+    logger.info('Get all sessions success', {
+      requestId: req.id,
+      total_items: total,
+      returned_items: mobileSummaries.length,
+      page: pageNum,
+      limit: limitNum,
+      duration_ms: Date.now() - startedAt
+    });
 
     return res.status(200).json({
       message: 'Sessions retrieved successfully',
-      data: populated,
+      data: mobileSummaries,
       pagination: {
         current_page: pageNum,
         total_pages: limitNum > 0 ? Math.ceil(total / limitNum) : 0,
@@ -376,12 +470,13 @@ const getAllSessions = async (req, res, next) => {
 // Get Session By Session ID
 const getSessionBySessionId = async (req, res, next) => {
   try {
+    const startedAt = Date.now();
     logger.info('Get session by id', { requestId: req.id, method: req.method, path: req.originalUrl });
     const { session_id } = req.params;
     const sidErr = validateSessionId(session_id);
     if (sidErr) return res.status(400).json({ message: sidErr });
 
-    const session = await Session.findOne({ session_id });
+    const session = await Session.findOne({ session_id }).select('-events');
     if (!session) {
       return res.status(404).json({ message: 'Session not found' });
     }
@@ -399,9 +494,19 @@ const getSessionBySessionId = async (req, res, next) => {
     resp.user = user || null;
     resp.lot = lot || null;
 
+    const mobileDetail = mapSessionToMobileDetail(resp);
+
+    logger.info('Get session by id success', {
+      requestId: req.id,
+      session_id: session.session_id,
+      user_id: session.user_id,
+      lot_id: session.lot_id,
+      duration_ms: Date.now() - startedAt
+    });
+
     return res.status(200).json({
       message: 'Session retrieved successfully',
-      data: resp
+      data: mobileDetail
     });
   } catch (error) {
     logger.error('Get session by session_id error', { requestId: req.id, error: error.message, stack: error.stack });

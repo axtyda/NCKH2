@@ -1,4 +1,4 @@
-import type { Lot, Slot, Zone } from './parking';
+import type { Lot, Slot, Zone, MobileSessionDetail, MobileSessionSummary } from './parking';
 import {
   computeZoneAvailability,
   getLotAvailabilityLabel,
@@ -17,6 +17,28 @@ jest.mock('expo-secure-store', () => ({
   setItemAsync: jest.fn(),
 }));
 
+jest.mock('@react-native-async-storage/async-storage', () => {
+  const store = new Map<string, string>();
+  return {
+    __esModule: true,
+    default: {
+      getItem: jest.fn((key: string) => Promise.resolve(store.get(key) ?? null)),
+      setItem: jest.fn((key: string, value: string) => {
+        store.set(key, value);
+        return Promise.resolve();
+      }),
+      removeItem: jest.fn((key: string) => {
+        store.delete(key);
+        return Promise.resolve();
+      }),
+      clear: jest.fn(() => {
+        store.clear();
+        return Promise.resolve();
+      }),
+    },
+  };
+});
+
 jest.mock('./auth', () => ({
   authorizedFetch: jest.fn(),
 }));
@@ -29,6 +51,13 @@ const { authorizedFetch } = require('./auth') as { authorizedFetch: jest.Mock };
 
 const mockedGetItemAsync = SecureStore.getItemAsync;
 const mockedSetItemAsync = SecureStore.setItemAsync;
+
+const AsyncStorage = require('@react-native-async-storage/async-storage').default as {
+  getItem: jest.Mock;
+  setItem: jest.Mock;
+  removeItem: jest.Mock;
+  clear: jest.Mock;
+};
 const mockedAuthorizedFetch = authorizedFetch;
 
 describe('parking api helpers', () => {
@@ -165,9 +194,8 @@ describe('parking api helpers', () => {
     });
   });
 
-  describe('SecureStore-backed caching helpers', () => {
+  describe('AsyncStorage-backed caching helpers', () => {
     it('persists and loads lot cache', async () => {
-      mockedSetItemAsync.mockResolvedValueOnce(undefined);
       const lots: Lot[] = [
         {
           lot_id: 'L1',
@@ -180,41 +208,38 @@ describe('parking api helpers', () => {
       ];
 
       await persistLotsCache(lots);
-      expect(mockedSetItemAsync).toHaveBeenCalledTimes(1);
-      const [key, value] = mockedSetItemAsync.mock.calls[0];
+      expect(AsyncStorage.setItem).toHaveBeenCalledTimes(1);
+      const [key, value] = AsyncStorage.setItem.mock.calls[0];
       expect(key).toBe('parking_lots_cache_v1');
       const parsed = JSON.parse(value);
       expect(parsed.data).toEqual(lots);
       expect(typeof parsed.updatedAt).toBe('string');
 
-      mockedGetItemAsync.mockResolvedValueOnce(value);
       const cached = await loadCachedLots();
       expect(cached).not.toBeNull();
       expect(cached?.data).toEqual(lots);
     });
 
     it('returns null when lot cache is missing or invalid', async () => {
-      mockedGetItemAsync.mockResolvedValueOnce(null);
+      AsyncStorage.getItem.mockResolvedValueOnce(null);
       const missing = await loadCachedLots();
       expect(missing).toBeNull();
 
-      mockedGetItemAsync.mockResolvedValueOnce('not-json');
+      AsyncStorage.getItem.mockResolvedValueOnce('not-json');
       const invalid = await loadCachedLots();
       expect(invalid).toBeNull();
     });
 
     it('persists and loads per-lot zones cache', async () => {
-      mockedSetItemAsync.mockResolvedValue(undefined);
       const zones: Zone[] = [{ zoneName: 'Z1', floor: 1, totalSpace: 0 }];
 
       await persistLotZonesCache('L1', zones);
-      expect(mockedSetItemAsync).toHaveBeenCalledTimes(1);
-      const [key, value] = mockedSetItemAsync.mock.calls[0];
+      expect(AsyncStorage.setItem).toHaveBeenCalledTimes(1);
+      const [key, value] = AsyncStorage.setItem.mock.calls[0];
       expect(key).toBe('parking_lot_zones_cache_v1_L1');
       const parsed = JSON.parse(value);
       expect(parsed.data).toEqual(zones);
 
-      mockedGetItemAsync.mockResolvedValueOnce(value);
       const cached = await loadCachedLotZones('L1');
       expect(cached).not.toBeNull();
       expect(cached?.data).toEqual(zones);
@@ -274,6 +299,78 @@ describe('parking api helpers', () => {
       const zonesResult = await getLotZones('L1');
       expect(lotsResult).toEqual([]);
       expect(zonesResult).toEqual([]);
+    });
+
+    it('getUserSessions builds query string and returns response', async () => {
+      const sessions: MobileSessionSummary[] = [
+        {
+          id: 'SES1',
+          lotId: 'LOT1',
+          lotName: 'Lot 1',
+          vehiclePlate: '12A-34567',
+          startTime: new Date().toISOString(),
+          endTime: null,
+          status: 'complete',
+          billStatus: 'paid',
+          totalAmount: 0,
+          currency: 'VND',
+          membershipCovered: true,
+        },
+      ];
+      mockedAuthorizedFetch.mockResolvedValueOnce({
+        message: 'ok',
+        data: sessions,
+        pagination: {
+          current_page: 1,
+          total_pages: 1,
+          total_items: 1,
+          items_per_page: 10,
+        },
+      });
+
+      const { getUserSessions } = await import('./parking');
+      const res = await getUserSessions({ status: 'complete', page: 1, limit: 10 });
+      expect(mockedAuthorizedFetch).toHaveBeenCalledWith('/api/sessions?status=complete&page=1&limit=10', {
+        method: 'GET',
+      });
+      expect(res.data).toEqual(sessions);
+    });
+
+    it('getSessionById calls authorizedFetch and returns detail', async () => {
+      const detail: MobileSessionDetail = {
+        id: 'SES1',
+        lotId: 'LOT1',
+        lotName: 'Lot 1',
+        vehiclePlate: '12A-34567',
+        startTime: new Date().toISOString(),
+        endTime: null,
+        status: 'complete',
+        billStatus: 'paid',
+        totalAmount: 0,
+        currency: 'VND',
+        membershipCovered: true,
+        durationMinutes: 60,
+        rateLabel: 'membership',
+        receipt: {
+          amount: 0,
+          listPrice: 100000,
+          discountAmount: 100000,
+          method: 'membership',
+          transactionId: 'TX1',
+          createdAt: new Date().toISOString(),
+        },
+      };
+      mockedAuthorizedFetch.mockResolvedValueOnce({
+        message: 'ok',
+        data: detail,
+      });
+
+      const { getSessionById } = await import('./parking');
+      const res = await getSessionById('SES1');
+      expect(mockedAuthorizedFetch).toHaveBeenCalledWith('/api/sessions/SES1', {
+        method: 'GET',
+      });
+      expect(res).toEqual(detail);
     });
   });
 });

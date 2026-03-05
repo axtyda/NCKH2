@@ -1,4 +1,5 @@
 import * as SecureStore from 'expo-secure-store';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { authorizedFetch } from './auth';
 
@@ -75,7 +76,7 @@ const LOT_ZONES_CACHE_PREFIX = 'parking_lot_zones_cache_v1_';
 
 export async function loadCachedLots(): Promise<Cached<Lot[]> | null> {
   try {
-    const raw = await SecureStore.getItemAsync(LOTS_CACHE_KEY);
+    const raw = await AsyncStorage.getItem(LOTS_CACHE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Cached<Lot[]>;
     if (!Array.isArray(parsed.data)) return null;
@@ -91,7 +92,7 @@ export async function persistLotsCache(lots: Lot[]): Promise<void> {
       data: lots,
       updatedAt: new Date().toISOString(),
     };
-    await SecureStore.setItemAsync(LOTS_CACHE_KEY, JSON.stringify(payload));
+    await AsyncStorage.setItem(LOTS_CACHE_KEY, JSON.stringify(payload));
   } catch {
     // Best-effort; ignore cache write failures
   }
@@ -100,7 +101,7 @@ export async function persistLotsCache(lots: Lot[]): Promise<void> {
 export async function loadCachedLotZones(lotId: string): Promise<Cached<Zone[]> | null> {
   try {
     const key = `${LOT_ZONES_CACHE_PREFIX}${lotId}`;
-    const raw = await SecureStore.getItemAsync(key);
+    const raw = await AsyncStorage.getItem(key);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Cached<Zone[]>;
     if (!Array.isArray(parsed.data)) return null;
@@ -117,7 +118,7 @@ export async function persistLotZonesCache(lotId: string, zones: Zone[]): Promis
       data: zones,
       updatedAt: new Date().toISOString(),
     };
-    await SecureStore.setItemAsync(key, JSON.stringify(payload));
+    await AsyncStorage.setItem(key, JSON.stringify(payload));
   } catch {
     // Best-effort; ignore cache write failures
   }
@@ -219,5 +220,80 @@ export function groupZonesByFloor(zones: Zone[]): FloorGroup[] {
       floor,
       zones: zonesForFloor,
     }));
+}
+
+// --- Session history & receipts (mobile) ---
+
+export type MobileSessionSummary = {
+  id: string;
+  lotId: string;
+  lotName?: string;
+  vehiclePlate?: string;
+  startTime: string;
+  endTime: string | null;
+  status: 'ongoing' | 'complete' | 'cancelled';
+  billStatus: 'unpaid' | 'paid' | 'pending';
+  totalAmount: number;
+  currency: string;
+  membershipCovered: boolean;
+};
+
+export type MobileSessionDetailReceipt = {
+  amount: number;
+  listPrice: number;
+  discountAmount: number;
+  method?: 'membership' | 'card' | 'cash' | 'wallet' | 'other';
+  transactionId?: string;
+  createdAt: string;
+};
+
+export type MobileSessionDetail = MobileSessionSummary & {
+  durationMinutes: number;
+  rateLabel: string;
+  receipt: MobileSessionDetailReceipt;
+};
+
+type GetSessionsResponse = {
+  message: string;
+  data: MobileSessionSummary[];
+  pagination: {
+    current_page: number;
+    total_pages: number;
+    total_items: number;
+    items_per_page: number;
+  };
+};
+
+type GetSessionDetailResponse = {
+  message: string;
+  data: MobileSessionDetail;
+};
+
+export type SessionsQueryParams = {
+  status?: 'ongoing' | 'complete';
+  page?: number;
+  limit?: number;
+};
+
+export async function getUserSessions(params: SessionsQueryParams = {}): Promise<GetSessionsResponse> {
+  const searchParams = new URLSearchParams();
+  if (params.status) searchParams.set('status', params.status);
+  if (params.page != null) searchParams.set('page', String(params.page));
+  if (params.limit != null) searchParams.set('limit', String(params.limit));
+
+  const queryString = searchParams.toString();
+  const url = queryString ? `/api/sessions?${queryString}` : '/api/sessions';
+
+  return authorizedFetch<GetSessionsResponse>(url, {
+    method: 'GET',
+  });
+}
+
+export async function getSessionById(sessionId: string): Promise<MobileSessionDetail> {
+  const res = await authorizedFetch<GetSessionDetailResponse>(
+    `/api/sessions/${encodeURIComponent(sessionId)}`,
+    { method: 'GET' },
+  );
+  return res.data;
 }
 

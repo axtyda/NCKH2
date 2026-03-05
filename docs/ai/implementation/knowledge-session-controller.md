@@ -3,7 +3,7 @@
 ## Overview
 
 **Entry point:** `backend/controllers/SessionController.js`  
-**Purpose:** Express controller that implements the **parking session** lifecycle: entry (member or guest), plate/ANPR attachment, bill calculation, payment, and exit. It is the main API for creating sessions, resolving RFID (member vs guest card), computing guest fees from GuestPayment rate cards, processing payments (with idempotency), and completing or overriding exits. All session routes are protected by the `authenticate` middleware.  
+**Purpose:** Express controller that implements the **parking session** lifecycle: entry (member or guest), plate/ANPR attachment, bill calculation, payment, and exit. It is the main API for creating sessions, resolving RFID (member vs guest card), computing guest fees from GuestPayment rate cards, processing payments (with idempotency), and completing or overriding exits. All session routes are protected by the `authenticate` middleware, and `/api/sessions` additionally goes through the `memberHistoryGuard` middleware that enforces the mobile history/receipts membership rules.  
 **Language:** Node.js (CommonJS)  
 **High-level behavior:** Receives HTTP requests from `SessionRoutes`, validates input and resolves user/lot by custom IDs (`user_id`, `lot_id`). Uses **Session**, **User**, **Lot**, **GuestCard**, and **GuestPayment** models. Manages lot `ongoing_count` atomically on entry/exit. Supports membership-based zero charge (honoured at entry) and guest billing via fixed amount, `rate_per_hour`, or latest GuestPayment rate card. Returns JSON with consistent `message` / `data` (and `pagination` for list).
 
@@ -17,8 +17,8 @@
 |--------|--------|---------------------------|-------------|
 | `unifiedEntry` | POST | `POST /api/sessions/entry` | **Unified booth entry:** body `RFID`, `lot_id`, **`gate_id`** (required), optional `device_id`. Resolves user from RFID (GuestCard → guest; User.rfid_cards → member), sets `entry_mode` internally, delegates to `createSession`. Returns 503 if gate has gate_controller Device and MQTT unavailable. RBAC: admin/kiosk. |
 | `createSession` | POST | `POST /api/sessions` | Create session: supports `entry_mode` (`auto` default, `guest`, `member`). Resolves user from RFID (GuestCard or member `rfid_cards`) or explicit `user_id` for guest mode, validates lot, enforces one ongoing session per user per lot, atomically increments lot capacity; sets `membership_covered_at_entry` and optionally initialises a guest bill. |
-| `getAllSessions` | GET | `GET /api/sessions` | List sessions with optional `status`, `user_id`, `lot_id`; pagination and sort; attach user & lot to each. |
-| `getSessionBySessionId` | GET | `GET /api/sessions/:session_id` | Get one session by `session_id`; attach user & lot. |
+| `getAllSessions` | GET | `GET /api/sessions` | List sessions with optional `status`, `user_id`, `lot_id`; pagination and sort; attach user & lot to each, then project to a mobile-safe summary DTO (MobileSessionSummary) for mobile clients. |
+| `getSessionBySessionId` | GET | `GET /api/sessions/:session_id` | Get one session by `session_id`; attach user & lot, then project to a mobile-safe detail/receipt DTO (MobileSessionDetail) for mobile clients. |
 | `updateSession` | PUT | `PUT /api/sessions/:session_id` | Update session; forbid complete→ongoing; validate user_id/lot_id if changed. |
 | `deleteSession` | DELETE | `DELETE /api/sessions/:session_id` | Delete session only if not ongoing. |
 | `attachPlate` | POST | `POST /api/sessions/:session_id/attach-plate` | Attach license plate, ANPR, entry media; set `review.needs_review` from confidence threshold. |
@@ -44,8 +44,8 @@
   - `entry_mode='guest'`: if `user_id` provided, use that user; else resolve guest from RFID (GuestCard must exist for that RFID; then use `DEFAULT_GUEST_USER_ID`). Initialise `bill` as `{ currency: 'VND', status: 'unpaid', amount: 0 }`. Concurrent entry prevention per **card+lot**: at most one ongoing session per `(RFID, lot_id)` for guests.  
   - `entry_mode='member'`: behaves like `auto` but semantically indicates a member flow (resolution still via RFID or explicit `user_id`). For member/auto flows, concurrent entry prevention is per **user+lot**: at most one ongoing session per `(user_id, lot_id)`.  
   In all modes: validate lot and gate; enforce the appropriate “one ongoing session” rule (guest: card+lot; member/auto: user+lot) with a partial unique index on `{ user_id, lot_id, RFID, status: 'ongoing' }`; call `incrementLotOngoingCountIfUnderCapacity` (409 if full). Set `membership_covered_at_entry` from current membership where applicable. Create Session with entry event. Publish `open_gate` to MQTT `parking/gates/{gate_id}/control`. Respond with session + user + lot.
-- **getAllSessions:** Query: `status`, `user_id`, `lot_id`, `page`, `limit`, `sort_by` (default `createdAt`), `sort_order`. Build query, sort, paginate with `parsePage`/`parseLimit`; `Promise.all([ find, countDocuments ])`; `attachUserAndLotToSessions`; return data + pagination.
-- **getSessionBySessionId:** Load session by `session_id`; 404 if missing; attach user and lot; return.
+- **getAllSessions:** Query: `status`, `user_id`, `lot_id`, `page`, `limit`, `sort_by` (default `createdAt`), `sort_order`. Build query, sort, paginate with `parsePage`/`parseLimit`; `Promise.all([ find, countDocuments ])`; `attachUserAndLotToSessions`; map each session to a `MobileSessionSummary` DTO; return `{ message, data: MobileSessionSummary[], pagination }`.
+- **getSessionBySessionId:** Load session by `session_id`; 404 if missing; attach user and lot; map to a `MobileSessionDetail` DTO (including receipt and membership coverage information); return `{ message, data: MobileSessionDetail }`.
 - **updateSession:** Load by `session_id`; disallow status change complete→ongoing; if `user_id`/`lot_id` changed, validate existence and assign; apply other body keys (except `session_id`); save (triggers pre-save validations).
 - **deleteSession:** Load by `session_id`; reject if status ongoing; `Session.deleteOne({ session_id })`.
 - **attachPlate:** Body: `license_plate`, `anpr`, `media`, `gate_id`, `device_id`. Update session.license_plate, session.anpr, session.media (entry), session.review (needs_review from ANPR_CONFIDENCE_THRESHOLD); push `plate_attached` event.
@@ -70,7 +70,7 @@
 - **Idempotency:** `payment_idempotency_keys` array on Session; duplicate key → 200 without double charge.
 - **Events:** `pushSessionEvent(session, type, payload)` appends to session.events (entry, plate_attached, bill_calculated, payment_received, completed, exit_override, plate_updated).
 - **Pagination:** `parsePage`, `parseLimit` from `../lib/pagination` for list.
-- **Response shape:** Success: `{ message, data? }`; list: `pagination: { current_page, total_pages, total_items, items_per_page }`. Errors: `{ message, error? }` with 400/404/409/500.
+- **Response shape:** Success: `{ message, data? }`; list: `pagination: { current_page, total_pages, total_items, items_per_page }`. For mobile history/receipts, `data` is either `MobileSessionSummary[]` (list) or `MobileSessionDetail` (detail) as described above. Errors: `{ message, error? }` with 400/404/409/500.
 
 ### Error handling
 
@@ -78,7 +78,7 @@
 
 ### Security and performance
 
-- **Auth:** All routes under `app.use("/api/sessions", authenticate, sessionRoutes)`.
+- **Auth:** All routes under `app.use("/api/sessions", sessionRateLimiter, authenticate, memberHistoryGuard, sessionRoutes)`. `memberHistoryGuard` allows admin/kiosk unconditionally, and for other roles enforces that the user has an active membership and at least one RFID card before granting access to session history/receipts.
 - **Concurrency:** Lot capacity updated with atomic findOneAndUpdate ($inc + $expr); no cross-session locking. Idempotency keys prevent double payment on retry.
 - **Sensitive data:** receipt and bill stored on Session; no card numbers in code (method only). exit_override allows staff to complete without payment (reason/admin_id in events for audit).
 
