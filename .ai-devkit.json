@@ -13,7 +13,7 @@
     "monitoring"
   ],
   "createdAt": "2026-02-23T08:02:25.964Z",
-  "updatedAt": "2026-03-01T15:11:38.856Z",
+  "updatedAt": "2026-03-11T08:00:33.007Z",
   "skills": [
     {
       "registry": "softaworks/agent-toolkit",
@@ -39,5 +39,14 @@
       "registry": "sickn33/antigravity-awesome-skills",
       "name": "ui-ux-pro-max"
     }
+  ],
+  "phases": [
+    "requirements",
+    "design",
+    "planning",
+    "implementation",
+    "testing",
+    "deployment",
+    "monitoring"
   ]
 }

@@ -13,7 +13,7 @@ description: Clarify the problem space, gather requirements, and define success 
 - The backend session module already records rich session and billing data (`Session.bill`, `bill.receipt`). For members whose parking is covered by a membership, `Session.bill.amount` may often be `0`, but the receipt still represents proof of parking (time, location, membership coverage) rather than a monetary charge.
 - Without a history and receipts view in the mobile app, users cannot verify how their membership was applied, track past visits, or use receipts as proof for reimbursement, accounting, or compliance—even when the payment amount is zero.
 
-**Primary users:** Authenticated members who have purchased at least one membership and been issued a private RFID card; guests and walk-in customers without an account are out of scope.
+**Primary users:** Authenticated members who have purchased at least one membership and been issued a private RFID card; guests and walk-in customers without an account are out of scope. The mobile app should gate access to history/receipts based on this rule (no membership or no RFID card → no History access).
 
 ## Goals & Objectives
 **What do we want to achieve?**

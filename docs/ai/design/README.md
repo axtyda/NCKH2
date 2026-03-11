@@ -6,10 +6,6 @@ description: Define the technical architecture, components, and data models
 
 # System Design & Architecture
 
-## Key Design Documents
-
-- **[Frontend Design System](frontend-design-system.md)** — Typography, grid, and color tokens. **All frontend UIs must follow this.**
-
 ## Architecture Overview
 **What is the high-level system structure?**
 

@@ -35,7 +35,9 @@ description: Technical implementation notes, patterns, and code guidelines
   - Identify the requesting user from JWT (`req.user.id` → `user_id`).
   - Load the chosen membership plan.
   - Call into shared logic (similar to `grantMembership`) to update the user’s `membership_plan`.
+  - Compute `start_date`/`end_date` from the plan’s configured `duration` when not explicitly provided so membership always has a clear validity window.
   - Decide whether to auto-assign RFID or leave that to separate admin or kiosk processes, keeping behavior consistent with existing rules.
+  - In v1, assume that any required payment verification has already occurred upstream before hitting the purchase endpoint; the endpoint itself does not talk to a payment gateway.
 
 - **Mobile membership overview**
   - Fetch `GET /users/:uid` after login to show current membership section.
@@ -51,6 +53,7 @@ description: Technical implementation notes, patterns, and code guidelines
 
 - Membership status shown in the app should match what operator/admin tools see for the same `User`.
 - Future features (e.g. using membership in session billing for mobile-driven flows) can rely on the same membership data produced here.
+ - The History feature (`feature-mobile-history-receipts`) is intentionally gated to accounts that (a) have purchased at least one membership and (b) have an associated private RFID card, matching the requirement that history is only for authenticated members with their own card.
 
 ## Error Handling
 **How do we handle failures?**

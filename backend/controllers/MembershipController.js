@@ -1,5 +1,7 @@
 const Membership = require("../models/Membership");
+const User = require("../models/User");
 const auditLog = require("../lib/auditLog");
+const { grantMembership } = require("../controllers/UserController");
 
 // Lấy tất cả gói thành viên
 exports.getAllMemberships = async (req, res) => {
@@ -107,6 +109,83 @@ exports.deleteMembership = async (req, res) => {
       .json({ success: true, message: "Xóa gói thành viên thành công" });
   } catch (error) {
     res
+      .status(500)
+      .json({ success: false, message: "Lỗi server", error: error.message });
+  }
+};
+
+// Mua gói thành viên cho người dùng hiện tại (mobile)
+// POST /api/memberships/:id/purchase
+exports.purchaseMembership = async (req, res) => {
+  try {
+    // Xác thực đã được thực hiện bởi middleware authenticate ở cấp router/app.
+    if (!req.user || !req.user.id) {
+      return res
+        .status(401)
+        .json({ success: false, message: "Thiếu thông tin người dùng đã xác thực" });
+    }
+
+    const membership = await Membership.findOne({
+      membership_id: req.params.id,
+    });
+
+    if (!membership) {
+      return res
+        .status(404)
+        .json({ success: false, message: "Không tìm thấy gói thành viên" });
+    }
+
+    // Load current user
+    const user = await User.findOne({ user_id: req.user.id });
+    if (!user) {
+      return res
+        .status(404)
+        .json({ success: false, message: "User not found" });
+    }
+
+    // Do not allow buying the same plan again (memberships are not stackable like currency)
+    if (
+      user.membership_plan &&
+      user.membership_plan.status === "yes" &&
+      user.membership_plan.plan &&
+      String(user.membership_plan.plan) === String(membership._id)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "You already have this membership plan",
+      });
+    }
+
+    // Gắn user hiện tại vào params để tái sử dụng luồng grantMembership.
+    req.params = {
+      ...(req.params || {}),
+      uid: req.user.id,
+    };
+
+    // Đảm bảo plan trỏ tới Membership hiện tại; tính toán start_date/end_date từ stat.duration nếu chưa được cung cấp.
+    const body = req.body || {};
+    const now = new Date();
+    let startDate = body.start_date ? new Date(body.start_date) : now;
+    let endDate =
+      body.end_date != null ? new Date(body.end_date) : undefined;
+
+    if (!endDate && membership.stat && typeof membership.stat.duration === "number") {
+      const d = new Date(startDate);
+      d.setMonth(d.getMonth() + membership.stat.duration);
+      endDate = d;
+    }
+
+    req.body = {
+      ...body,
+      plan: membership._id,
+      start_date: startDate.toISOString(),
+      end_date: endDate ? endDate.toISOString() : undefined,
+    };
+
+    // Ủy quyền cho grantMembership xử lý cập nhật membership_plan, RFID, và audit log.
+    return grantMembership(req, res);
+  } catch (error) {
+    return res
       .status(500)
       .json({ success: false, message: "Lỗi server", error: error.message });
   }

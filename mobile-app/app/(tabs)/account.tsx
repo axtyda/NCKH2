@@ -1,15 +1,18 @@
 import { StyleSheet, View } from 'react-native';
+import { Link, useRouter } from 'expo-router';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { useAuth } from '@/hooks/useAuth';
-import { Link } from 'expo-router';
 
 export default function AccountScreen() {
   const { user, logout } = useAuth();
+  const router = useRouter();
 
   const email = user?.profile?.email ?? 'Unknown email';
   const name = user?.profile?.full_name ?? user?.user_name ?? 'User';
+  const membershipStatus =
+    (user?.membership_plan as any)?.status === 'yes' ? 'Active' : 'None';
 
   const handleLogoutPress = async () => {
     await logout();
@@ -23,6 +26,15 @@ export default function AccountScreen() {
         </ThemedText>
         <ThemedText type="subtitle">{name}</ThemedText>
         <ThemedText>{email}</ThemedText>
+        <ThemedText style={styles.membershipLabel}>
+          Membership: {membershipStatus}
+        </ThemedText>
+        <ThemedText
+          type="link"
+          style={styles.manageLink}
+          onPress={() => router.push('/membership/overview')}>
+          Manage membership
+        </ThemedText>
       </View>
 
       <View style={styles.section}>
@@ -68,6 +80,12 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   logoutLink: {
+    marginTop: 4,
+  },
+  membershipLabel: {
+    marginTop: 8,
+  },
+  manageLink: {
     marginTop: 4,
   },
 });

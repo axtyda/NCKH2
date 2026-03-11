@@ -16,6 +16,7 @@ import {
   register as registerApi,
   setTokens,
 } from '@/api/auth';
+import { getCurrentUserWithMembership } from '@/api/memberships';
 
 type AuthContextValue = {
   user: AuthSuccessPayload['user'] | null;
@@ -24,6 +25,7 @@ type AuthContextValue = {
   login: (payload: LoginRequest) => Promise<void>;
   register: (payload: RegisterRequest) => Promise<void>;
   logout: () => Promise<void>;
+  refreshUser: () => Promise<void>;
 };
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -140,6 +142,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     login,
     register,
     logout,
+    refreshUser: useCallback(async () => {
+      if (!user) return;
+      const updated = await getCurrentUserWithMembership(user.user_id);
+      setUser(updated as any);
+      await SecureStore.setItemAsync(USER_KEY, JSON.stringify(updated));
+    }, [user]),
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

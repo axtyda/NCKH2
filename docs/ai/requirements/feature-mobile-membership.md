@@ -18,8 +18,14 @@ description: Clarify the problem space, gather requirements, and define success 
 
 - Allow users to view their current membership status in the mobile app (active/inactive, plan details, validity period).
 - Allow users to browse available membership plans and understand pricing and benefits.
-- Provide an in-app flow for users to request or complete membership purchase/upgrade, wired into existing backend membership logic.
+- Provide an in-app flow for users to complete membership purchase/upgrade, where the system verifies payment and then grants membership via existing backend membership logic.
 - Ensure that membership information shown in the app is consistent with backend data and respects existing admin workflows (grant membership, assign RFID).
+
+**Non-goals**
+
+- Implementing or deeply integrating online payment gateways (handled by a separate feature).
+- Exposing operator-only data such as raw RFID/membership card identifiers in the mobile UI.
+- Redesigning operator/admin tools for managing memberships (beyond what is required to support app-initiated memberships).
 
 ## User Stories & Use Cases
 **How will users interact with the solution?**
@@ -45,13 +51,12 @@ description: Clarify the problem space, gather requirements, and define success 
 - Admin-only operations such as `grant-membership` and `assign-rfid` must remain controlled; mobile endpoints may orchestrate these indirectly or trigger workflows but should not break RBAC.
 - Payment gateway integration (online payments) is out of scope for this feature; we focus on the app-side UX and backend membership state updates, assuming payment can be handled by existing methods or a later feature.
 - Mobile membership flows rely on `mobile-user-auth` so the app can identify the user reliably.
+ - Membership updates following payment should be treated as an atomic operation where possible; if membership cannot be granted after a successful payment, the app must surface a clear error and provide a nearby "Report an issue" action for the user.
 
 ## Questions & Open Items
 **What do we still need to clarify?**
 
-- Do we want the mobile app to directly update membership (e.g. new endpoint) or to request membership which is then approved/processed by an admin?
-- What is the minimum information about a membership plan we need in the app (name, price, coverage hours, other perks)?
--
-- Should the app show the user’s associated RFID/membership card ID, or is that for operators only?
-- How do we want to handle partial failures where payment is successful but membership update fails (likely future payment integration question)?
+- What is the minimum additional metadata (beyond name, price, duration, and coverage hours) that we might need for future versions (e.g. perks, limits, locations)?
+- How strictly can we enforce atomicity between payment and membership updates with the chosen payment provider and backend infrastructure?
+- Do we need any additional operator-side reporting or dashboards to track "payment succeeded but membership not granted" cases initiated from the mobile app?
 

@@ -9,30 +9,31 @@ description: Break down work into actionable tasks and estimate timeline
 ## Milestones
 **What are the major checkpoints?**
 
-- [ ] Milestone 1: Backend membership read APIs confirmed and new purchase endpoint designed and implemented.
-- [ ] Milestone 2: Mobile membership overview and plans screens implemented.
-- [ ] Milestone 3: Membership purchase flow implemented and tested end-to-end.
+- [x] Milestone 1: Backend membership read APIs confirmed and new purchase endpoint designed and implemented.
+- [x] Milestone 2: Mobile membership overview and plans screens implemented.
+- [ ] Milestone 3: Membership purchase flow implemented and tested end-to-end.  
+      _Status:_ Implementation done; end-to-end testing and docs still pending.
 
 ## Task Breakdown
 **What specific work needs to be done?**
 
-### Phase 1: Backend Foundations
-- [ ] Review `User` model and `UserController` to confirm membership fields to expose to mobile.
-- [ ] Review `Membership` model and `membershipRoutes` to confirm available plan fields and semantics.
-- [ ] Design and implement `POST /api/memberships/:id/purchase` handler, reusing or orchestrating existing `grant-membership` logic.
-- [ ] Add any necessary validation and RBAC to ensure only authenticated users can purchase for themselves.
+### Done
+- [x] Clarify mobile membership requirements (including non-goals, atomicity around payment, and RFID visibility).
+- [x] Define system design & architecture for mobile membership (including `POST /api/memberships/:id/purchase`, payment verification hook, and mobile screens).
+- [x] Implement `POST /api/memberships/:id/purchase` handler in the backend, reusing `grant-membership` logic and ensuring only authenticated users can purchase for themselves via `requireRole(["user"])`.
+- [x] Implement membership API client functions (`getCurrentUserWithMembership`, `getMembershipPlans`, `purchaseMembership`) in the mobile app.
+- [x] Build `MembershipOverviewScreen` showing current membership status, plan details, and a CTA to browse/upgrade.
+- [x] Build `MembershipPlansScreen` listing available plans with key details (name, price, duration).
+- [x] Build `MembershipPurchaseScreen` confirmation flow that calls the purchase endpoint, handles success/failure, and surfaces a nearby "Report an issue" action when backend reports a failure after purchase.
+- [x] Integrate membership management entry point into the Account tab (linking to membership overview).
 
-### Phase 2: Mobile Client Screens & Integration
-- [ ] Implement membership API client functions (`getCurrentUserWithMembership`, `getMembershipPlans`, `purchaseMembership`).
-- [ ] Build `MembershipOverviewScreen` showing current membership status, plan details, and a CTA to browse/upgrade.
-- [ ] Build `MembershipPlansScreen` listing available plans with key details (name, price, coverage).
-- [ ] Build `MembershipPurchaseScreen` or in-place confirmation flow that calls the purchase endpoint and handles success/failure.
+### In Progress
+- [ ] Validate membership flows end-to-end on a real build (happy paths and error states), including the new Account → Manage membership → Browse → Confirm flow and History access once membership is active.
 
-### Phase 3: Integration, UX & Polish
-- [ ] Integrate membership screens into app navigation (e.g. a `Membership` tab or section under Settings).
-- [ ] Handle edge cases: no membership, expired membership, already on highest plan.
-- [ ] Align UI with design system (icons, typography, colors, spacing).
-- [ ] Document backend–mobile membership mapping for operators and future features.
+### Not Started
+#### Phase 3: Integration, UX & Polish
+- [ ] Align membership UI with the project’s design system tokens (icons, typography, colors, spacing).
+- [ ] Document backend–mobile membership mapping for operators and future features (how `membership_plan.plan` maps to `Membership` and how History should behave for members vs non-members).
 
 ## Dependencies
 **What needs to happen in what order?**
@@ -64,4 +65,11 @@ description: Break down work into actionable tasks and estimate timeline
 - Backend engineer familiar with membership and user/RFID logic.
 - Mobile developer to implement membership screens.
 - Test data with multiple membership plans and user membership states (no membership, active, expired).
+
+## Next Steps
+**What should happen next?**
+
+- [ ] Execute the end-to-end validation plan from `docs/ai/testing/feature-mobile-membership.md` against a real build (Android/iOS).
+- [ ] Fix any issues found in the flows and update this planning doc and the testing doc with new test cases as needed.
+- [ ] When all flows are stable, mark Milestone 3 as complete and proceed to `/check-implementation` for this feature.
 
