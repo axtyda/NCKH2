@@ -28,7 +28,13 @@ const MembershipPlanSchema = new Schema(
     // Reference to Membership model
     plan: { type: Schema.Types.ObjectId, ref: "Membership" },
     start_date: { type: Date },
-    end_date: { type: Date }
+    end_date: { type: Date },
+    // Optional auto-renew configuration for this membership
+    auto_renew_enabled: { type: Boolean, default: false },
+    wallet_payment_method: {
+      type: Schema.Types.ObjectId,
+      ref: "WalletPaymentMethod",
+    },
   },
   { _id: false }
 );

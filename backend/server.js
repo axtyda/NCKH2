@@ -72,6 +72,7 @@ const layoutTemplateRoutes = require("./routes/layoutTemplateRoutes");
 const sessionRoutes = require("./routes/SessionRoutes");
 const memberHistoryGuard = require("./middleware/memberHistoryGuard");
 const paymentRoutes = require("./routes/paymentRoutes");
+const walletRoutes = require("./routes/walletRoutes");
 const configRoutes = require("./routes/configRoutes");
 const authRoutes = require("./routes/authRoutes");
 
@@ -93,6 +94,7 @@ app.use("/api/guidance", authenticate, guidanceRoutes);
 app.use("/api/sessions", sessionRateLimiter, authenticate, memberHistoryGuard, sessionRoutes);
 app.use("/api/config", authenticate, requireAdmin, configRoutes);
 app.use("/api/payments", paymentRoutes);
+app.use("/api/mobile/wallet", authenticate, walletRoutes);
 
 // Centralized error handler (must be after all routes)
 app.use(errorHandler);

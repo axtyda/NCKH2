@@ -53,7 +53,7 @@ export type RegisterRequest = {
   };
 };
 
-const API_BASE_URL =
+export const API_BASE_URL =
   (Constants.expoConfig?.extra as { apiBaseUrl?: string } | undefined)?.apiBaseUrl ??
   'http://localhost:3000';
 

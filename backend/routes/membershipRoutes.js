@@ -15,4 +15,11 @@ router.post(
   MembershipController.purchaseMembership
 ); // Người dùng mua gói thành viên cho chính mình
 
+// Khởi tạo thanh toán SePay cho gói thành viên (mobile)
+router.post(
+  "/:id/purchase-sepay",
+  requireRole(["user"]),
+  MembershipController.initiateSepayMembershipPurchase
+);
+
 module.exports = router;

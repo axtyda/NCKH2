@@ -2,6 +2,7 @@ const Membership = require("../models/Membership");
 const User = require("../models/User");
 const auditLog = require("../lib/auditLog");
 const { grantMembership } = require("../controllers/UserController");
+const { createMembershipPayment } = require("../services/SepayMembershipService");
 
 // Lấy tất cả gói thành viên
 exports.getAllMemberships = async (req, res) => {
@@ -184,6 +185,89 @@ exports.purchaseMembership = async (req, res) => {
 
     // Ủy quyền cho grantMembership xử lý cập nhật membership_plan, RFID, và audit log.
     return grantMembership(req, res);
+  } catch (error) {
+    return res
+      .status(500)
+      .json({ success: false, message: "Lỗi server", error: error.message });
+  }
+};
+
+// Khởi tạo thanh toán SePay cho gói thành viên (không tự động gán membership)
+// POST /api/memberships/:id/purchase-sepay
+exports.initiateSepayMembershipPurchase = async (req, res) => {
+  try {
+    if (!req.user || !req.user.id) {
+      return res
+        .status(401)
+        .json({ success: false, message: "Thiếu thông tin người dùng đã xác thực" });
+    }
+
+    const membership = await Membership.findOne({
+      membership_id: req.params.id,
+    });
+
+    if (!membership) {
+      return res
+        .status(404)
+        .json({ success: false, message: "Không tìm thấy gói thành viên" });
+    }
+
+    const user = await User.findOne({ user_id: req.user.id });
+    if (!user) {
+      return res
+        .status(404)
+        .json({ success: false, message: "User not found" });
+    }
+
+    // Không cho phép mua lại cùng gói đang còn hiệu lực
+    if (
+      user.membership_plan &&
+      user.membership_plan.status === "yes" &&
+      user.membership_plan.plan &&
+      String(user.membership_plan.plan) === String(membership._id)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "You already have this membership plan",
+      });
+    }
+
+    const amountNumber =
+      typeof membership.stat?.price === "number"
+        ? membership.stat.price
+        : Number(String(membership.stat?.price || 0));
+
+    if (!(amountNumber > 0)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid membership price for SePay payment",
+      });
+    }
+
+    const { returnUrl, notifyUrl, walletPaymentMethodId, save_payment_method } = req.body || {};
+
+    const { payment, payment_url } = await createMembershipPayment({
+      userId: user.user_id,
+      membershipId: membership._id,
+      amount: Math.round(amountNumber),
+      currency: "VND",
+      type: "one_time",
+      walletPaymentMethodId,
+      savePaymentMethod: Boolean(save_payment_method),
+      returnUrl,
+      notifyUrl,
+    });
+
+    return res.status(201).json({
+      success: true,
+      data: {
+        payment_id: payment.payment_id,
+        payment_url,
+        provider: payment.provider,
+        amount: amountNumber,
+        currency: "VND",
+      },
+    });
   } catch (error) {
     return res
       .status(500)

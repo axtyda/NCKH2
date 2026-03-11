@@ -120,6 +120,12 @@ export default function MembershipOverviewScreen() {
             onPress={() => router.push('/membership/plans')}>
             Browse membership plans
           </ThemedText>
+          <ThemedText
+            type="link"
+            style={styles.link}
+            onPress={() => router.push('/membership/wallet')}>
+            Manage payment wallet & auto-renew
+          </ThemedText>
         </View>
       </ScrollView>
     </ThemedView>

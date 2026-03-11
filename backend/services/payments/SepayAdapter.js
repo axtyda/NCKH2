@@ -200,9 +200,11 @@ async function verifyWebhook(payload, headers) {
   const tx = body.transaction || {};
 
   // Our reference is the order_invoice_number we sent (session_id)
-  const session_id =
+  const invoiceRef =
     order.order_invoice_number ||
     (order.custom_data && safeParseJson(order.custom_data)?.session_id);
+
+  const session_id = invoiceRef;
 
   // Prefer transaction_amount, fall back to order_amount
   const rawAmount =

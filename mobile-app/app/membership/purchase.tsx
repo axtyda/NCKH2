@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, Alert, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, StyleSheet, Switch, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import * as WebBrowser from 'expo-web-browser';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { purchaseMembership } from '@/api/memberships';
+import { initiateSepayMembershipPurchase } from '@/api/memberships';
 import { useAuth } from '@/hooks/useAuth';
 
 type RouteParams = {
@@ -18,6 +19,7 @@ export default function MembershipPurchaseScreen() {
   const { refreshUser } = useAuth();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [saveForAutoRenew, setSaveForAutoRenew] = useState(true);
 
   const membershipId = params.membership_id ?? '';
   const name = params.name ?? 'Selected membership';
@@ -32,11 +34,17 @@ export default function MembershipPurchaseScreen() {
     setError(null);
 
     try {
-      await purchaseMembership(membershipId);
+      const { payment_url } = await initiateSepayMembershipPurchase(membershipId, {
+        savePaymentMethod: saveForAutoRenew,
+      });
+
+      await WebBrowser.openBrowserAsync(payment_url);
+
+      // We cannot know exactly when payment completes; membership will be updated by webhook.
       await refreshUser();
       Alert.alert(
-        'Membership activated',
-        'You now have an active membership and can view your usage history in the History tab.',
+        'Payment started',
+        'We opened the payment page for your membership. After successful payment, your membership will be activated automatically. You can return to the Account tab to check your status.',
         [
           {
             text: 'OK',
@@ -45,8 +53,19 @@ export default function MembershipPurchaseScreen() {
         ],
       );
     } catch (err: any) {
-      // Always show a clean English error message, regardless of backend wording.
-      setError('Membership purchase failed. Please try again.');
+      console.error('Membership payment error', err);
+
+      // Backend/API error (from authorizedFetch)
+      if (err && typeof err === 'object' && 'status' in err) {
+        const message =
+          (err as any).message || 'Membership payment could not be started. Please try again.';
+        setError(message);
+      } else {
+        // Likely a Linking / URL issue
+        setError(
+          'We could not open the payment page. Please check your internet connection and try again.',
+        );
+      }
     } finally {
       setIsSubmitting(false);
     }
@@ -60,8 +79,12 @@ export default function MembershipPurchaseScreen() {
       <View style={styles.card}>
         <ThemedText type="subtitle">{name}</ThemedText>
         <ThemedText>
-          When you confirm, we will apply this membership to your account after verifying payment.
+          When you confirm, we will redirect you to our payment gateway to complete the purchase. Your membership will be applied automatically after successful payment.
         </ThemedText>
+        <View style={styles.rowBetween}>
+          <ThemedText>Save this payment method for auto-renew</ThemedText>
+          <Switch value={saveForAutoRenew} onValueChange={setSaveForAutoRenew} />
+        </View>
       </View>
 
       {error && (
@@ -115,6 +138,12 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: 'rgba(0,0,0,0.04)',
     gap: 8,
+  },
+  rowBetween: {
+    marginTop: 8,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
   },
   actions: {
     marginTop: 24,
