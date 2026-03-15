@@ -123,6 +123,15 @@ Use these spacing values for layout, gaps, padding, and margins:
 
 **All text in the app is unselectable** (no window blue selection). Implement with `user-select: none` globally so the UI behaves like a kiosk/desktop app without text selection highlight.
 
+## Material UI v6 Integration
+
+This project uses **Material UI (MUI) v6** for UI components. A custom MUI Theme (`frontend/src/theme.js`) is configured to map MUI's default palette and typography directly to the CSS variables defined in this document (e.g. `var(--color-primary-main)`). This ensures that all MUI components automatically inherit the project's design system (Public Sans font, specific colors).
+
+**Guidelines for using MUI:**
+- Use MUI components to speed up frontend development.
+- Do not provide hardcoded hex colors to the `sx` prop. Instead, use semantic color variables or MUI's semantic props (e.g., `color="primary"`).
+- The `<ThemeProvider>` must remain at the root of the app (`main.jsx`).
+
 ## Usage Guidelines
 
 1. **Always use CSS variables** instead of hex values in components.
