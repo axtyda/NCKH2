@@ -94,6 +94,13 @@ const SCHEMA = {
     effect: EFFECT.IMMEDIATE,
     default: 'G0000000000'
   },
+  /** SePay payment method for membership checkout (gateway methods only; e.g. qr, card). */
+  membership_payment_method: {
+    type: 'string',
+    effect: EFFECT.IMMEDIATE,
+    enum: ['card', 'qr', 'nfc', 'visa', 'local_bank'],
+    default: 'qr'
+  },
 
   // --- Restart required ---
   port: {
@@ -208,6 +215,7 @@ const KEY_TO_ENV = {
   gate_open_duration_ms: 'GATE_OPEN_DURATION_MS',
   mqtt_enabled: 'MQTT_ENABLED',
   default_guest_user_id: 'DEFAULT_GUEST_USER_ID',
+  membership_payment_method: 'MEMBERSHIP_PAYMENT_METHOD',
   port: 'PORT',
   node_env: 'NODE_ENV',
   mongodb_uri: 'MONGODB_URI',

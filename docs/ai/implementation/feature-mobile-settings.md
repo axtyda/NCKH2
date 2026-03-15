@@ -72,3 +72,26 @@ description: Technical implementation notes, patterns, and code guidelines
 - JWT-based authorization ensuring users can only access their own settings.
 - No exposure of sensitive internal properties in responses.
 
+---
+
+## Implementation check (vs design & requirements)
+
+**Last checked:** 2025-03-15 (updated after removing username from self-update.)
+
+### Design/requirements alignment
+
+- **API:** GET/PUT `/users/:uid` only; no separate preferences endpoint. Implemented.
+- **Authz:** GET/PUT allowed when `req.user.id === uid` or admin (`allowSelfOrAdminUser`). Implemented.
+- **Allowlist:** Self-update limited to profile subset (full_name, email, phone), password (with current_password), preferences. **user_name is not in the allowlist** (product decision: users cannot change username from settings). Implemented in UserController; profile screen has no username field.
+- **Password:** Never returned in GET or PUT response; current_password required for password change. Implemented.
+- **Preferences:** On User model (notify_session_start, notify_session_end, notify_membership_expiry). Implemented.
+- **Local settings:** Theme and language stored on device (AsyncStorage); theme applied at root; storage errors handled (best-effort, no crash). Implemented.
+- **Screens:** Settings entry (Profile, App settings), Profile edit, App settings (notifications + theme + language). Implemented; design also mentioned About and Logout on root—Logout is on Account tab; About deferred.
+
+### Gaps / follow-ups
+
+- **Error handling:** Implementation guide asks for inline errors and retry; profile screen shows error string but no explicit retry CTA. Phase 3.
+- **Tests:** Backend and mobile tests in place (users.selfUpdate.integration.test.js, api/user.test.ts, lib/localSettings.test.ts).
+- **Optional:** GET `/users` (list) is authenticated but not admin-only; consider restricting if list should be admin-only.
+- **Optional:** About screen or link from Settings root if product wants it.
+

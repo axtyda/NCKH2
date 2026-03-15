@@ -17,9 +17,9 @@ description: Technical implementation notes, patterns, and code guidelines
 **How is the code organized?**
 
 - Mobile:
-  - `src/services/networkStatus.ts` — wraps native APIs/NetInfo to provide online/offline state.
-  - `src/services/syncEngine.ts` — orchestrates sync cycles and queues.
-  - `src/storage/` — domain-specific cache modules (`lotsStorage`, `sessionsStorage`, `userStorage`, etc.).
+  - `lib/networkStatus.ts` — wraps `@react-native-community/netinfo` to provide online/offline state; `hooks/useNetworkStatus.ts` exposes reactive hook.
+  - Sync engine: `lib/syncEngine.ts` (runSync), `components/SyncTrigger.tsx` in root layout — runs on app start (when online), on network reconnect, and when user logs in; pulls and persists lots, sessions, user profile, membership plans, user-with-membership.
+  - Domain caches: lots/zones and sessions in `api/parking.ts`; user profile in `api/user.ts`; membership plans and user-with-membership in `api/memberships.ts`. History, Settings (profile + app), and Membership (overview + plans) use cache-first and persist on fetch.
   - Integration hooks (e.g. `useSync`) to trigger syncs from app root.
 - Backend (optional):
   - `mobileSyncRoutes` and handler if using a dedicated sync endpoint.
@@ -42,7 +42,8 @@ description: Technical implementation notes, patterns, and code guidelines
 
 - **Write behavior (v1)**
   - For safety-critical operations (e.g. session exit), require online status and block offline attempts with clear messaging.
-  - For low-risk operations (e.g. profile updates), start by requiring online status; queued writes can be considered later.
+  - Profile save (settings/profile) and notification preferences (settings/app) are blocked when offline: user sees an alert and switches are disabled for server-backed preferences.
+  - Explore skips network fetch when offline and shows "Offline – showing cached data"; lot detail uses cache only when offline.
 
 ## Integration Points
 **How do pieces connect?**
@@ -66,5 +67,5 @@ description: Technical implementation notes, patterns, and code guidelines
 **What security measures are in place?**
 
 - Consider which cached data is sensitive; rely on OS-level protections as appropriate and avoid caching secrets.
-- Clear or invalidate sensitive cache portions on logout.
+- On logout, clear sensitive cache portions: `clearSessionsCache`, `clearUserProfileCache(uid)`, `clearUserWithMembershipCache(uid)` are called from useAuth so the next user does not see the previous user's data.
 

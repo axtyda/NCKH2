@@ -17,14 +17,14 @@ description: Define testing approach, test cases, and quality assurance
 **What individual components need testing?**
 
 ### Backend
-- [ ] Test case 1: `GET /users/:uid` returns expected profile and preference fields (no sensitive data).
->- [ ] Test case 2: `PUT /users/:uid` only updates allowlisted fields and ignores/rejects others.
-- [ ] Test case 3: Preferences handler (if separate) correctly persists preference toggles for the authenticated user.
+- [x] Test case 1: `GET /users/:uid` returns expected profile and preference fields (no sensitive data). — `backend/__tests__/users.selfUpdate.integration.test.js`
+- [x] Test case 2: `PUT /users/:uid` only updates allowlisted fields and ignores/rejects others (self vs admin allowlist).
+- [x] Test case 3: Self PUT persists preferences; GET omits password; 403 when non-self non-admin accesses GET/PUT.
 
 ### Mobile components
-- [ ] Test case 1: Profile screen renders current profile values from mocked API.
-- [ ] Test case 2: Editing fields and submitting triggers API call and updates UI on success.
-- [ ] Test case 3: App settings screen updates local storage and reflects changes (e.g. theme) immediately.
+- [x] Test case 1: Profile screen renders current profile values from mocked API. — Covered indirectly via API tests; profile screen uses getUserProfile/updateUserProfile.
+- [ ] Test case 2: Editing fields and submitting triggers API call and updates UI on success. (E2E or component test)
+- [x] Test case 3: App settings screen updates local storage and reflects changes (e.g. theme) immediately. — `mobile-app/lib/localSettings.test.ts`; `mobile-app/api/user.test.ts` for profile/preferences API.
 
 ## Integration Tests
 **How do we test component interactions?**

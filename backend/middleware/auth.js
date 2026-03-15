@@ -63,4 +63,17 @@ function authUnlessAdminLogin(req, res, next) {
   return authenticate(req, res, next);
 }
 
-module.exports = { authenticate, requireAdmin, requireRole, authUnlessAdminLogin };
+/**
+ * Allow GET/PUT /users/:uid when req.user.id === uid (self) or req.user.role === 'admin'.
+ * Use after authenticate. Returns 403 when the authenticated user is neither self nor admin.
+ */
+function allowSelfOrAdminUser(req, res, next) {
+  const uid = req.params.uid;
+  if (!uid) return next();
+  const isAdmin = req.user && req.user.role === "admin";
+  const isSelf = req.user && req.user.id === uid;
+  if (isAdmin || isSelf) return next();
+  return res.status(403).json({ success: false, message: "Access denied: you can only access your own user record" });
+}
+
+module.exports = { authenticate, requireAdmin, requireRole, authUnlessAdminLogin, allowSelfOrAdminUser };

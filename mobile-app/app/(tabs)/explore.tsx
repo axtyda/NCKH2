@@ -10,6 +10,7 @@ import {
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
+import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 import {
   AvailabilityLevel,
   FloorGroup,
@@ -32,6 +33,7 @@ type LoadState = 'idle' | 'loading' | 'error';
 const STALE_MS = 5 * 60 * 1000;
 
 export default function ParkingMapScreen() {
+  const { isOnline } = useNetworkStatus();
   const [lots, setLots] = useState<Lot[]>([]);
   const [lotsState, setLotsState] = useState<LoadState>('idle');
   const [lotsError, setLotsError] = useState<string | null>(null);
@@ -49,6 +51,11 @@ export default function ParkingMapScreen() {
   );
 
   const loadLots = useCallback(async () => {
+    if (!isOnline) {
+      setLotsError('Offline – showing cached data.');
+      setLotsState('idle');
+      return;
+    }
     setLotsState('loading');
     setLotsError(null);
     try {
@@ -62,7 +69,7 @@ export default function ParkingMapScreen() {
       setLotsState('error');
       setLotsError(error?.message ?? 'Failed to load parking lots.');
     }
-  }, []);
+  }, [isOnline]);
 
   useEffect(() => {
     let isMounted = true;
@@ -84,7 +91,7 @@ export default function ParkingMapScreen() {
     return () => {
       isMounted = false;
     };
-  }, [loadLots]);
+  }, [loadLots, isOnline]);
 
   const loadLotDetail = useCallback(
     async (lotId: string, opts: { force?: boolean } = {}) => {
@@ -92,21 +99,31 @@ export default function ParkingMapScreen() {
       if (!force && zonesByLot[lotId]) {
         return;
       }
-      setDetailState('loading');
       setDetailError(null);
-      try {
-        if (!zonesByLot[lotId]) {
-          const cached = await loadCachedLotZones(lotId);
-          if (cached) {
-            const groupedCached = groupZonesByFloor(cached.data);
-            setZonesByLot((prev) => ({ ...prev, [lotId]: groupedCached }));
-            setLotZonesLastUpdated((prev) => ({
-              ...prev,
-              [lotId]: new Date(cached.updatedAt),
-            }));
-          }
+      let hasCachedLayout = !!zonesByLot[lotId];
+      if (!zonesByLot[lotId]) {
+        const cached = await loadCachedLotZones(lotId);
+        if (cached) {
+          hasCachedLayout = true;
+          const groupedCached = groupZonesByFloor(cached.data);
+          setZonesByLot((prev) => ({ ...prev, [lotId]: groupedCached }));
+          setLotZonesLastUpdated((prev) => ({
+            ...prev,
+            [lotId]: new Date(cached.updatedAt),
+          }));
         }
-
+      }
+      if (!isOnline) {
+        if (!hasCachedLayout) {
+          setDetailState('error');
+          setDetailError('Offline – no cached layout for this lot.');
+        } else {
+          setDetailState('idle');
+        }
+        return;
+      }
+      setDetailState('loading');
+      try {
         const zones = await getLotZones(lotId);
         const grouped = groupZonesByFloor(zones);
         setZonesByLot((prev) => ({ ...prev, [lotId]: grouped }));
@@ -121,7 +138,7 @@ export default function ParkingMapScreen() {
         setDetailError(error?.message ?? 'Failed to load lot details.');
       }
     },
-    [zonesByLot],
+    [zonesByLot, isOnline],
   );
 
   const handleSelectLot = useCallback(
@@ -150,6 +167,9 @@ export default function ParkingMapScreen() {
         <ThemedText style={styles.hint}>
           Availability and map show slot status from sensors; may differ from cars in lot.
         </ThemedText>
+        {!isOnline ? (
+          <ThemedText style={styles.offlineHint}>Offline – showing cached data.</ThemedText>
+        ) : null}
       </View>
 
       <FlatList
@@ -453,6 +473,11 @@ const styles = StyleSheet.create({
     fontSize: 11,
     opacity: 0.8,
     marginTop: 2,
+  },
+  offlineHint: {
+    fontSize: 12,
+    marginTop: 4,
+    color: '#B45309',
   },
   emptyState: {
     flex: 1,

@@ -50,6 +50,7 @@ app.use(
   })
 );
 app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
 
 // Health check (public)
 app.get("/", (req, res) => {

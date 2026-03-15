@@ -25,11 +25,12 @@ description: Define testing approach, test cases, and quality assurance for Sepa
 **What individual components need testing?**
 
 ### Backend — `SepayMembershipService`
-- [ ] Test case: creates a `Payment` document for a valid user + membership and returns a SePay checkout URL (happy path).
-- [ ] Test case: throws when SePay is not configured.
-- [ ] Test case: throws when membership does not exist.
-- [ ] Test case: throws when `walletPaymentMethodId` is provided but method is missing or invalid.
-- [ ] Additional coverage: verify amount normalization (Decimal128 → number) and that `type` is set to `"one_time"` or `"renewal"` as requested.
+- [x] Test case: creates a `Payment` document for a valid user + membership and returns a SePay checkout URL (happy path). — **`backend/__tests__/SepayMembershipService.test.js`**
+- [x] Test case: throws when SePay is not configured.
+- [x] Test case: throws when membership does not exist.
+- [x] Test case: throws when `walletPaymentMethodId` is provided but method is missing or invalid.
+- [x] Additional coverage: `type` "renewal", `save_payment_method`, membership name in checkout description.
+- [x] Test case: uses `membership_payment_method` from config when set to a gateway method (e.g. `card`); falls back to `qr` when config is not a gateway method (e.g. `cash`).
 
 ### Backend — `WalletService` and `WalletController`
 - [ ] Test case: `getOrCreateWalletForUser` returns an existing wallet or creates a new one with `user_id` set.
@@ -39,14 +40,14 @@ description: Define testing approach, test cases, and quality assurance for Sepa
 - [ ] Test case: `DELETE /api/mobile/wallet/payment-methods/:id` prevents deactivation when method is default or used for auto-renew, and deactivates otherwise.
 
 ### Backend — `paymentRoutes` extensions & webhook
-- [ ] Test case: `GET /api/payments/sepay/checkout/:id`:
-  - Resolves `:id` as `Session.session_id` and builds form fields as before.
-  - Resolves `:id` as `Payment.payment_id` for membership and uses the stored amount.
-- [ ] Test case: webhook branch for `Session` is unchanged and remains idempotent.
-- [ ] Test case: webhook branch for `Payment`:
-  - Marks payment `succeeded` and grants membership (or extends if same plan still active).
+- [ ] Test case: `GET /api/payments/sepay/checkout/:id` (deferred): Resolves `:id` as Session vs Payment; membership uses stored amount and membership-specific copy.
+- [x] Test case: webhook branch for `Session` is unchanged and remains idempotent. — **`backend/__tests__/paymentRoutes.webhook.test.js`**
+- [x] Test case: webhook branch for `Payment`:
+  - Marks payment `succeeded` and grants membership (happy path).
   - Marks payment `failed` when SePay reports failure and does not touch membership.
-  - Is idempotent when payment is already in a terminal state.
+  - Is idempotent when payment is already in a terminal state (succeeded/failed/cancelled).
+  - **Out-of-order protection**: older payment webhook does not overwrite newer plan; returns 200 with message "membership not updated; newer plan already active".
+  - Returns 404 when reference is neither session nor payment.
 
 ### Backend — `AutoRenewService`
 - [ ] Test case: skips users without wallets or active wallet methods.
@@ -55,12 +56,11 @@ description: Define testing approach, test cases, and quality assurance for Sepa
 - [ ] Additional coverage: verifies date-window logic (`daysBefore`) and `limit` parameter behavior.
 
 ### Mobile — API client & purchase screen
-- [ ] Test case: `initiateSepayMembershipPurchase` calls the correct endpoint and returns parsed `payment_url` and metadata on `success: true`.
-- [ ] Test case: `initiateSepayMembershipPurchase` throws when backend returns `success: false` or missing `data`.
-- [ ] Test case: `MembershipPurchaseScreen`:
-  - Shows error if `membership_id` is missing.
-  - Calls the API and resets error state on success.
-  - Displays a user-friendly error message when payment initiation fails.
+- [x] Test case: `initiateSepayMembershipPurchase` calls the correct endpoint and returns parsed `payment_url` and metadata on `success: true`. — **`mobile-app/api/memberships.test.ts`**
+- [x] Test case: `initiateSepayMembershipPurchase` throws when backend returns `success: false` or missing `data`.
+- [x] Test case: `save_payment_method` option and localhost URL rewrite (path preserved, no localhost in result).
+- [x] Test case: `getMembershipPlans` and `getCurrentUserWithMembership` return data from API.
+- [ ] Test case: `MembershipPurchaseScreen` (deferred): missing membership_id, API error message, success flow — manual or E2E.
 
 ## Integration Tests
 **How do we test component interactions?**
@@ -101,11 +101,18 @@ description: Define testing approach, test cases, and quality assurance for Sepa
 ## Test Reporting & Coverage
 **How do we verify and communicate test results?**
 
-- Backend:
-  - Run `npm test -- --coverage` from `backend` and ensure new files (`Payment`, `Wallet`, `WalletPaymentMethod`, `SepayMembershipService`, `WalletService`, `AutoRenewService`, webhook extensions) are at or near 100% coverage.
-- Mobile:
-  - Run `npm test` or `pnpm test` (depending on workspace conventions) and ensure the new tests for `api/memberships.ts` and membership `purchase` screen are green.
-- Document coverage gaps (if any) here with rationale (e.g. branches depending on SePay behaviors that are hard to simulate).
+- **Backend**
+  - Run `npm test -- --coverage` from `backend`. Focus files: `SepayMembershipService`, `paymentRoutes` (webhook), `SepayAdapter`.
+  - Unit test files added/updated:
+    - `backend/__tests__/paymentRoutes.webhook.test.js` — Session branch + **Payment (membership) branch** (succeed, fail, idempotent, **out-of-order**).
+    - `backend/__tests__/SepayMembershipService.test.js` — createMembershipPayment (happy path, not configured, amount/membership/wallet validation, type renewal, save_payment_method).
+- **Mobile**
+  - Run `npm test` from `mobile-app`. New file: `mobile-app/api/memberships.test.ts` — `initiateSepayMembershipPurchase` (success, failure, options, URL rewrite), `getMembershipPlans`, `getCurrentUserWithMembership`.
+- **Deferred / follow-up**
+  - `GET /api/payments/sepay/checkout/:id` with `:id` = Payment (membership) — unit or integration test.
+  - WalletService / WalletController unit tests (getOrCreate, addPaymentMethod, DELETE constraints).
+  - AutoRenewService unit tests (skip no wallet/method, skip recent payment, create renewal).
+  - MembershipPurchaseScreen component tests (missing id, error message, success).
 
 ## Manual Testing
 **What requires human validation?**

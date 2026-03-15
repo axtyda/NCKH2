@@ -5,7 +5,12 @@ import { useRouter } from 'expo-router';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { useAuth } from '@/hooks/useAuth';
-import { getCurrentUserWithMembership, getMembershipPlans, type MembershipPlan } from '@/api/memberships';
+import {
+  getMembershipPlans,
+  loadCachedMembershipPlans,
+  persistMembershipPlansCache,
+  type MembershipPlan,
+} from '@/api/memberships';
 
 function formatDate(date?: string) {
   if (!date) return 'N/A';
@@ -17,52 +22,41 @@ function formatDate(date?: string) {
 export default function MembershipOverviewScreen() {
   const { user } = useAuth();
   const router = useRouter();
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [membershipPlan, setMembershipPlan] = useState<
-    | {
-        status?: 'yes' | 'no';
-        start_date?: string;
-        end_date?: string;
-      }
-    | null
-  >(null);
   const [currentPlanName, setCurrentPlanName] = useState<string | null>(null);
+
+  // Derive membership from user (user is updated on app start / app foreground via refresh or GET /users/:id). No extra GET /users/:id here; only fetch plan list to resolve display name.
+  const membershipPlan = (user?.membership_plan as any) ?? null;
 
   useEffect(() => {
     let isMounted = true;
-    if (!user) return;
-
-    setLoading(true);
-    setError(null);
-
-    getCurrentUserWithMembership(user.user_id)
-      .then(async (u) => {
-        if (!isMounted) return;
-        const plan = (u as any).membership_plan ?? null;
-        setMembershipPlan(plan);
-        if (plan?.plan) {
-          const plans = await getMembershipPlans();
-          const matched = plans.find((p: MembershipPlan) => String(p._id) === String(plan.plan));
-          if (matched && isMounted) {
-            setCurrentPlanName(matched.name);
-          }
-        } else {
-          setCurrentPlanName(null);
-        }
-      })
-      .catch((err: any) => {
-        if (!isMounted) return;
-        setError(err?.message || 'Failed to load membership');
-      })
-      .finally(() => {
-        if (isMounted) setLoading(false);
-      });
-
+    if (!membershipPlan?.plan) {
+      setCurrentPlanName(null);
+      return;
+    }
+    const resolveName = (plans: MembershipPlan[]) => {
+      const matched = plans.find((p: MembershipPlan) => String(p._id) === String(membershipPlan.plan));
+      return matched ? matched.name : null;
+    };
+    (async () => {
+      const cached = await loadCachedMembershipPlans();
+      if (cached?.data && isMounted) {
+        setCurrentPlanName(resolveName(cached.data));
+      }
+      getMembershipPlans()
+        .then((plans) => {
+          if (!isMounted) return;
+          setCurrentPlanName(resolveName(plans));
+          void persistMembershipPlansCache(plans);
+        })
+        .catch(() => {
+          if (isMounted) setCurrentPlanName(null);
+        });
+    })();
     return () => {
       isMounted = false;
     };
-  }, [user]);
+  }, [membershipPlan?.plan]);
 
   if (!user) {
     return null;
@@ -81,9 +75,7 @@ export default function MembershipOverviewScreen() {
           Membership
         </ThemedText>
 
-        {loading ? (
-          <ActivityIndicator />
-        ) : error ? (
+        {error ? (
           <View style={styles.card}>
             <ThemedText type="subtitle">Couldn&apos;t load membership</ThemedText>
             <ThemedText>{error}</ThemedText>

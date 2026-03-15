@@ -9,7 +9,14 @@ import {
   useWindowDimensions,
 } from 'react-native';
 
-import { getUserSessions, MobileSessionDetail, MobileSessionSummary, getSessionById } from '@/api/parking';
+import {
+  getUserSessions,
+  getSessionById,
+  loadCachedSessions,
+  persistSessionsCache,
+  type MobileSessionDetail,
+  type MobileSessionSummary,
+} from '@/api/parking';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { formatAmount, formatDateTime } from '@/utils/formatting';
@@ -31,6 +38,7 @@ export default function HistoryListScreen() {
   const [selectedSession, setSelectedSession] = useState<MobileSessionDetail | null>(null);
   const [detailState, setDetailState] = useState<LoadState>('idle');
   const [detailError, setDetailError] = useState<string | null>(null);
+  const [sessionsLastUpdated, setSessionsLastUpdated] = useState<Date | null>(null);
   const isLoadingRef = useRef(false);
 
   const loadPage = useCallback(
@@ -49,6 +57,10 @@ export default function HistoryListScreen() {
         const { current_page, total_pages } = res.pagination;
         setHasMore(current_page < total_pages);
         setLoadState('idle');
+        if (reset && statusFilter === 'complete' && pageToLoad === 1) {
+          setSessionsLastUpdated(new Date());
+          void persistSessionsCache({ data: res.data, pagination: res.pagination });
+        }
       } catch (err: any) {
         setLoadState('error');
         const status = err?.status;
@@ -69,8 +81,23 @@ export default function HistoryListScreen() {
   );
 
   useEffect(() => {
-    // Initial load and when status filter changes.
-    void loadPage(1, { reset: true });
+    let isMounted = true;
+    (async () => {
+      const cached = await loadCachedSessions();
+      if (cached && isMounted && statusFilter === 'complete') {
+        setSessions(cached.data.data);
+        const { current_page, total_pages } = cached.data.pagination;
+        setPage(current_page);
+        setHasMore(current_page < total_pages);
+        setSessionsLastUpdated(new Date(cached.updatedAt));
+      }
+      if (isMounted) {
+        void loadPage(1, { reset: true });
+      }
+    })();
+    return () => {
+      isMounted = false;
+    };
   }, [statusFilter, loadPage]);
 
   const handleRefresh = () => {
@@ -142,6 +169,11 @@ export default function HistoryListScreen() {
       <View style={styles.header}>
         <ThemedText type="title">History & receipts</ThemedText>
         <ThemedText>Past completed sessions for your membership card.</ThemedText>
+        {sessionsLastUpdated ? (
+          <ThemedText style={styles.lastUpdated}>
+            Last updated: {formatDateTime(sessionsLastUpdated.toISOString())}
+          </ThemedText>
+        ) : null}
         <View style={styles.filterRow}>
           <TouchableOpacity
             style={[styles.filterChip, statusFilter === 'complete' && styles.filterChipActive]}
@@ -243,6 +275,11 @@ const styles = StyleSheet.create({
   },
   header: {
     gap: 4,
+  },
+  lastUpdated: {
+    fontSize: 12,
+    opacity: 0.8,
+    marginTop: 2,
   },
   filterRow: {
     marginTop: 8,

@@ -3,14 +3,21 @@ const Wallet = require("../models/Wallet");
 const WalletPaymentMethod = require("../models/WalletPaymentMethod");
 const Membership = require("../models/Membership");
 const SepayAdapter = require("./payments/SepayAdapter");
+const configService = require("../services/configService");
+const { GATEWAY_METHODS } = require("./payments/paymentServiceInterface");
 
 /**
  * Membership-focused SePay integration.
  *
  * Responsibilities:
  * - Create Payment records for membership purchases/renewals
- * - Build SePay checkout URLs for membership payments
+ * - Build SePay checkout URLs for membership payments (with membership-specific
+ *   order_description and custom_data, not "Parking session" / session_id)
  * - Map SePay webhooks into Payment + membership updates (used by controllers)
+ *
+ * Checkout copy: we pass orderDescription "Membership: {plan name}" and customData
+ * { payment_id, payment_type: "membership", membership_plan_id } to SepayAdapter
+ * so the gateway and webhook handler treat this as a membership payment.
  */
 
 /**
@@ -78,13 +85,25 @@ async function createMembershipPayment({
 
   await payment.save();
 
-  const paymentUrl = await SepayAdapter.buildCheckoutUrl({
+  // Payment method for membership checkout: config (membership_payment_method) or default qr.
+  const configuredMethod = (configService.get("membership_payment_method") || "qr").toLowerCase();
+  const method = GATEWAY_METHODS.includes(configuredMethod) ? configuredMethod : "qr";
+
+  // Resolve SePay payment page URL server-side so the app can open it directly
+  // (avoids in-app browser not following redirect after form POST).
+  // Use membership-specific description and custom_data (not "Parking session" / session_id).
+  const paymentUrl = await SepayAdapter.getCheckoutRedirectUrl({
     sessionId: payment.payment_id,
     amount,
-    method: "card",
-    clientIp: undefined,
+    method,
     returnUrl,
     notifyUrl,
+    orderDescription: `Membership: ${membership.name || 'Plan'}`,
+    customData: {
+      payment_id: payment.payment_id,
+      payment_type: "membership",
+      membership_plan_id: String(membership._id),
+    },
   });
 
   return { payment, payment_url: paymentUrl };

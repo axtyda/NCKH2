@@ -1,22 +1,30 @@
+/**
+ * Tab layout: Home, Explore, History, Account.
+ *
+ * History tab visibility (hasMembership):
+ * - Enabled for users who have bought membership once (membership_plan.status === 'yes'),
+ *   or who have at least one rfid_card (fallback when membership is expired). So we do not
+ *   require rfid_cards for users with active membership.
+ */
 import { Redirect, Tabs } from 'expo-router';
 import React from 'react';
 
 import { HapticTab } from '@/components/haptic-tab';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { Colors } from '@/constants/theme';
-import { useColorScheme } from '@/hooks/use-color-scheme';
+import { useLocalSettingsContext } from '@/contexts/LocalSettingsContext';
 import { useAuth } from '@/hooks/useAuth';
 
 export default function TabLayout() {
-  const colorScheme = useColorScheme();
+  const { theme: colorScheme } = useLocalSettingsContext();
   const { user, initializing } = useAuth();
 
-  const hasMembership =
-    !!user &&
-    !!user.membership_plan &&
-    (user.membership_plan as any).status === 'yes' &&
-    Array.isArray(user.rfid_cards) &&
-    user.rfid_cards.length > 0;
+  // History tab: available for users who have bought membership once (status === 'yes').
+  // rfid_cards is a fallback so History stays available when membership is expired.
+  const hasActiveMembership =
+    !!user?.membership_plan && (user.membership_plan as any).status === 'yes';
+  const hasRfidCards = Array.isArray(user?.rfid_cards) && user.rfid_cards.length > 0;
+  const hasMembership = hasActiveMembership || hasRfidCards;
 
   if (initializing) {
     return null;

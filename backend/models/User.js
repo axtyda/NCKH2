@@ -39,6 +39,16 @@ const MembershipPlanSchema = new Schema(
   { _id: false }
 );
 
+/** v1: notification toggles only; theme/language are local-only on mobile. */
+const PreferencesSchema = new Schema(
+  {
+    notify_session_start: { type: Boolean, default: true },
+    notify_session_end: { type: Boolean, default: true },
+    notify_membership_expiry: { type: Boolean, default: true },
+  },
+  { _id: false }
+);
+
 const UserSchema = new Schema(
   {
     // Example: UIDabc123 (auto-generated if missing)
@@ -56,7 +66,9 @@ const UserSchema = new Schema(
 
     guest_type: { type: String, trim: true },
     // Personal RFID cards for members only
-    rfid_cards: { type: [String], default: [], index: true }
+    rfid_cards: { type: [String], default: [], index: true },
+
+    preferences: { type: PreferencesSchema, default: () => ({}) },
   },
   {
     timestamps: { createdAt: "created_at", updatedAt: "updated_at" }

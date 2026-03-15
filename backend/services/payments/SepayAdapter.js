@@ -10,6 +10,12 @@
  * IPN verification (per SePay docs: developer.sepay.vn/en/cong-thanh-toan/IPN):
  * - When auth type = SECRET_KEY, SePay sends X-Secret-Key header
  * - We verify it using constant-time comparison to prevent timing attacks
+ *
+ * Session vs membership checkout:
+ * - Parking session: order_description = "Parking session {session_id}", custom_data = { session_id, notify_url, env }.
+ * - Membership: callers pass orderDescription (e.g. "Membership: {plan name}") and customData
+ *   ({ payment_id, payment_type: "membership", membership_plan_id }) so the gateway shows correct copy
+ *   and webhook routing can distinguish payment types. See buildCheckoutFormFields(orderDescription, customData).
  */
 
 const crypto = require('crypto');
@@ -116,10 +122,27 @@ async function buildCheckoutUrl({
 }
 
 /**
- * Generate checkout form data for a session.
- * Used by the HTML redirect route.
+ * Generate checkout form data for a session or membership payment.
+ * Used by the HTML redirect route and by getCheckoutRedirectUrl.
+ *
+ * @param {Object} params
+ * @param {string} params.sessionId - Reference id (session_id or payment_id)
+ * @param {number} params.amount - Amount (VND)
+ * @param {string} [params.method]
+ * @param {string} [params.returnUrl]
+ * @param {string} [params.notifyUrl]
+ * @param {string} [params.orderDescription] - If set, used instead of "Parking session {sessionId}" (e.g. membership)
+ * @param {Object} [params.customData] - If set, merged with { notify_url, env } and used instead of session_id-only custom_data
  */
-function buildCheckoutFormFields({ sessionId, amount, method, returnUrl, notifyUrl }) {
+function buildCheckoutFormFields({
+  sessionId,
+  amount,
+  method,
+  returnUrl,
+  notifyUrl,
+  orderDescription,
+  customData
+}) {
   const client = getClient();
 
   const checkoutURL = client.checkout.initCheckoutUrl();
@@ -131,21 +154,27 @@ function buildCheckoutFormFields({ sessionId, amount, method, returnUrl, notifyU
     configService.get('sepay_return_url') ||
     (process.env.BASE_URL ? `${process.env.BASE_URL.replace(/\/+$/, '')}/sepay/result` : 'https://example.com');
 
+  const description =
+    orderDescription != null && orderDescription !== ''
+      ? orderDescription
+      : `Parking session ${sessionId}`;
+
+  const dataPayload =
+    customData && typeof customData === 'object'
+      ? { ...customData, notify_url: notifyUrl || '', env: getEnv() }
+      : { session_id: sessionId, notify_url: notifyUrl || '', env: getEnv() };
+
   const fields = client.checkout.initOneTimePaymentFields({
     operation: 'PURCHASE',
     payment_method,
     order_invoice_number: sessionId,
     order_amount: String(Math.round(amount)),
     currency: 'VND',
-    order_description: `Parking session ${sessionId}`,
+    order_description: description,
     success_url: baseReturn,
     error_url: baseReturn,
     cancel_url: baseReturn,
-    custom_data: JSON.stringify({
-      session_id: sessionId,
-      notify_url: notifyUrl || '',
-      env: getEnv()
-    })
+    custom_data: JSON.stringify(dataPayload)
   });
 
   if (process.env.NODE_ENV !== 'production') {
@@ -154,6 +183,52 @@ function buildCheckoutFormFields({ sessionId, amount, method, returnUrl, notifyU
   }
 
   return { checkoutURL, fields };
+}
+
+/**
+ * POST to SePay checkout/init server-side and return the redirect URL.
+ * Use this so the client can open the SePay payment page directly (one GET),
+ * avoiding in-app browser issues with form POST + redirect.
+ *
+ * @param {Object} params - Same as buildCheckoutFormFields (sessionId, amount, method, returnUrl, notifyUrl, orderDescription, customData)
+ * @returns {Promise<string>} The SePay payment page URL (Location header)
+ */
+async function getCheckoutRedirectUrl({
+  sessionId,
+  amount,
+  method,
+  returnUrl,
+  notifyUrl,
+  orderDescription,
+  customData
+}) {
+  const { checkoutURL, fields } = buildCheckoutFormFields({
+    sessionId,
+    amount,
+    method,
+    returnUrl,
+    notifyUrl,
+    orderDescription,
+    customData
+  });
+  const encoded = new URLSearchParams(fields).toString();
+  const res = await fetch(checkoutURL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: encoded,
+    redirect: 'manual'
+  });
+  const location = res.headers.get('location');
+  if (res.status >= 301 && res.status <= 308 && location) {
+    return location;
+  }
+  const text = await res.text();
+  logger.warn('SePay getCheckoutRedirectUrl unexpected response', {
+    status: res.status,
+    location: location || null,
+    bodyPreview: text.slice(0, 400)
+  });
+  throw new Error(`SePay checkout did not redirect (status ${res.status}). Check signature and form fields.`);
 }
 
 /**
@@ -259,6 +334,7 @@ module.exports = {
   isConfigured,
   buildCheckoutUrl,
   buildCheckoutFormFields,
+  getCheckoutRedirectUrl,
   verifyWebhook
 };
 

@@ -9,8 +9,12 @@ const auditLog = require("../lib/auditLog");
 
 /** Allowed fields for POST /users (create). membership_plan and rfid_cards are not writable here; use grant-membership and assign-rfid. */
 const CREATE_ALLOWED = ["profile", "user_name", "password", "guest_type"];
-/** Allowed fields for PUT /users/:uid (update). Same restriction. */
+/** Allowed fields for PUT /users/:uid when admin (full update). */
 const UPDATE_ALLOWED = ["profile", "user_name", "password", "guest_type"];
+/** Self-update allowlist: profile subset, password (with current_password check), preferences. No user_name, membership_plan, rfid_cards, guest_type. */
+const SELF_UPDATE_ALLOWED = ["profile", "password", "preferences"];
+/** When self-updating, only these profile keys are accepted; others (e.g. address, sex, date_of_birth) are ignored. */
+const SELF_PROFILE_KEYS = ["full_name", "email", "phone"];
 
 function pick(obj, keys) {
   const out = {};
@@ -55,7 +59,9 @@ const getUserByUID = async (req, res) => {
     const { uid } = req.params;
     const user = await User.findOne({ user_id: uid }).lean();
     if (!user) return res.status(404).json({ error: "User not found" });
-    res.json(user);
+    // Never return password/hash to client
+    const { password, ...safe } = user;
+    res.json(safe);
   } catch (err) {
     res.status(400).json({ error: "Failed to fetch user by UID", details: String(err) });
   }
@@ -71,17 +77,40 @@ const updateUserByUID = async (req, res) => {
         error: "membership_plan and rfid_cards cannot be updated here. Use POST /users/:uid/grant-membership and POST /users/:uid/assign-rfid (admin only).",
       });
     }
-    const updates = pick(raw, UPDATE_ALLOWED);
+
+    const isSelf = req.user && req.user.id === uid;
+    const allowedKeys = isSelf ? SELF_UPDATE_ALLOWED : UPDATE_ALLOWED;
+    let updates = pick(raw, allowedKeys);
 
     const user = await User.findOne({ user_id: uid });
     if (!user) return res.status(404).json({ error: "User not found" });
+
+    // Self-update: restrict profile to editable subset (merge so we don't wipe address, sex, date_of_birth)
+    if (isSelf && updates.profile != null && typeof updates.profile === "object") {
+      const allowedProfile = pick(updates.profile, SELF_PROFILE_KEYS);
+      const existing = user.profile && typeof user.profile.toObject === "function" ? user.profile.toObject() : (user.profile || {});
+      updates.profile = { ...existing, ...allowedProfile };
+    }
+
+    // Self-update: require current_password when changing password
+    if (isSelf && updates.password != null) {
+      const currentPassword = raw.current_password;
+      if (!currentPassword || typeof currentPassword !== "string") {
+        return res.status(400).json({ error: "current_password is required to change password" });
+      }
+      const match = await user.comparePassword(currentPassword);
+      if (!match) {
+        return res.status(400).json({ error: "Current password is incorrect" });
+      }
+    }
 
     const oldPlain = user && typeof user.toObject === 'function' ? user.toObject() : { ...user };
     user.set(updates);
     const saved = await user.save();
     const newPlain = saved && typeof saved.toObject === 'function' ? saved.toObject() : { ...saved };
     await auditLog.record(req, 'update', 'user', oldPlain, newPlain);
-    res.json(saved);
+    const { password: _p, ...safe } = saved.toObject ? saved.toObject() : saved;
+    res.json(safe);
   } catch (err) {
     res.status(400).json({ error: "Failed to update user by UID", details: String(err) });
   }

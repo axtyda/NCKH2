@@ -1,3 +1,18 @@
+/**
+ * Payment routes: SePay checkout (session + membership) and webhook.
+ *
+ * Checkout (GET /sepay/checkout/:id, POST /sepay/checkout-proxy):
+ * - :id can be a Session.session_id (parking) or Payment.payment_id (membership).
+ * - When :id is a Payment we use membership-specific order_description and custom_data
+ *   (see SepayAdapter.buildCheckoutFormFields orderDescription/customData).
+ *
+ * Webhook (POST /webhook):
+ * - Session: updates session.bill and marks paid.
+ * - Membership Payment: marks payment succeeded, grants/extends user.membership_plan.
+ *   Out-of-order protection: if the user already has an active membership (different plan)
+ *   and this payment is older (payment.createdAt < current plan start_date), we do not
+ *   overwrite the newer plan (return 200 without changing membership).
+ */
 const express = require('express');
 const router = express.Router();
 
@@ -35,11 +50,13 @@ router.get('/sepay/checkout/:id', async (req, res) => {
     }
 
     const { id } = req.params;
-    const { returnUrl = '', notifyUrl = '', method = 'card', amount } = req.query || {};
+    const { returnUrl = '', notifyUrl = '', method = 'qr', amount } = req.query || {};
 
     // Try to resolve as Session first (existing behavior)
     let effectiveAmount;
     let sessionIdForGateway = null;
+    /** When :id is a Payment (membership), this is set so we can use membership-specific checkout copy. */
+    let membershipPaymentDoc = null;
 
     const session = await Session.findOne({ session_id: id });
     if (session) {
@@ -49,7 +66,7 @@ router.get('/sepay/checkout/:id', async (req, res) => {
       sessionIdForGateway = session.session_id;
     } else {
       // Fallback: treat :id as Payment.payment_id for membership payments
-      const payment = await Payment.findOne({ payment_id: id });
+      const payment = await Payment.findOne({ payment_id: id }).populate('membership_plan');
       if (!payment) {
         return res.status(404).send('Session or payment not found');
       }
@@ -60,19 +77,32 @@ router.get('/sepay/checkout/:id', async (req, res) => {
       }
       effectiveAmount = rawAmount;
       sessionIdForGateway = payment.payment_id;
+      membershipPaymentDoc = payment;
     }
 
     if (!(effectiveAmount > 0)) {
       return res.status(400).send('Invalid amount for checkout');
     }
 
-    const { checkoutURL, fields } = SepayAdapter.buildCheckoutFormFields({
+    const checkoutOptions = {
       sessionId: sessionIdForGateway,
       amount: effectiveAmount,
       method,
       returnUrl,
       notifyUrl
-    });
+    };
+    if (membershipPaymentDoc) {
+      const membership = membershipPaymentDoc.membership_plan;
+      checkoutOptions.orderDescription = membership?.name
+        ? `Membership: ${membership.name}`
+        : 'Membership plan';
+      checkoutOptions.customData = {
+        payment_id: sessionIdForGateway,
+        payment_type: 'membership',
+        membership_plan_id: membership ? String(membership._id) : ''
+      };
+    }
+    const { checkoutURL, fields } = SepayAdapter.buildCheckoutFormFields(checkoutOptions);
 
     const inputsHtml = Object.keys(fields)
       .map(
@@ -81,19 +111,30 @@ router.get('/sepay/checkout/:id', async (req, res) => {
       )
       .join('\n');
 
-    // Use external script (not inline) to avoid CSP script-src 'self' blocking inline scripts
+    // Form POSTs to our proxy so in-app browser only hits same origin; we forward to SePay and return redirect
+    const proxyUrl = '/api/payments/sepay/checkout-proxy';
+    const refEsc = String(sessionIdForGateway).replace(/"/g, '&quot;');
     const html = `<!DOCTYPE html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />
     <title>Redirecting to SePay...</title>
+    <style>
+      body { font-family: system-ui, sans-serif; padding: 24px; text-align: center; }
+      .btn { display: inline-block; margin-top: 16px; padding: 12px 24px; background: #007AFF; color: #fff; border: none; border-radius: 8px; font-size: 16px; cursor: pointer; text-decoration: none; }
+      .btn:active { opacity: 0.8; }
+    </style>
   </head>
   <body>
     <p>Redirecting to payment gateway, please wait...</p>
-    <form id="sepayCheckoutForm" action="${checkoutURL}" method="POST">
+    <form id="sepayCheckoutForm" action="${proxyUrl}" method="POST">
+      <input type="hidden" name="_ref" value="${refEsc}" />
 ${inputsHtml}
+      <button type="submit" class="btn">Continue to payment</button>
     </form>
-    <script src="/api/payments/sepay/checkout-submit.js"></script>
+    <script>
+      setTimeout(function(){ var f = document.getElementById('sepayCheckoutForm'); if (f) f.submit(); }, 300);
+    </script>
   </body>
 </html>`;
 
@@ -102,6 +143,93 @@ ${inputsHtml}
   } catch (err) {
     logger.warn('SePay checkout redirect error', { error: err.message });
     return res.status(500).send('Failed to prepare SePay checkout');
+  }
+});
+
+/**
+ * Proxy for checkout form POST. In-app browsers often block form POST to external SePay;
+ * we POST to ourselves then forward to SePay and return the redirect to the client.
+ */
+router.post('/sepay/checkout-proxy', async (req, res) => {
+  try {
+    if (!SepayAdapter.isConfigured()) {
+      return res.status(503).send('SePay gateway is not configured');
+    }
+    const ref = req.body && req.body._ref;
+    if (!ref) {
+      return res.status(400).send('Missing _ref');
+    }
+    let effectiveAmount;
+    let membershipPaymentDoc = null;
+    const session = await Session.findOne({ session_id: ref });
+    if (session) {
+      effectiveAmount = getBillAmount(session);
+    } else {
+      const payment = await Payment.findOne({ payment_id: ref }).populate('membership_plan');
+      if (!payment) return res.status(404).send('Payment or session not found');
+      effectiveAmount = Number(String(payment.amount || 0));
+      membershipPaymentDoc = payment;
+    }
+    if (!(effectiveAmount > 0)) return res.status(400).send('Invalid amount');
+    const proxyCheckoutOptions = {
+      sessionId: ref,
+      amount: effectiveAmount,
+      method: req.body.method || 'qr',
+      returnUrl: req.body.returnUrl || '',
+      notifyUrl: req.body.notifyUrl || ''
+    };
+    if (membershipPaymentDoc) {
+      const membership = membershipPaymentDoc.membership_plan;
+      proxyCheckoutOptions.orderDescription = membership?.name
+        ? `Membership: ${membership.name}`
+        : 'Membership plan';
+      proxyCheckoutOptions.customData = {
+        payment_id: ref,
+        payment_type: 'membership',
+        membership_plan_id: membership ? String(membership._id) : ''
+      };
+    }
+    const { checkoutURL } = SepayAdapter.buildCheckoutFormFields(proxyCheckoutOptions);
+    const bodyCopy = { ...req.body };
+    delete bodyCopy._ref;
+    const encoded = new URLSearchParams(bodyCopy).toString();
+    const forward = await fetch(checkoutURL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: encoded,
+      redirect: 'manual'
+    });
+    const location = forward.headers.get('location');
+    const text = await forward.text();
+
+    // Diagnose what SePay returned (remove or reduce in production if noisy)
+    logger.info('SePay checkout-proxy response', {
+      ref,
+      status: forward.status,
+      location: location || null,
+      bodyLength: text.length,
+      bodyPreview: text.slice(0, 300)
+    });
+
+    if (forward.status >= 301 && forward.status <= 308 && location) {
+      // In-app browsers often do not follow 302 after form POST. Return 200 with
+      // HTML that redirects via meta + JS, and a clickable link as fallback.
+      const safeUrl = String(location).replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+      const linkHref = String(location).replace(/"/g, '&quot;');
+      const linkHtml = `<a href="${linkHref}" style="display:inline-block;margin-top:16px;padding:12px 24px;background:#007AFF;color:#fff;text-decoration:none;border-radius:8px;">Continue to payment</a>`;
+      res.set('Content-Type', 'text/html; charset=utf-8');
+      return res.status(200).send(
+        `<!DOCTYPE html><html><head><meta charset="utf-8"/><meta http-equiv="refresh" content="0;url=${safeUrl}"/><script>window.location.href=${JSON.stringify(location)};</script><title>Redirecting to payment...</title></head><body><p>Redirecting to payment gateway...</p><p>If nothing happens, ${linkHtml}</p></body></html>`
+      );
+    }
+
+    // No redirect: forward SePay response (e.g. error page or HTML)
+    const contentType = forward.headers.get('content-type');
+    if (contentType) res.set('Content-Type', contentType);
+    res.status(forward.status).send(text);
+  } catch (err) {
+    logger.warn('SePay checkout proxy error', { error: err.message });
+    res.status(500).send('Checkout proxy failed');
   }
 });
 
@@ -232,8 +360,24 @@ router.post('/webhook', async (req, res) => {
       return res.status(200).json({ message: 'Payment succeeded but user or membership not found; no membership change applied' });
     }
 
-    const now = new Date();
+    // Avoid overwriting a newer membership with an older payment (e.g. out-of-order webhooks).
+    // If user already has an active membership with a start_date and this payment is older, skip update.
     const currentPlan = user.membership_plan || {};
+    if (
+      currentPlan.status === 'yes' &&
+      currentPlan.start_date &&
+      String(currentPlan.plan) !== String(membership._id)
+    ) {
+      const currentStart = new Date(currentPlan.start_date);
+      const paymentCreated = payment.createdAt ? new Date(payment.createdAt) : null;
+      if (paymentCreated && paymentCreated < currentStart) {
+        return res.status(200).json({
+          message: 'Webhook processed (membership not updated; newer plan already active)'
+        });
+      }
+    }
+
+    const now = new Date();
 
     let startDate = now;
     if (

@@ -6,6 +6,8 @@ description: Plan work for integrating Sepay payment gateway into mobile members
 
 # Project Planning & Task Breakdown — Mobile Membership Sepay Gateway & Wallet
 
+**Related implementation notes:** UX, auth, and History tab behaviour are documented in `docs/ai/implementation/feature-mobile-membership-sepay-ux-auth.md` (SePay checkout copy for membership vs session, webhook out-of-order protection, token/session and user-data flow, History tab visibility).
+
 ## Milestones
 **What are the major checkpoints?**
 
@@ -34,6 +36,7 @@ description: Plan work for integrating Sepay payment gateway into mobile members
 - [x] Task 3.2: Add structured logging and monitoring for payment and wallet flows (including webhook events and auto-renew outcomes).
 - [x] Task 3.3: Hardening: ensure SePay webhook authentication, admin-only auto-renew trigger, and defensive input validation on membership purchase and wallet endpoints.
 - [x] Task 3.4: Document backend contracts for the mobile app (`/api/memberships/:id/purchase-sepay`, `/api/mobile/wallet`, `/api/mobile/wallet/payment-methods`, `/api/mobile/wallet/auto-renew`) so the `feature-mobile-membership` implementation can adjust client flows for Sepay initiation, wallet displays, and auto-renew toggles.
+- [x] Task 3.5: Make membership checkout payment method configurable via runtime config (`membership_payment_method`: `card` | `qr` | `nfc` | `visa` | `local_bank`, default `qr`); see `backend/lib/configSchema.js` and `SepayMembershipService`.
 
 ## Dependencies
 **What needs to happen in what order?**

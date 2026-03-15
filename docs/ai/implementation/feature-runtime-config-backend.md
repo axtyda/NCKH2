@@ -30,6 +30,7 @@ The **config schema** is defined in `backend/lib/configSchema.js`. It lists ever
 - `session_stuck_threshold_hours` (number)
 - `gate_open_duration_ms` (number)
 - `default_guest_user_id` (string) — identity; can be immediate so new sessions use new guest ID without restart.
+- `membership_payment_method` (string: `card` | `qr` | `nfc` | `visa` | `local_bank`) — SePay method used for membership checkout; default `qr`. Immediate.
 
 **Restart required:**
 
@@ -75,7 +76,7 @@ The **config schema** is defined in `backend/lib/configSchema.js`. It lists ever
 
 ## Full key reference (effect + masked)
 
-All keys, effect types, and masked-in-GET: see `backend/lib/configSchema.js`. Summary: `rate_per_hour`, `session_completion_mode`, `pagination_max_limit`, `session_stuck_threshold_hours`, `gate_open_duration_ms`, `default_guest_user_id`, etc. (immediate); `port`, `node_env`, `mongodb_uri`, `cors_origins`, `mqtt_broker_url`, `mqtt_enabled`, rate limit keys, `sepay_base_url`, etc. (restart_required); `jwt_secret`, `sepay_merchant_id`, `sepay_secret_key`, `sepay_webhook_secret` (auth_reconfirm_required, masked). GET response includes an `effects` object mapping each key to its effect for client warnings. `.env.example` references this feature.
+All keys, effect types, and masked-in-GET: see `backend/lib/configSchema.js`. Summary: `rate_per_hour`, `session_completion_mode`, `pagination_max_limit`, `session_stuck_threshold_hours`, `gate_open_duration_ms`, `default_guest_user_id`, `membership_payment_method` (immediate); `port`, `node_env`, `mongodb_uri`, `cors_origins`, `mqtt_broker_url`, `mqtt_enabled`, rate limit keys, `sepay_base_url`, etc. (restart_required); `jwt_secret`, `sepay_merchant_id`, `sepay_secret_key`, `sepay_webhook_secret` (auth_reconfirm_required, masked). GET response includes an `effects` object mapping each key to its effect for client warnings. `.env.example` references this feature.
 
 ## Integration points
 
@@ -87,6 +88,7 @@ All keys, effect types, and masked-in-GET: see `backend/lib/configSchema.js`. Su
 - **Auth middleware (JWT)**: read `jwt_secret` from config service startup snapshot (auth_reconfirm_required).
 - **CORS**: read `cors_origins` / `frontend_url` from config service startup snapshot (restart_required).
 - **SePay**: read `sepay_*` from config service startup snapshot; mask in GET (restart_required / sensitive).
+- **SepayMembershipService**: read `membership_payment_method` from config service (immediate) for membership checkout; fallback to `qr` if unset or not a gateway method.
 - **Session stuck script**: config service (or env fallback) for `session_stuck_threshold_hours`.
 
 ## Error handling

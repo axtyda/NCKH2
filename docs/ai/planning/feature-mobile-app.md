@@ -44,7 +44,7 @@ description: Break down work into actionable tasks and estimate timeline
 - [ ] Implement `mobile-parking-map` screens and integrate into main navigation.
 - [ ] Implement `mobile-history-receipts` screens and connect with sessions API.
 - [ ] Implement `mobile-membership` screens and flows.
-- [ ] Implement `mobile-settings` screens (profile + app settings + logout).
+- [ ] Implement `mobile-settings` screens (profile + app settings + logout). _Planning updated: requirements/design done; backend self-update and preferences not yet implemented; Account tab exists with basic info and logout; see `feature-mobile-settings.md`._
 - [ ] Implement `mobile-offline-sync` behaviors and integrate caching.
 
 ### Phase 4: Integration, QA & Release Prep

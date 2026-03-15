@@ -1,5 +1,6 @@
 import type { Lot, Slot, Zone, MobileSessionDetail, MobileSessionSummary } from './parking';
 import {
+  clearSessionsCache,
   computeZoneAvailability,
   getLotAvailabilityLabel,
   getLotZones,
@@ -8,8 +9,10 @@ import {
   isSlotAvailable,
   loadCachedLotZones,
   loadCachedLots,
+  loadCachedSessions,
   persistLotZonesCache,
   persistLotsCache,
+  persistSessionsCache,
 } from './parking';
 
 jest.mock('expo-secure-store', () => ({
@@ -243,6 +246,58 @@ describe('parking api helpers', () => {
       const cached = await loadCachedLotZones('L1');
       expect(cached).not.toBeNull();
       expect(cached?.data).toEqual(zones);
+    });
+  });
+
+  describe('sessions cache (offline)', () => {
+    const sessionsPayload = {
+      data: [
+        {
+          id: 'S1',
+          lotId: 'L1',
+          lotName: 'Lot 1',
+          vehiclePlate: 'ABC',
+          startTime: new Date().toISOString(),
+          endTime: null,
+          status: 'complete' as const,
+          billStatus: 'paid' as const,
+          totalAmount: 0,
+          currency: 'VND',
+          membershipCovered: true,
+        },
+      ],
+      pagination: { current_page: 1, total_pages: 1, total_items: 1, items_per_page: 10 },
+    };
+
+    it('persists and loads sessions cache', async () => {
+      await persistSessionsCache(sessionsPayload);
+      expect(AsyncStorage.setItem).toHaveBeenCalledWith(
+        'parking_sessions_cache_v1',
+        expect.any(String)
+      );
+      const cached = await loadCachedSessions();
+      expect(cached).not.toBeNull();
+      expect(cached?.data.data).toEqual(sessionsPayload.data);
+      expect(cached?.data.pagination).toEqual(sessionsPayload.pagination);
+    });
+
+    it('returns null when sessions cache is missing or invalid', async () => {
+      AsyncStorage.getItem.mockResolvedValueOnce(null);
+      const missing = await loadCachedSessions();
+      expect(missing).toBeNull();
+
+      AsyncStorage.getItem.mockResolvedValueOnce(JSON.stringify({ data: null }));
+      const invalid = await loadCachedSessions();
+      expect(invalid).toBeNull();
+    });
+
+    it('clearSessionsCache removes sessions cache key', async () => {
+      await persistSessionsCache(sessionsPayload);
+      await clearSessionsCache();
+      expect(AsyncStorage.removeItem).toHaveBeenCalledWith('parking_sessions_cache_v1');
+      AsyncStorage.getItem.mockResolvedValueOnce(null);
+      const cached = await loadCachedSessions();
+      expect(cached).toBeNull();
     });
   });
 

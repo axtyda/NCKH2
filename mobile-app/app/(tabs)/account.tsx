@@ -38,17 +38,20 @@ export default function AccountScreen() {
       </View>
 
       <View style={styles.section}>
+        <ThemedText
+          type="link"
+          style={styles.manageLink}
+          onPress={() => router.push('/settings')}>
+          Settings (profile, app preferences)
+        </ThemedText>
+      </View>
+
+      <View style={styles.section}>
         <ThemedText type="subtitle">Sessions & history</ThemedText>
         <ThemedText>
           In future versions, this screen will show your parking history, receipts, and membership
           details.
         </ThemedText>
-      </View>
-
-      <View style={styles.section}>
-        <Link href="/modal">
-          <ThemedText type="link">Open account actions (including Sign out)</ThemedText>
-        </Link>
       </View>
 
       <View style={styles.section}>

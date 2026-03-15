@@ -1,3 +1,13 @@
+/**
+ * Auth API: login, register, token storage, and refresh.
+ *
+ * Token behaviour:
+ * - Refreshed tokens are persisted via setTokenRefreshedCallback (AuthProvider registers
+ *   a callback that writes new accessToken, refreshToken, user, and last_activity to SecureStore).
+ * - refreshSession() is used: (1) on 401 in authorizedFetch (retry after refresh), (2) on app
+ *   start by AuthProvider to get fresh tokens and user. Session is cleared only on 401 from
+ *   refresh (invalid/expired refresh token); other errors (e.g. network) do not log the user out.
+ */
 import Constants from 'expo-constants';
 
 export type Profile = {
@@ -59,7 +69,14 @@ export const API_BASE_URL =
 
 let currentAccessToken: string | null = null;
 let currentRefreshToken: string | null = null;
-let refreshPromise: Promise<void> | null = null;
+let refreshPromise: Promise<AuthSuccessPayload | null> | null = null;
+
+/** Called when refresh succeeds so the app can persist new tokens and update last-activity. */
+let tokenRefreshedCallback: ((payload: AuthSuccessPayload) => void) | null = null;
+
+export function setTokenRefreshedCallback(cb: ((payload: AuthSuccessPayload) => void) | null) {
+  tokenRefreshedCallback = cb;
+}
 
 export function setTokens(payload: { accessToken: string; refreshToken: string } | null) {
   if (!payload) {
@@ -114,7 +131,7 @@ export async function authorizedFetch<TResponse>(
     // If unauthorized (401) and we have a refresh token, attempt a single refresh then retry
     if (err instanceof Error && (err as any).status === 401 && currentRefreshToken) {
       if (!refreshPromise) {
-        refreshPromise = refreshAccessToken().finally(() => {
+        refreshPromise = refreshSession().finally(() => {
           refreshPromise = null;
         });
       }
@@ -125,9 +142,14 @@ export async function authorizedFetch<TResponse>(
   }
 }
 
-async function refreshAccessToken(): Promise<void> {
+/**
+ * Exchange refresh token for new access + refresh tokens.
+ * Updates in-memory tokens and calls tokenRefreshedCallback so the app can persist and update last-activity.
+ * @returns AuthSuccessPayload on success; null on failure (e.g. 401). Caller should only clear session on 401.
+ */
+export async function refreshSession(): Promise<AuthSuccessPayload | null> {
   if (!currentRefreshToken) {
-    throw new Error('No refresh token available');
+    return null;
   }
 
   const url = `${API_BASE_URL}/api/auth/refresh`;
@@ -144,11 +166,16 @@ async function refreshAccessToken(): Promise<void> {
   if (!res.ok || !json.success || !json.data) {
     currentAccessToken = null;
     currentRefreshToken = null;
-    throw new Error(json.message || 'Failed to refresh token');
+    const err: any = new Error(json.message || 'Failed to refresh token');
+    err.status = res.status;
+    throw err;
   }
 
-  currentAccessToken = json.data.accessToken;
-  currentRefreshToken = json.data.refreshToken;
+  const data = json.data;
+  currentAccessToken = data.accessToken;
+  currentRefreshToken = data.refreshToken;
+  tokenRefreshedCallback?.(data);
+  return data;
 }
 
 export async function login(payload: LoginRequest): Promise<AuthSuccessPayload> {

@@ -73,6 +73,7 @@ type Cached<T> = {
 
 const LOTS_CACHE_KEY = 'parking_lots_cache_v1';
 const LOT_ZONES_CACHE_PREFIX = 'parking_lot_zones_cache_v1_';
+const SESSIONS_CACHE_KEY = 'parking_sessions_cache_v1';
 
 export async function loadCachedLots(): Promise<Cached<Lot[]> | null> {
   try {
@@ -121,6 +122,46 @@ export async function persistLotZonesCache(lotId: string, zones: Zone[]): Promis
     await AsyncStorage.setItem(key, JSON.stringify(payload));
   } catch {
     // Best-effort; ignore cache write failures
+  }
+}
+
+// --- Sessions cache (offline support for history) ---
+
+export type CachedSessionsPayload = {
+  data: MobileSessionSummary[];
+  pagination: { current_page: number; total_pages: number; total_items: number; items_per_page: number };
+};
+
+export async function loadCachedSessions(): Promise<Cached<CachedSessionsPayload> | null> {
+  try {
+    const raw = await AsyncStorage.getItem(SESSIONS_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Cached<CachedSessionsPayload>;
+    if (!parsed.data || !Array.isArray(parsed.data.data)) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export async function persistSessionsCache(payload: CachedSessionsPayload): Promise<void> {
+  try {
+    const cached: Cached<CachedSessionsPayload> = {
+      data: payload,
+      updatedAt: new Date().toISOString(),
+    };
+    await AsyncStorage.setItem(SESSIONS_CACHE_KEY, JSON.stringify(cached));
+  } catch {
+    // Best-effort
+  }
+}
+
+/** Clear sessions cache (e.g. on logout so next user does not see previous user's data). */
+export async function clearSessionsCache(): Promise<void> {
+  try {
+    await AsyncStorage.removeItem(SESSIONS_CACHE_KEY);
+  } catch {
+    // Best-effort
   }
 }
 

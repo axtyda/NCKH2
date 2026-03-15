@@ -144,6 +144,7 @@ graph TD
 - Use explicit `Payment` and `Wallet` models to keep an auditable payment history and traceability from membership events to payment provider IDs.
 - Drive membership grants/renewals from webhook-confirmed success events to avoid relying purely on frontend success screens.
 - Represent auto-renewal as configuration on the user/membership linked to a wallet payment method, so it is easy to disable, audit, and migrate.
+- **Configurable membership checkout method**: The SePay payment method used for membership purchase (e.g. QR vs card) is configurable via runtime config (`membership_payment_method`), so operators can choose the default without code change. Only gateway methods (card, qr, nfc, visa, local_bank) are allowed; invalid values fall back to `qr`.
 
 ## Non-Functional Requirements
 **How should the system perform?**

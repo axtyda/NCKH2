@@ -4,7 +4,12 @@ import { useRouter } from 'expo-router';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { getMembershipPlans, type MembershipPlan } from '@/api/memberships';
+import {
+  getMembershipPlans,
+  loadCachedMembershipPlans,
+  persistMembershipPlansCache,
+  type MembershipPlan,
+} from '@/api/memberships';
 import { useAuth } from '@/hooks/useAuth';
 
 function formatPrice(stat: MembershipPlan['stat']) {
@@ -25,21 +30,26 @@ export default function MembershipPlansScreen() {
 
   useEffect(() => {
     let isMounted = true;
-    setLoading(true);
     setError(null);
 
-    getMembershipPlans()
-      .then((data) => {
-        if (!isMounted) return;
-        setPlans(data);
-      })
-      .catch((err: any) => {
-        if (!isMounted) return;
-        setError(err?.message || 'Failed to load membership plans');
-      })
-      .finally(() => {
+    (async () => {
+      const cached = await loadCachedMembershipPlans();
+      if (cached?.data && isMounted) {
+        setPlans(cached.data);
+      }
+      setLoading(true);
+      try {
+        const data = await getMembershipPlans();
+        if (isMounted) {
+          setPlans(data);
+          void persistMembershipPlansCache(data);
+        }
+      } catch (err: any) {
+        if (isMounted) setError(err?.message || 'Failed to load membership plans');
+      } finally {
         if (isMounted) setLoading(false);
-      });
+      }
+    })();
 
     return () => {
       isMounted = false;

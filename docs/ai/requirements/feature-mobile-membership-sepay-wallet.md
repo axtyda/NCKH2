@@ -60,6 +60,7 @@ description: Clarify requirements for integrating Sepay payment gateway into mob
 - Auto-renewal can be enabled/disabled per membership, and successful auto-payments extend membership validity without manual user action.
 - All payment attempts and outcomes are logged with Sepay transaction references for audit and support.
 - No plaintext sensitive payment data is stored in our systems; only tokens or identifiers from Sepay are persisted.
+- The default SePay payment method used for membership checkout (e.g. QR vs card) is configurable via runtime config so operators can change it without code deployment.
 
 ## Constraints & Assumptions
 **What limitations do we need to work within?**
