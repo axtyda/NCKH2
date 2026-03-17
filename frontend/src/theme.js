@@ -4,12 +4,12 @@ import { createTheme } from '@mui/material/styles';
 // strings, not CSS variables. We mirror the values from design-tokens.css here.
 const theme = createTheme({
   typography: {
-    fontFamily: 'var(--font-primary)',
+    fontFamily: "'Public Sans', system-ui, sans-serif",
   },
   palette: {
     primary: {
       light: '#5BE49B',
-      main: '#00A76F',
+      main: '#00a76f',
       dark: '#007867',
     },
     secondary: {
