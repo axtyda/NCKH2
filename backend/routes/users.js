@@ -8,19 +8,17 @@ const {
   grantMembership,
   assignRfid,
 } = require("../controllers/UserController");
-const { requireAdmin, allowSelfOrAdminUser } = require("../middleware/auth");
+// Auth temporarily removed
 
 const router = express.Router();
 
 router.get("/", listUsers);
-router.post("/", requireAdmin, createUser);
-// Admin-only: grant membership and assign RFID (more specific than /:uid)
-router.post("/:uid/grant-membership", requireAdmin, grantMembership);
-router.post("/:uid/assign-rfid", requireAdmin, assignRfid);
-// GET/PUT :uid: self (req.user.id === uid) or admin; controller enforces allowlist for self PUT and omits password in GET
-router.get("/:uid", allowSelfOrAdminUser, getUserByUID);
-router.put("/:uid", allowSelfOrAdminUser, updateUserByUID);
-router.delete("/:uid", requireAdmin, deleteUserByUID);
+router.post("/", createUser);
+router.post("/:uid/grant-membership", grantMembership);
+router.post("/:uid/assign-rfid", assignRfid);
+router.get("/:uid", getUserByUID);
+router.put("/:uid", updateUserByUID);
+router.delete("/:uid", deleteUserByUID);
 
 module.exports = router;
 

@@ -297,6 +297,7 @@ const updateZone = async (req, res) => {
       if (updateData[key] !== undefined) lot.zones[zIndex][key] = updateData[key];
     });
     lot.zones[zIndex].lastUpdated = new Date();
+    lot.markModified('zones');
 
     await saveLotWithRetry(lot, (fresh) => {
       const fzIndex = (fresh.zones || []).findIndex(
@@ -309,6 +310,7 @@ const updateZone = async (req, res) => {
         if (updateData[key] !== undefined) fresh.zones[fzIndex][key] = updateData[key];
       });
       fresh.zones[fzIndex].lastUpdated = new Date();
+      fresh.markModified('zones');
     });
 
     const newZonePlain = toPlain(lot.zones[zIndex]);
@@ -354,8 +356,12 @@ const updateZoneLayout = async (req, res) => {
       return res.status(400).json({ message: result.reason });
 
     const oldLayoutPlain = toPlain(lot.zones[zIndex].mapLayout);
-    lot.zones[zIndex].mapLayout = result.mapLayout;
+    lot.zones[zIndex].mapLayout.row = result.mapLayout.row;
+    lot.zones[zIndex].mapLayout.column = result.mapLayout.column;
+    lot.zones[zIndex].mapLayout.layoutData = result.mapLayout.layoutData;
+    lot.zones[zIndex].mapLayout.slots = result.mapLayout.slots;
     lot.zones[zIndex].lastUpdated = new Date();
+    lot.markModified('zones');
 
     await saveLotWithRetry(lot, (fresh) => {
       const fzIndex = (fresh.zones || []).findIndex(
@@ -364,8 +370,12 @@ const updateZoneLayout = async (req, res) => {
           (z.zoneID && z.zoneID.toString() === zone_id)
       );
       if (fzIndex < 0) return;
-      fresh.zones[fzIndex].mapLayout = result.mapLayout;
+      fresh.zones[fzIndex].mapLayout.row = result.mapLayout.row;
+      fresh.zones[fzIndex].mapLayout.column = result.mapLayout.column;
+      fresh.zones[fzIndex].mapLayout.layoutData = result.mapLayout.layoutData;
+      fresh.zones[fzIndex].mapLayout.slots = result.mapLayout.slots;
       fresh.zones[fzIndex].lastUpdated = new Date();
+      fresh.markModified('zones');
     });
 
     const zoneIdEffective = effectiveZoneId(lot.zones[zIndex]) || zone_id;

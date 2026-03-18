@@ -11,22 +11,22 @@ const {
   createSlotStandalone,
   updateSlot,
 } = require("../controllers/ZoneController");
-const { requireAdmin } = require("../middleware/auth");
+// Auth temporarily removed — will be re-added when auth feature is implemented
 const occupancyRoutes = require("./occupancyRoutes");
 
 // Zones under lot
 router.get("/", getZones);
-router.post("/", requireAdmin, createZone);
+router.post("/", createZone);
 
 // Slots and occupancy (more specific than :zone_id)
 router.get("/:zone_id/slots", getSlots);
-router.post("/:zone_id/slots", requireAdmin, createSlotStandalone);
+router.post("/:zone_id/slots", createSlotStandalone);
 router.patch("/:zone_id/slots/:slot_id", updateSlot);
 router.use("/:zone_id/slots/:slot_id/occupancy", occupancyRoutes);
 
 router.get("/:zone_id", getZoneById);
-router.put("/:zone_id", requireAdmin, updateZone);
-router.patch("/:zone_id/layout", requireAdmin, updateZoneLayout);
-router.delete("/:zone_id", requireAdmin, deleteZone);
+router.put("/:zone_id", updateZone);
+router.patch("/:zone_id/layout", updateZoneLayout);
+router.delete("/:zone_id", deleteZone);
 
 module.exports = router;

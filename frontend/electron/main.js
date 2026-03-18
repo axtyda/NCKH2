@@ -15,6 +15,9 @@ function createWindow() {
     },
   });
 
+  // Mở toàn màn hình khi khởi động
+  mainWindow.maximize();
+
   ipcMain.handle('window:minimize', () => mainWindow.minimize());
   ipcMain.handle('window:maximize', () => mainWindow.maximize());
   ipcMain.handle('window:unmaximize', () => mainWindow.unmaximize());

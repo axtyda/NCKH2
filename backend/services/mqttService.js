@@ -98,20 +98,66 @@ async function handleMessage(topic, data) {
 
   switch (resource) {
     case "devices":
-      // devices/{device_id}/status -> update Device last_seen, optionally DeviceTelemetry
+      // devices/{device_id}/status -> auto-discover + update Device last_seen
       if (parts[2] === "status") {
         const Device = require("../models/Device");
         const DeviceTelemetry = require("../models/DeviceTelemetry");
         const deviceId = id;
-        await Device.findOneAndUpdate(
+        const now_ts = new Date();
+
+        // Extract device info from MQTT payload for identification
+        const deviceInfo = typeof data === "object" ? data : {};
+
+        // Upsert: if device doesn't exist, auto-create it with "discovered" status
+        const result = await Device.findOneAndUpdate(
           { device_id: deviceId },
           {
             $set: {
               "mqtt.last_message": typeof data === "object" ? JSON.stringify(data) : data,
-              "mqtt.last_seen_at": new Date(),
+              "mqtt.last_seen_at": now_ts,
             },
-          }
+            $setOnInsert: {
+              device_id: deviceId,
+              name: deviceInfo.name || "",
+              role: deviceInfo.role || "generic",
+              status: { type: "inactive" },
+              config: {
+                discovered: true,
+                firmware: deviceInfo.firmware || null,
+                mac: deviceInfo.mac || null,
+                ip: deviceInfo.ip || null,
+                device_type: deviceInfo.device_type || null,
+              },
+            },
+          },
+          { upsert: true, new: true, rawResult: true }
         );
+
+        const wasNewDevice = result.lastErrorObject?.upserted;
+
+        // Emit real-time device_status event for frontend
+        if (io) {
+          io.emit("device_status", {
+            device_id: deviceId,
+            online: true,
+            last_seen_at: now_ts,
+          });
+
+          // Emit device_discovered for brand-new devices
+          if (wasNewDevice) {
+            const newDevice = result.value?.toObject ? result.value.toObject() : result.value;
+            io.emit("device_discovered", {
+              device_id: deviceId,
+              name: deviceInfo.name || "",
+              firmware: deviceInfo.firmware || null,
+              mac: deviceInfo.mac || null,
+              ip: deviceInfo.ip || null,
+              device_type: deviceInfo.device_type || null,
+              discovered_at: now_ts,
+              device: newDevice,
+            });
+          }
+        }
         if (typeof data === "object" && data.metrics) {
           const now = Date.now();
           const last = deviceTelemetryLastStored.get(deviceId) ?? 0;
