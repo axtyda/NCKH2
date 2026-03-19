@@ -21,6 +21,7 @@ const connectDB = require("../mongodb");
 const TEST_ADMIN = {
   user_name: process.env.SEED_ADMIN_USER || "admin",
   password: process.env.SEED_ADMIN_PASSWORD || "admin123",
+  super_admin: true,  // ← ADD THIS
   profile: {
     full_name: process.env.SEED_ADMIN_FULL_NAME || "Test Admin",
     phone: Number(process.env.SEED_ADMIN_PHONE || "900000000"),

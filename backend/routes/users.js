@@ -12,7 +12,8 @@ const { requireAdmin, allowSelfOrAdminUser } = require("../middleware/auth");
 
 const router = express.Router();
 
-router.get("/", listUsers);
+// Listing all users is an admin-only operation (desktop admin tool).
+router.get("/", requireAdmin, listUsers);
 router.post("/", requireAdmin, createUser);
 // Admin-only: grant membership and assign RFID (more specific than /:uid)
 router.post("/:uid/grant-membership", requireAdmin, grantMembership);

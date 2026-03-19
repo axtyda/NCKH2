@@ -115,7 +115,7 @@ exports.loginAdmin = async (req, res) => {
       return res.status(500).json({ success: false, message: "Server misconfiguration" });
     }
     const token = jwt.sign(
-      { sub: admin.admin_id, role: "admin" },
+      { sub: admin.admin_id, role: "admin", super_admin: admin.super_admin },
       secret,
       { expiresIn: "1h", algorithm: "HS256" }
     );

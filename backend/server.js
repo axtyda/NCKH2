@@ -84,6 +84,8 @@ app.use("/SystemLog", authenticate, requireAdmin, SystemLogRoute);
 app.use("/api/memberships", authenticate, membershipRoutes);
 app.use("/api/non-memberships", authenticate, nonMembershipRoutes);
 app.use("/users", authenticate, userRoutes);
+// Alias for desktop admin app (kept for backward compatibility)
+app.use("/api/users", authenticate, userRoutes);
 // POST /api/admins/login is public; all other admin routes require auth
 app.use("/api/admins", authUnlessAdminLogin, adminRoutes);
 app.use("/api/lots/:lot_id/zones", authenticate, zoneRoutes);
