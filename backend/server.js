@@ -76,6 +76,7 @@ const paymentRoutes = require("./routes/paymentRoutes");
 const walletRoutes = require("./routes/walletRoutes");
 const configRoutes = require("./routes/configRoutes");
 const authRoutes = require("./routes/authRoutes");
+const settingsRoutes = require("./routes/settingsRoutes");
 
 // Public user auth endpoints (mobile app)
 app.use("/api/auth", authRoutes);
@@ -94,6 +95,7 @@ app.use("/api/kiosks", authenticate, kioskRoutes);
 app.use("/api/guidance", authenticate, guidanceRoutes);
 app.use("/api/sessions", sessionRateLimiter, authenticate, memberHistoryGuard, sessionRoutes);
 app.use("/api/config", authenticate, requireAdmin, configRoutes);
+app.use("/api/settings", authenticate, settingsRoutes);
 app.use("/api/payments", paymentRoutes);
 app.use("/api/mobile/wallet", authenticate, walletRoutes);
 

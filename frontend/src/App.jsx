@@ -1,17 +1,30 @@
 import { useState } from 'react';
+import { HashRouter, Routes, Route, useLocation, useNavigate } from 'react-router-dom';
 import TitleBar from './components/layout/TitleBar';
 import { Button } from './components/ui/Button';
 import { CheckboxDemo } from './pages/CheckboxDemo';
 import { RadioDemo } from './pages/RadioDemo';
+import SettingsPage from './pages/SettingsPage';
+import { SETTINGS_ROUTE } from './constants/routes';
 import logoSvg from './assets/Logo_Dai_hoc_Can_Tho.svg';
 
 const apiBaseUrl = import.meta.env.VITE_API_URL || 'http://localhost:3000';
 
 function App() {
+  return (
+    <HashRouter>
+      <AppShell />
+    </HashRouter>
+  );
+}
+
+function AppShell() {
   const [health, setHealth] = useState({ status: null, error: null });
   const [loading, setLoading] = useState(false);
   const [showCheckboxDemo, setShowCheckboxDemo] = useState(false);
   const [showRadioDemo, setShowRadioDemo] = useState(false);
+  const navigate = useNavigate();
+  const location = useLocation();
 
   async function checkHealth() {
     setLoading(true);
@@ -109,11 +122,29 @@ function App() {
     );
   }
 
+  function handleOpenSettings() {
+    if (!SETTINGS_ROUTE) {
+      console.warn('Settings route is unavailable');
+      return;
+    }
+    if (location.pathname === SETTINGS_ROUTE) return;
+    navigate(SETTINGS_ROUTE);
+  }
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh', height: '100vh' }}>
-      <TitleBar title="Parking Lot — Frontend" logo={logoSvg} />
+      <TitleBar
+        title="Parking Lot — Frontend"
+        logo={logoSvg}
+        onOpenSettings={handleOpenSettings}
+        settingsRoute={SETTINGS_ROUTE}
+        isSettingsActive={location.pathname === SETTINGS_ROUTE}
+      />
       <main style={{ flex: 1, minHeight: 0, height: '100%', padding: 'var(--grid-sm)' }}>
-        {renderMainContent()}
+        <Routes>
+          <Route path={SETTINGS_ROUTE} element={<SettingsPage />} />
+          <Route path="*" element={renderMainContent()} />
+        </Routes>
       </main>
     </div>
   );

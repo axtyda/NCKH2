@@ -39,9 +39,10 @@ const MembershipPlanSchema = new Schema(
   { _id: false }
 );
 
-/** v1: notification toggles only; theme/language are local-only on mobile. */
+/** v1: notification toggles and theme preference. */
 const PreferencesSchema = new Schema(
   {
+    theme: { type: String, enum: ["light", "dark", "system"], default: "system" },
     notify_session_start: { type: Boolean, default: true },
     notify_session_end: { type: Boolean, default: true },
     notify_membership_expiry: { type: Boolean, default: true },

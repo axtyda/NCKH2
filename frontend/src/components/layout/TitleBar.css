@@ -9,7 +9,9 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .title-bar__btn {
-    transition: none;
+    transition:
+      background-color 120ms ease,
+      color 120ms ease;
   }
 }
 .title-bar__btn:focus-visible {
@@ -18,4 +20,70 @@
 }
 .title-bar__btn--close:focus-visible {
   outline-color: var(--color-error-main);
+}
+
+.title-bar__settings-label {
+  display: inline-block;
+  font-family: var(--font-primary);
+  font-size: 0.875rem;
+  line-height: 1;
+  max-width: 0;
+  opacity: 0;
+  transform: translateX(-6px);
+  overflow: hidden;
+  white-space: nowrap;
+  transition:
+    max-width 180ms ease,
+    opacity 160ms ease,
+    transform 180ms ease;
+}
+
+.title-bar__settings-icon-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transform-origin: center;
+  transition:
+    transform 180ms ease,
+    color 150ms ease;
+}
+
+.title-bar__settings-btn:not(:disabled):hover,
+.title-bar__settings-btn:not(:disabled):focus-visible {
+  background: var(--color-grey-700);
+  color: var(--color-grey-100) !important;
+}
+
+.title-bar__settings-btn:not(:disabled):hover .title-bar__settings-label,
+.title-bar__settings-btn:not(:disabled):focus-visible .title-bar__settings-label {
+  max-width: 120px;
+  opacity: 1;
+  transform: translateX(0);
+}
+
+.title-bar__settings-btn:not(:disabled):hover .title-bar__settings-icon-wrap,
+.title-bar__settings-btn:not(:disabled):focus-visible .title-bar__settings-icon-wrap {
+  transform: rotate(18deg) scale(1.03);
+}
+
+.title-bar__settings-btn--active {
+  color: var(--color-grey-100) !important;
+}
+
+@media (max-width: 768px) {
+  .title-bar__settings-label {
+    max-width: 0 !important;
+    opacity: 0 !important;
+    transform: translateX(-6px) !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .title-bar__settings-label,
+  .title-bar__settings-icon-wrap {
+    transition:
+      max-width 120ms ease,
+      opacity 120ms ease,
+      transform 120ms ease;
+  }
 }

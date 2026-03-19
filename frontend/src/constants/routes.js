@@ -1,0 +1,2 @@
+export const SETTINGS_ROUTE = '/settings';
+

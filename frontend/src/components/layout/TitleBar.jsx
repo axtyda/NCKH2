@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
   List,
   CaretRight,
@@ -7,7 +7,7 @@ import {
   CornersOut,
   CornersIn,
   X,
-  Placeholder,
+  GearSix,
 } from '@phosphor-icons/react';
 import './TitleBar.css';
 
@@ -22,11 +22,17 @@ function TitleBar({
   logo,
   menuExpanded: controlledMenuExpanded,
   onMenuToggle,
+  onOpenSettings,
+  settingsRoute,
+  isSettingsActive = false,
+  settingsLabel = 'Settings',
 }) {
   const [menuExpanded, setMenuExpanded] = useState(controlledMenuExpanded ?? false);
   const [isMaximized, setIsMaximized] = useState(false);
 
   const expanded = controlledMenuExpanded ?? menuExpanded;
+  const hasLoggedMissingSettings = useRef(false);
+  const settingsAvailable = typeof onOpenSettings === 'function' && Boolean(settingsRoute);
 
   useEffect(() => {
     if (!hasElectron) return;
@@ -44,6 +50,13 @@ function TitleBar({
       if (typeof cleanup === 'function') cleanup();
     };
   }, []);
+
+  useEffect(() => {
+    if (!settingsAvailable && !hasLoggedMissingSettings.current) {
+      console.warn('Settings entry is unavailable: route or handler is missing');
+      hasLoggedMissingSettings.current = true;
+    }
+  }, [settingsAvailable]);
 
   function handleMenuClick() {
     const next = !expanded;
@@ -64,6 +77,12 @@ function TitleBar({
 
   function handleClose() {
     if (hasElectron) window.electronWindow.close();
+  }
+
+  function handleSettingsClick() {
+    if (!settingsAvailable) return;
+    if (isSettingsActive) return;
+    onOpenSettings();
   }
 
   return (
@@ -153,36 +172,43 @@ function TitleBar({
         {title}
       </div>
 
-      {/* Right: placeholder + window controls (only when in Electron) — full height per wireframe */}
-      {hasElectron && (
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'stretch',
-            height: '100%',
-            WebkitAppRegion: 'no-drag',
-            appRegion: 'no-drag',
-          }}
-        >
-          <PlaceholderButton />
-          <WindowControlButton
-            onClick={handleMinimize}
-            ariaLabel="Minimize"
-            icon={Minus}
-          />
-          <WindowControlButton
-            onClick={handleMaximize}
-            ariaLabel={isMaximized ? 'Restore' : 'Maximize'}
-            icon={isMaximized ? CornersIn : CornersOut}
-          />
-          <WindowControlButton
-            onClick={handleClose}
-            ariaLabel="Close"
-            icon={X}
-            closeButton
-          />
-        </div>
-      )}
+      {/* Right: settings entry + window controls */}
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'stretch',
+          height: '100%',
+          WebkitAppRegion: 'no-drag',
+          appRegion: 'no-drag',
+        }}
+      >
+        <SettingsEntryButton
+          onClick={handleSettingsClick}
+          isActive={isSettingsActive}
+          disabled={!settingsAvailable}
+          label={settingsLabel}
+        />
+        {hasElectron && (
+          <>
+            <WindowControlButton
+              onClick={handleMinimize}
+              ariaLabel="Minimize"
+              icon={Minus}
+            />
+            <WindowControlButton
+              onClick={handleMaximize}
+              ariaLabel={isMaximized ? 'Restore' : 'Maximize'}
+              icon={isMaximized ? CornersIn : CornersOut}
+            />
+            <WindowControlButton
+              onClick={handleClose}
+              ariaLabel="Close"
+              icon={X}
+              closeButton
+            />
+          </>
+        )}
+      </div>
     </header>
   );
 }
@@ -203,19 +229,33 @@ const btnStyle = {
   boxSizing: 'border-box',
 };
 
-function PlaceholderButton() {
+function SettingsEntryButton({ onClick, isActive, disabled, label }) {
+  const title = disabled ? 'Settings unavailable' : 'Open settings';
   return (
-    <div
-      role="presentation"
-      className="title-bar__btn"
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      aria-current={isActive ? 'page' : undefined}
+      disabled={disabled}
+      className={`title-bar__btn title-bar__settings-btn ${isActive ? 'title-bar__settings-btn--active' : ''}`}
       style={{
         ...btnStyle,
-        cursor: 'default',
+        width: 'auto',
+        minWidth: 'var(--grid-sm)',
+        padding: '0 10px',
+        gap: 'calc(var(--grid-xs) / 6)',
+        color: isActive ? 'var(--color-grey-100)' : 'var(--color-grey-400)',
+        cursor: disabled ? 'not-allowed' : 'pointer',
+        opacity: disabled ? 0.7 : 1,
       }}
-      title="Placeholder"
+      title={title}
     >
-      <Placeholder size={ICON_MD} weight="regular" style={{ display: 'block' }} />
-    </div>
+      <span className="title-bar__settings-icon-wrap" aria-hidden="true">
+        <GearSix size={ICON_MD} weight={isActive ? 'fill' : 'regular'} style={{ display: 'block' }} />
+      </span>
+      <span className="title-bar__settings-label">{label}</span>
+    </button>
   );
 }
 
