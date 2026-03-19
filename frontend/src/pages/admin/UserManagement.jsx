@@ -11,33 +11,27 @@ import {
   Tab,
   Tabs,
   CardContent,
-  CardActions
-} from '@mui/material';
-import {
-  DataGrid,
+  CardActions,
   Dialog,
   TextField,
-  Select,
-  Card
-} from '../../components/ui';
+  Card,
+  MenuItem
+} from '@mui/material';
+import { DataGrid } from '@mui/x-data-grid';
+import { Users, Plus } from '@phosphor-icons/react';
 import {
   Edit as EditIcon,
   Delete as DeleteIcon,
-  Add as AddIcon,
   Visibility as VisibilityIcon
 } from '@mui/icons-material';
 import userService from '../../services/userService';
 import adminService from '../../services/adminService';
 
+// Membership options might be updated later if dynamic, hardcoded for now
 const membershipPlans = [
   { value: 'basic', label: 'Basic' },
   { value: 'premium', label: 'Premium' },
   { value: 'vip', label: 'VIP' }
-];
-
-const userStatuses = [
-  { value: 'active', label: 'Active' },
-  { value: 'inactive', label: 'Inactive' }
 ];
 
 export default function UserManagement() {
@@ -67,7 +61,6 @@ export default function UserManagement() {
   const [userFilterMembership, setUserFilterMembership] = useState('all');
 
   const [adminSearchText, setAdminSearchText] = useState('');
-  const [adminFilterSuper, setAdminFilterSuper] = useState('all');
 
   const [viewDialogOpen, setViewDialogOpen] = useState(false);
   const [viewDialogData, setViewDialogData] = useState(null); // { type: 'user' | 'admin', data: obj }
@@ -135,16 +128,16 @@ export default function UserManagement() {
   });
 
   const filteredAdmins = admins.filter(a => {
+    // Hide super admins from the grid completely
+    if (a.super_admin) return false;
+
     const searchLower = adminSearchText.toLowerCase();
     const textMatch = 
       (a.profile?.full_name || '').toLowerCase().includes(searchLower) ||
       (a.profile?.email || '').toLowerCase().includes(searchLower) ||
       (a.user_name || '').toLowerCase().includes(searchLower);
 
-    const superAdminFlag = a.super_admin ? 'true' : 'false';
-    const superMatch = adminFilterSuper === 'all' || superAdminFlag === adminFilterSuper;
-
-    return textMatch && superMatch;
+    return textMatch;
   });
 
   // --- User Handlers ---
@@ -168,10 +161,10 @@ export default function UserManagement() {
   };
 
   const handleDeleteUser = async (userId) => {
-    if (window.confirm('Are you sure you want to delete this user?')) {
+    if (window.confirm('Bạn có chắc chắn muốn xóa người dùng này không?')) {
       try {
         await userService.deleteUser(userId);
-        setSnackbar({ open: true, message: 'User deleted successfully', severity: 'success' });
+        setSnackbar({ open: true, message: 'Xóa người dùng thành công', severity: 'success' });
         fetchUsers();
       } catch (error) {
         setSnackbar({ open: true, message: error.message, severity: 'error' });
@@ -192,10 +185,10 @@ export default function UserManagement() {
 
       if (dialogMode === 'create') {
         await userService.createUser(userData);
-        setSnackbar({ open: true, message: 'User created successfully', severity: 'success' });
+        setSnackbar({ open: true, message: 'Thêm người dùng thành công', severity: 'success' });
       } else {
         await userService.updateUser(currentUser.user_id, userData);
-        setSnackbar({ open: true, message: 'User updated successfully', severity: 'success' });
+        setSnackbar({ open: true, message: 'Cập nhật người dùng thành công', severity: 'success' });
       }
       setDialogOpen(false);
       fetchUsers();
@@ -229,13 +222,13 @@ export default function UserManagement() {
   const handleDeleteAdmin = async (adminId) => {
     // Prevent self-deletion
     if (adminId === adminUser?.admin_id) {
-      setSnackbar({ open: true, message: "You cannot delete yourself", severity: 'error' });
+      setSnackbar({ open: true, message: "Bạn không thể tự xóa chính mình", severity: 'error' });
       return;
     }
-    if (window.confirm('Are you sure you want to delete this admin?')) {
+    if (window.confirm('Bạn có chắc chắn muốn xóa quản trị viên này không?')) {
       try {
         await adminService.deleteAdmin(adminId);
-        setSnackbar({ open: true, message: 'Admin deleted successfully', severity: 'success' });
+        setSnackbar({ open: true, message: 'Xóa quản trị viên thành công', severity: 'success' });
         fetchAdmins();
       } catch (error) {
         setSnackbar({ open: true, message: error.message, severity: 'error' });
@@ -245,10 +238,10 @@ export default function UserManagement() {
 
   const handleSaveAdmin = async (adminDataRaw) => {
     try {
-      // transform string super_admin back to boolean
+      // Force super_admin to false for any created/edited admin 
       const adminData = {
         ...adminDataRaw,
-        super_admin: adminDataRaw.super_admin === 'true'
+        super_admin: false
       };
       
       // if editing and password is empty, remove it so it doesn't get updated to blank
@@ -258,10 +251,10 @@ export default function UserManagement() {
 
       if (adminDialogMode === 'create') {
         await adminService.createAdmin(adminData);
-        setSnackbar({ open: true, message: 'Admin created successfully', severity: 'success' });
+        setSnackbar({ open: true, message: 'Thêm quản trị viên thành công', severity: 'success' });
       } else {
         await adminService.updateAdmin(currentAdmin.admin_id, adminData);
-        setSnackbar({ open: true, message: 'Admin updated successfully', severity: 'success' });
+        setSnackbar({ open: true, message: 'Cập nhật quản trị viên thành công', severity: 'success' });
         
         // if self-updating, sync current user to localStorage (to refresh super_admin state if needed)
         if (currentAdmin.admin_id === adminUser.admin_id) {
@@ -279,10 +272,10 @@ export default function UserManagement() {
 
   // --- Columns Definition ---
   const userColumns = [
-    { field: 'profile_full_name', headerName: 'Full Name', width: 200,
+    { field: 'profile_full_name', headerName: 'Họ và tên', width: 200,
       renderCell: (params) => params.row.profile?.full_name || ''
     },
-    { field: 'rfid_cards', headerName: 'RFID Cards', width: 250,
+    { field: 'rfid_cards', headerName: 'Thẻ RFID', width: 250,
       renderCell: (params) => (
         <Box>
           {params.value && params.value.map((card, index) => (
@@ -291,28 +284,28 @@ export default function UserManagement() {
         </Box>
       )
     },
-    { field: 'membership_plan', headerName: 'Membership', width: 150,
+    { field: 'membership_plan', headerName: 'Trạng thái thẻ', width: 150,
       renderCell: (params) => {
         const hasPlan = params.value?.status === 'yes';
         return (
           <Chip 
-            label={hasPlan ? 'Active' : 'None'} 
+            label={hasPlan ? 'Hoạt động' : 'Không có'} 
             color={hasPlan ? 'primary' : 'default'} 
             size="small" 
           />
         );
       }
     },
-    { field: 'actions', headerName: 'Actions', width: 150,
+    { field: 'actions', headerName: 'Hành động', width: 150,
       renderCell: (params) => (
         <Box>
-          <IconButton size="small" onClick={() => handleOpenView('user', params.row)} title="View details" color="info">
+          <IconButton size="small" onClick={() => handleOpenView('user', params.row)} title="Xem chi tiết" color="info">
             <VisibilityIcon />
           </IconButton>
-          <IconButton size="small" onClick={() => handleEditUser(params.row)} title="Edit user">
+          <IconButton size="small" onClick={() => handleEditUser(params.row)} title="Chỉnh sửa">
             <EditIcon />
           </IconButton>
-          <IconButton size="small" onClick={() => handleDeleteUser(params.row.user_id)} title="Delete user" color="error">
+          <IconButton size="small" onClick={() => handleDeleteUser(params.row.user_id)} title="Xóa" color="error">
             <DeleteIcon />
           </IconButton>
         </Box>
@@ -321,31 +314,22 @@ export default function UserManagement() {
   ];
 
   const adminColumns = [
-    { field: 'profile_full_name', headerName: 'Full Name', width: 250,
+    { field: 'profile_full_name', headerName: 'Họ và tên', width: 250,
       renderCell: (params) => params.row.profile?.full_name || ''
     },
-    { field: 'super_admin', headerName: 'Super Admin', width: 150,
-      renderCell: (params) => (
-        <Chip 
-          label={params.value ? 'Yes' : 'No'} 
-          color={params.value ? 'secondary' : 'default'} 
-          size="small" 
-        />
-      )
-    },
-    { field: 'actions', headerName: 'Actions', width: 150,
+    { field: 'actions', headerName: 'Hành động', width: 150,
       renderCell: (params) => (
         <Box>
-          <IconButton size="small" onClick={() => handleOpenView('admin', params.row)} title="View details" color="info">
+          <IconButton size="small" onClick={() => handleOpenView('admin', params.row)} title="Xem chi tiết" color="info">
             <VisibilityIcon />
           </IconButton>
-          <IconButton size="small" onClick={() => handleEditAdmin(params.row)} title="Edit admin">
+          <IconButton size="small" onClick={() => handleEditAdmin(params.row)} title="Chỉnh sửa">
             <EditIcon />
           </IconButton>
           <IconButton 
             size="small" 
             onClick={() => handleDeleteAdmin(params.row.admin_id)} 
-            title="Delete admin" 
+            title="Xóa" 
             color="error"
             disabled={params.row.admin_id === adminUser?.admin_id}
           >
@@ -364,123 +348,131 @@ export default function UserManagement() {
   };
 
   return (
-    <Box sx={{ p: 3 }}>
-      <Typography variant="h4" gutterBottom>
-        User Management
-      </Typography>
+    <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+      {/* Header */}
+      <Box sx={{ px: 3, py: 2, borderBottom: '1px solid', borderColor: 'grey.300', backgroundColor: '#FFFFFF', display: 'flex', alignItems: 'center', gap: 2 }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, color: 'primary.main' }}>
+          <Users size={28} weight="fill" />
+          <Typography variant="h5" fontWeight={700} fontFamily="var(--font-primary)">
+            Quản lý Người dùng
+          </Typography>
+        </Box>
+        <Box sx={{ flex: 1 }} />
+        {tabValue === 0 && (
+          <Button
+            variant="contained"
+            startIcon={<Plus size={18} weight="bold" />}
+            onClick={handleCreateUser}
+            sx={{ textTransform: 'none' }}
+          >
+            Thêm người dùng
+          </Button>
+        )}
+        {tabValue === 1 && adminUser?.super_admin && (
+          <Button
+            variant="contained"
+            startIcon={<Plus size={18} weight="bold" />}
+            onClick={handleCreateAdmin}
+            sx={{ textTransform: 'none' }}
+          >
+            Thêm quản trị viên
+          </Button>
+        )}
+      </Box>
 
-      <Box sx={{ borderBottom: 1, borderColor: 'divider', mb: 3 }}>
+      {/* Tabs */}
+      <Box sx={{ borderBottom: 1, borderColor: 'divider', backgroundColor: '#fff', px: 3 }}>
         <Tabs value={tabValue} onChange={handleTabChange}>
-          <Tab label="Users" />
+          <Tab label="Người dùng (Khách hàng)" />
           {adminUser?.super_admin && (
-            <Tab label="Admins" />
+            <Tab label="Quản trị viên" />
           )}
         </Tabs>
       </Box>
 
-      {/* USERS TAB */}
-      {tabValue === 0 && (
-        <Card>
-          <CardContent>
-            <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 2 }}>
-              <Typography variant="h6">Users</Typography>
-              <Button variant="contained" startIcon={<AddIcon />} onClick={handleCreateUser}>
-                Add User
-              </Button>
-            </Box>
+      {/* Content */}
+      <Box sx={{ flex: 1, overflow: 'auto', p: 3, backgroundColor: '#FAFBFC' }}>
+        {/* USERS TAB */}
+        {tabValue === 0 && (
+          <Card sx={{ border: '1px solid', borderColor: 'grey.200', boxShadow: 'none' }}>
+            <CardContent>
+              <Box sx={{ display: 'flex', gap: 2, mb: 3 }}>
+                <Box sx={{ width: 320 }}>
+                  <TextField 
+                    label="Tìm kiếm Tên, Email, SĐT..." 
+                    value={userSearchText} 
+                    onChange={(e) => setUserSearchText(e.target.value)} 
+                    fullWidth
+                    size="small"
+                  />
+                </Box>
+                <Box sx={{ width: 220 }}>
+                  <TextField select
+                    label="Gói thẻ" 
+                    value={userFilterMembership} 
+                    onChange={(e) => setUserFilterMembership(e.target.value)}
+                    fullWidth
+                    size="small"
+                  >
+                    <MenuItem value="all">Tất cả</MenuItem>
+                    <MenuItem value="active">Hoạt động</MenuItem>
+                    <MenuItem value="none">Không có</MenuItem>
+                  </TextField>
+                </Box>
+              </Box>
 
-            <Box sx={{ display: 'flex', gap: 2, mb: 2 }}>
-              <Box sx={{ width: 300 }}>
-                <TextField 
-                  label="Search Name, Email, Phone..." 
-                  value={userSearchText} 
-                  onChange={(e) => setUserSearchText(e.target.value)} 
-                  fullWidth
+              <Box sx={{ height: 500, width: '100%' }}>
+                <DataGrid
+                  rows={filteredUsers}
+                  columns={userColumns}
+                  loading={loading}
+                  pageSize={10}
+                  getRowId={(row) => row.user_id}
+                  onRowSelectionModelChange={(newSelection) => setSelectedUsers(newSelection)}
+                  disableSelectionOnClick
                 />
               </Box>
-              <Box sx={{ width: 200 }}>
-                <Select 
-                  label="Membership" 
-                  value={userFilterMembership} 
-                  onChange={(e) => setUserFilterMembership(e.target.value)}
-                  options={[
-                    { value: 'all', label: 'All Memberships' },
-                    { value: 'active', label: 'Active' },
-                    { value: 'none', label: 'None' }
-                  ]}
-                  fullWidth
+            </CardContent>
+          </Card>
+        )}
+
+        {/* ADMINS TAB */}
+        {tabValue === 1 && adminUser?.super_admin && (
+          <Card sx={{ border: '1px solid', borderColor: 'grey.200', boxShadow: 'none' }}>
+            <CardContent>
+              <Box sx={{ display: 'flex', gap: 2, mb: 3 }}>
+                <Box sx={{ width: 320 }}>
+                  <TextField 
+                    label="Tìm kiếm Tên, Email, Username..." 
+                    value={adminSearchText} 
+                    onChange={(e) => setAdminSearchText(e.target.value)} 
+                    fullWidth
+                    size="small"
+                  />
+                </Box>
+              </Box>
+
+              <Box sx={{ height: 500, width: '100%' }}>
+                <DataGrid
+                  rows={filteredAdmins}
+                  columns={adminColumns}
+                  loading={adminLoading}
+                  pageSize={10}
+                  getRowId={(row) => row.admin_id}
+                  onRowSelectionModelChange={(newSelection) => setSelectedAdmins(newSelection)}
+                  disableSelectionOnClick
                 />
               </Box>
-            </Box>
-
-            <Box sx={{ height: 500, width: '100%' }}>
-              <DataGrid
-                rows={filteredUsers}
-                columns={userColumns}
-                loading={loading}
-                pageSize={10}
-                getRowId={(row) => row.user_id}
-                onRowSelectionModelChange={(newSelection) => setSelectedUsers(newSelection)}
-              />
-            </Box>
-          </CardContent>
-        </Card>
-      )}
-
-      {/* ADMINS TAB */}
-      {tabValue === 1 && adminUser?.super_admin && (
-        <Card>
-          <CardContent>
-            <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 2 }}>
-              <Typography variant="h6">Admins</Typography>
-              <Button variant="contained" startIcon={<AddIcon />} onClick={handleCreateAdmin}>
-                Add Admin
-              </Button>
-            </Box>
-
-            <Box sx={{ display: 'flex', gap: 2, mb: 2 }}>
-              <Box sx={{ width: 300 }}>
-                <TextField 
-                  label="Search Name, Email, Username..." 
-                  value={adminSearchText} 
-                  onChange={(e) => setAdminSearchText(e.target.value)} 
-                  fullWidth
-                />
-              </Box>
-              <Box sx={{ width: 200 }}>
-                <Select 
-                  label="Super Admin Filter" 
-                  value={adminFilterSuper} 
-                  onChange={(e) => setAdminFilterSuper(e.target.value)}
-                  options={[
-                    { value: 'all', label: 'All Admins' },
-                    { value: 'true', label: 'Super Admin' },
-                    { value: 'false', label: 'Regular Admin' }
-                  ]}
-                  fullWidth
-                />
-              </Box>
-            </Box>
-
-            <Box sx={{ height: 500, width: '100%' }}>
-              <DataGrid
-                rows={filteredAdmins}
-                columns={adminColumns}
-                loading={adminLoading}
-                pageSize={10}
-                getRowId={(row) => row.admin_id}
-                onRowSelectionModelChange={(newSelection) => setSelectedAdmins(newSelection)}
-              />
-            </Box>
-          </CardContent>
-        </Card>
-      )}
+            </CardContent>
+          </Card>
+        )}
+      </Box>
 
       {/* User Create/Edit Dialog */}
       <Dialog
         open={dialogOpen}
         onClose={() => setDialogOpen(false)}
-        title={dialogMode === 'create' ? 'Create User' : 'Edit User'}
+        title={dialogMode === 'create' ? 'Thêm Người dùng' : 'Cập nhật Người dùng'}
         maxWidth="md"
       >
         <UserForm user={currentUser} onSave={handleSaveUser} onCancel={() => setDialogOpen(false)} isEdit={dialogMode === 'edit'} />
@@ -490,7 +482,7 @@ export default function UserManagement() {
       <Dialog
         open={adminDialogOpen}
         onClose={() => setAdminDialogOpen(false)}
-        title={adminDialogMode === 'create' ? 'Create Admin' : 'Edit Admin'}
+        title={adminDialogMode === 'create' ? 'Thêm Quản trị viên' : 'Cập nhật Quản trị viên'}
         maxWidth="md"
       >
         <AdminForm admin={currentAdmin} onSave={handleSaveAdmin} onCancel={() => setAdminDialogOpen(false)} isEdit={adminDialogMode === 'edit'} />
@@ -520,36 +512,39 @@ function DetailsViewDialog({ open, onClose, data }) {
   const isUser = data.type === 'user';
   
   return (
-    <Dialog open={open} onClose={onClose} title={isUser ? 'User Details' : 'Admin Details'} maxWidth="sm">
-      <Box sx={{ p: 2, minWidth: 400 }}>
-        <Typography variant="subtitle2" sx={{ mb: 1, color: 'text.secondary', fontWeight: 'bold' }}>
-          Account Info
+    <Dialog open={open} onClose={onClose} title={isUser ? 'Chi tiết Người dùng' : 'Chi tiết Quản trị viên'} maxWidth="sm">
+      <Box sx={{ p: 4, minWidth: 400 }}>
+        <Typography variant="h6" sx={{ mb: 2, borderBottom: '1px solid #ccc', pb: 1 }}>
+          {isUser ? 'Chi tiết Người dùng' : 'Chi tiết Quản trị viên'}
         </Typography>
-        <Typography><strong>ID:</strong> {isUser ? item.user_id : item.admin_id}</Typography>
-        <Typography sx={{ mb: 2 }}><strong>Username:</strong> {item.user_name}</Typography>
-        {!isUser && <Typography sx={{ mb: 2 }}><strong>Super Admin:</strong> {item.super_admin ? 'Yes' : 'No'}</Typography>}
 
         <Typography variant="subtitle2" sx={{ mb: 1, color: 'text.secondary', fontWeight: 'bold' }}>
-          Profile
+          Thông tin Tài khoản
         </Typography>
-        <Typography><strong>Full Name:</strong> {item.profile?.full_name}</Typography>
+        <Typography><strong>ID:</strong> {isUser ? item.user_id : item.admin_id}</Typography>
+        <Typography sx={{ mb: 2 }}><strong>Tên đăng nhập:</strong> {item.user_name || 'Không có'}</Typography>
+
+        <Typography variant="subtitle2" sx={{ mb: 1, color: 'text.secondary', fontWeight: 'bold' }}>
+          Hồ sơ Khách hàng
+        </Typography>
+        <Typography><strong>Họ và tên:</strong> {item.profile?.full_name}</Typography>
         <Typography><strong>Email:</strong> {item.profile?.email}</Typography>
-        <Typography><strong>Phone:</strong> {item.profile?.phone}</Typography>
-        <Typography><strong>Sex:</strong> {item.profile?.sex}</Typography>
-        <Typography sx={{ mb: 2 }}><strong>Address:</strong> {item.profile?.address}</Typography>
+        <Typography><strong>Số điện thoại:</strong> {item.profile?.phone}</Typography>
+        <Typography><strong>Giới tính:</strong> {item.profile?.sex === 'male' ? 'Nam' : 'Nữ'}</Typography>
+        <Typography sx={{ mb: 2 }}><strong>Địa chỉ:</strong> {item.profile?.address}</Typography>
         
         {isUser && (
           <>
             <Typography variant="subtitle2" sx={{ mb: 1, mt: 2, color: 'text.secondary', fontWeight: 'bold' }}>
-              Membership & Cards
+              Quyền lợi \& Thẻ
             </Typography>
-            <Typography><strong>Membership Status:</strong> {item.membership_plan?.status === 'yes' ? 'Active' : 'None'}</Typography>
-            <Typography><strong>RFID Cards:</strong> {item.rfid_cards?.join(', ') || 'No cards'}</Typography>
+            <Typography><strong>Trạng thái Gói thẻ:</strong> {item.membership_plan?.status === 'yes' ? 'Hoạt động' : 'Không có'}</Typography>
+            <Typography><strong>Thẻ RFID sở hữu:</strong> {item.rfid_cards?.join(', ') || 'Chưa đăng ký'}</Typography>
           </>
         )}
       </Box>
-      <CardActions sx={{ mt: 2, justifyContent: 'flex-end' }}>
-        <Button onClick={onClose} variant="contained">Close</Button>
+      <CardActions sx={{ mt: 2, justifyContent: 'flex-end', px: 4, pb: 4 }}>
+        <Button onClick={onClose} variant="contained" color="primary">Đóng</Button>
       </CardActions>
     </Dialog>
   );
@@ -569,41 +564,47 @@ function UserForm({ user, onSave, onCancel, isEdit }) {
   };
 
   return (
-    <Box component="form" onSubmit={handleSubmit} sx={{ mt: 2 }}>
+    <Box component="form" onSubmit={handleSubmit} sx={{ mt: 2, p: 3 }}>
+      <Typography variant="h6" sx={{ mb: 2 }}>{isEdit ? 'Cập nhật Người dùng' : 'Thêm Người dùng'}</Typography>
+      
       <Typography variant="subtitle2" sx={{ mb: 2, color: 'text.secondary', fontWeight: 'bold' }}>
-        Account
+        Tài khoản truy cập
       </Typography>
       <Grid container spacing={2} sx={{ mb: 3 }}>
         <Grid item xs={12} sm={6}>
           <TextField
-            label="Username (optional)"
+            label="Tên đăng nhập (Tùy chọn)"
             value={formData.user_name || ''}
             onChange={(e) => handleChange('user_name', e.target.value)}
             fullWidth
+            size="small"
           />
         </Grid>
         <Grid item xs={12} sm={6}>
           <TextField
-            label={isEdit ? "Password (leave blank to keep)" : "Password"}
+            label={isEdit ? "Mật khẩu (Để trống nếu không đổi)" : "Mật khẩu"}
             type="password"
             value={formData.password || ''}
             onChange={(e) => handleChange('password', e.target.value)}
             fullWidth
             required={!isEdit}
+            size="small"
           />
         </Grid>
       </Grid>
+      
       <Typography variant="subtitle2" sx={{ mb: 2, color: 'text.secondary', fontWeight: 'bold' }}>
-        Profile
+        Hồ sơ cá nhân
       </Typography>
       <Grid container spacing={2}>
         <Grid item xs={12} sm={6}>
           <TextField
-            label="Full Name"
+            label="Họ và tên"
             value={formData.profile?.full_name || ''}
             onChange={(e) => handleChange('profile', { ...formData.profile, full_name: e.target.value })}
             fullWidth
             required
+            size="small"
           />
         </Grid>
         <Grid item xs={12} sm={6}>
@@ -614,42 +615,48 @@ function UserForm({ user, onSave, onCancel, isEdit }) {
             onChange={(e) => handleChange('profile', { ...formData.profile, email: e.target.value })}
             fullWidth
             required
+            size="small"
           />
         </Grid>
         <Grid item xs={12} sm={6}>
           <TextField
-            label="Phone"
+            label="Số điện thoại"
             value={formData.profile?.phone || ''}
             onChange={(e) => handleChange('profile', { ...formData.profile, phone: e.target.value })}
             fullWidth
             required
+            size="small"
           />
         </Grid>
         <Grid item xs={12} sm={6}>
-          <Select
-            label="Sex"
+          <TextField select
+            label="Giới tính"
             value={formData.profile?.sex || 'male'}
             onChange={(e) => handleChange('profile', { ...formData.profile, sex: e.target.value })}
-            options={[{ value: 'male', label: 'Male' }, { value: 'female', label: 'Female' }]}
             fullWidth
-          />
+            size="small"
+          >
+            <MenuItem value="male">Nam</MenuItem>
+            <MenuItem value="female">Nữ</MenuItem>
+          </TextField>
         </Grid>
         <Grid item xs={12}>
           <TextField
-            label="Address"
+            label="Địa chỉ"
             value={formData.profile?.address || ''}
             onChange={(e) => handleChange('profile', { ...formData.profile, address: e.target.value })}
             fullWidth
             multiline
             rows={2}
+            size="small"
           />
         </Grid>
       </Grid>
 
-      <CardActions sx={{ mt: 3, justifyContent: 'flex-end' }}>
-        <Button onClick={onCancel}>Cancel</Button>
+      <CardActions sx={{ mt: 3, justifyContent: 'flex-end', px: 0 }}>
+        <Button onClick={onCancel} variant="outlined" color="inherit">Hủy bỏ</Button>
         <Button type="submit" variant="contained" color="primary">
-          {user?.user_id ? 'Update' : 'Create'}
+          {isEdit ? 'Lưu thay đổi' : 'Thêm mới'}
         </Button>
       </CardActions>
     </Box>
@@ -670,56 +677,48 @@ function AdminForm({ admin, onSave, onCancel, isEdit }) {
   };
 
   return (
-    <Box component="form" onSubmit={handleSubmit} sx={{ mt: 2 }}>
+    <Box component="form" onSubmit={handleSubmit} sx={{ mt: 2, p: 3 }}>
+      <Typography variant="h6" sx={{ mb: 2 }}>{isEdit ? 'Cập nhật Quản trị viên' : 'Thêm Quản trị viên'}</Typography>
       
       <Typography variant="subtitle2" sx={{ mb: 2, color: 'text.secondary', fontWeight: 'bold' }}>
-        Account
+        Tài khoản truy cập
       </Typography>
       <Grid container spacing={2} sx={{ mb: 3 }}>
-        <Grid item xs={12} sm={4}>
+        <Grid item xs={12} sm={6}>
           <TextField
-            label="Username"
+            label="Tên đăng nhập"
             value={formData.user_name || ''}
             onChange={(e) => handleChange('user_name', e.target.value)}
             fullWidth
             required
+            size="small"
           />
         </Grid>
-        <Grid item xs={12} sm={4}>
+        <Grid item xs={12} sm={6}>
           <TextField
-            label={isEdit ? "Password (leave blank to keep)" : "Password"}
+            label={isEdit ? "Mật khẩu (Để trống nếu không đổi)" : "Mật khẩu"}
             type="password"
             value={formData.password || ''}
             onChange={(e) => handleChange('password', e.target.value)}
             fullWidth
             required={!isEdit}
-          />
-        </Grid>
-        <Grid item xs={12} sm={4}>
-          <Select
-            label="Super Admin"
-            value={formData.super_admin || 'false'}
-            onChange={(e) => handleChange('super_admin', e.target.value)}
-            options={[
-              { value: 'false', label: 'No' },
-              { value: 'true', label: 'Yes' }
-            ]}
-            fullWidth
+            size="small"
           />
         </Grid>
       </Grid>
 
       <Typography variant="subtitle2" sx={{ mb: 2, color: 'text.secondary', fontWeight: 'bold' }}>
-        Profile
+        Hồ sơ quản trị
       </Typography>
       <Grid container spacing={2}>
         <Grid item xs={12} sm={6}>
           <TextField
-            label="Full Name"
+            label="Họ và tên"
             value={formData.profile?.full_name || ''}
             onChange={(e) => handleChange('profile', { ...formData.profile, full_name: e.target.value })}
             fullWidth
             required
+            size="small"
           />
         </Grid>
         <Grid item xs={12} sm={6}>
@@ -730,45 +729,48 @@ function AdminForm({ admin, onSave, onCancel, isEdit }) {
             onChange={(e) => handleChange('profile', { ...formData.profile, email: e.target.value })}
             fullWidth
             required
+            size="small"
           />
         </Grid>
         <Grid item xs={12} sm={6}>
           <TextField
-            label="Phone"
+            label="Số điện thoại"
             value={formData.profile?.phone || ''}
             onChange={(e) => handleChange('profile', { ...formData.profile, phone: e.target.value })}
             fullWidth
             required
+            size="small"
           />
         </Grid>
         <Grid item xs={12} sm={6}>
-          <Select
-            label="Sex"
+          <TextField select
+            label="Giới tính"
             value={formData.profile?.sex || 'male'}
             onChange={(e) => handleChange('profile', { ...formData.profile, sex: e.target.value })}
-            options={[
-              { value: 'male', label: 'Male' },
-              { value: 'female', label: 'Female' }
-            ]}
             fullWidth
-          />
+            size="small"
+          >
+            <MenuItem value="male">Nam</MenuItem>
+            <MenuItem value="female">Nữ</MenuItem>
+          </TextField>
         </Grid>
         <Grid item xs={12}>
           <TextField
-            label="Address"
+            label="Địa chỉ"
             value={formData.profile?.address || ''}
             onChange={(e) => handleChange('profile', { ...formData.profile, address: e.target.value })}
             fullWidth
             multiline
             rows={2}
+            size="small"
           />
         </Grid>
       </Grid>
 
-      <CardActions sx={{ mt: 3, justifyContent: 'flex-end' }}>
-        <Button onClick={onCancel}>Cancel</Button>
+      <CardActions sx={{ mt: 3, justifyContent: 'flex-end', px: 0 }}>
+        <Button onClick={onCancel} variant="outlined" color="inherit">Hủy bỏ</Button>
         <Button type="submit" variant="contained" color="primary">
-          {isEdit ? 'Update' : 'Create'}
+          {isEdit ? 'Lưu thay đổi' : 'Thêm mới'}
         </Button>
       </CardActions>
     </Box>
