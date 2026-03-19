@@ -86,4 +86,3 @@ describe('SidebarNavigation', () => {
     expect(onNavigate).toHaveBeenNthCalledWith(2, 'settings');
   });
 });
-

@@ -45,4 +45,3 @@ describe('AdminLayout', () => {
     expect(getItemSpy).toHaveBeenCalledWith('adminSidebarExpanded');
   });
 });
-

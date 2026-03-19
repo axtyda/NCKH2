@@ -363,4 +363,3 @@ export default function SidebarNavigation({ isExpanded, onToggle, activeItemId, 
     </aside>
   );
 }
-

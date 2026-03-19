@@ -50,4 +50,3 @@ export function AdminLayout({ children, activeNavId, onNavigate }) {
     </div>
   );
 }
-
