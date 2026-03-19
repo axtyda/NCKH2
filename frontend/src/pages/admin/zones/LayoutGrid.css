@@ -52,11 +52,10 @@
   background-color: transparent;
 }
 
-/* Roads: Solid bright color without dots */
+/* Roads: Solid grey color to contrast with the white grid */
 .cell-road {
-  background-color: #F8FAFC;
-  /* Lighter, clean surface */
-  /* Remove old noise background */
+  background-color: #E2E8F0;
+  /* A nice light slate gray for asphalt feel */
   z-index: 1;
 }
 
