@@ -660,7 +660,7 @@ export default function LayoutGrid({
             autoFocus
             margin="dense"
             label="Tên ô đỗ"
-            placeholder="A1"
+            placeholder="1,2,..."
             fullWidth
             variant="outlined"
             id="slot-name-input"

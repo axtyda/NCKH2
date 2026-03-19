@@ -9,7 +9,7 @@ import {
   Box,
   Tooltip,
 } from '@mui/material';
-import { House, MapTrifold, IdentificationCard, WifiHigh, Car } from '@phosphor-icons/react';
+import { House, MapTrifold, IdentificationCard, WifiHigh, Car, ClipboardText } from '@phosphor-icons/react';
 
 const DRAWER_WIDTH = 240;
 const DRAWER_COLLAPSED_WIDTH = 56;
@@ -20,6 +20,7 @@ const menuItems = [
   { key: 'cards', label: 'Quản lý thẻ RFID', icon: IdentificationCard },
   { key: 'devices', label: 'Quản lý thiết bị IoT', icon: WifiHigh },
   { key: 'sessions', label: 'Quản lý phiên đỗ xe', icon: Car },
+  { key: 'auditlog', label: 'Nhật ký hệ thống', icon: ClipboardText },
 ];
 
 export default function AdminSidebar({ expanded = true, currentPage, onNavigate }) {

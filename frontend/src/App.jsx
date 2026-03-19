@@ -8,6 +8,7 @@ import ZoneManagementPage from './pages/admin/zones/ZoneManagementPage';
 import CardManagementPage from './pages/admin/cards/CardManagementPage';
 import DeviceManagementPage from './pages/admin/devices/DeviceManagementPage';
 import SessionPage from './pages/admin/sessions/SessionPage';
+import AuditLogPage from './pages/admin/auditlog/AuditLogPage';
 import logoSvg from './assets/Logo_Dai_hoc_Can_Tho.svg';
 import { Box } from '@mui/material';
 
@@ -51,6 +52,8 @@ function App() {
         return <DeviceManagementPage />;
       case 'sessions':
         return <SessionPage />;
+      case 'auditlog':
+        return <AuditLogPage />;
       case 'home':
       default:
         return (

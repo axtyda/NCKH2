@@ -1,0 +1,1619 @@
+﻿{
+    "data":  [
+                 {
+                     "action":  {
+                                    "type":  "create",
+                                    "target":  "zone",
+                                    "oldValue":  null,
+                                    "newValue":  {
+                                                     "zone_id":  "ZONE-3-mmx16dp1",
+                                                     "zoneName":  "Khu vực mới thêm",
+                                                     "floor":  1,
+                                                     "totalSpace":  100,
+                                                     "mapLayout":  {
+                                                                       "row":  10,
+                                                                       "column":  20,
+                                                                       "layoutData":  [
+
+                                                                                      ],
+                                                                       "slots":  [
+
+                                                                                 ]
+                                                                   },
+                                                     "gates":  [
+
+                                                               ],
+                                                     "lastUpdated":  "2026-03-19T05:29:42.613Z"
+                                                 }
+                                },
+                     "_id":  "69bb89c6f490c0849fe4b376",
+                     "admin_id":  "unknown",
+                     "ip":  "::1",
+                     "createdAt":  "2026-03-19T05:29:42.642Z",
+                     "__v":  0
+                 },
+                 {
+                     "action":  {
+                                    "type":  "update",
+                                    "target":  "device",
+                                    "oldValue":  {
+                                                     "_id":  "69bad2a6aa2c5f7cfc155a83",
+                                                     "device_id":  "ESP32-TEST-002",
+                                                     "role":  "generic",
+                                                     "status":  {
+                                                                    "type":  "inactive"
+                                                                },
+                                                     "created_at":  "2026-03-18T16:28:22.765Z",
+                                                     "updated_at":  "2026-03-18T16:28:22.765Z",
+                                                     "__v":  0
+                                                 },
+                                    "newValue":  {
+                                                     "_id":  "69bad2a6aa2c5f7cfc155a83",
+                                                     "device_id":  "ESP32-TEST-002",
+                                                     "role":  "generic",
+                                                     "status":  {
+                                                                    "type":  "inactive"
+                                                                },
+                                                     "created_at":  "2026-03-18T16:28:22.765Z",
+                                                     "updated_at":  "2026-03-19T05:24:06.025Z",
+                                                     "__v":  0,
+                                                     "name":  "AUDIT-TEST-DEVICE-001"
+                                                 }
+                                },
+                     "_id":  "69bb8876f490c0849fe4b303",
+                     "admin_id":  "unknown",
+                     "ip":  "::1",
+                     "createdAt":  "2026-03-19T05:24:06.049Z",
+                     "__v":  0
+                 },
+                 {
+                     "action":  {
+                                    "type":  "create",
+                                    "target":  "device",
+                                    "oldValue":  null,
+                                    "newValue":  {
+                                                     "device_id":  "ESP32-TEST-002",
+                                                     "role":  "generic",
+                                                     "status":  {
+                                                                    "type":  "inactive"
+                                                                },
+                                                     "_id":  "69bad2a6aa2c5f7cfc155a83",
+                                                     "created_at":  "2026-03-18T16:28:22.765Z",
+                                                     "updated_at":  "2026-03-18T16:28:22.765Z",
+                                                     "__v":  0
+                                                 }
+                                },
+                     "_id":  "69bad2a6aa2c5f7cfc155a85",
+                     "admin_id":  "unknown",
+                     "ip":  "::1",
+                     "createdAt":  "2026-03-18T16:28:22.767Z",
+                     "__v":  0
+                 },
+                 {
+                     "action":  {
+                                    "type":  "delete",
+                                    "target":  "zone",
+                                    "oldValue":  {
+                                                     "zoneID":  "69bacff6aa2c5f7cfc155a37",
+                                                     "zone_id":  "ZONE-3-mmw8utub",
+                                                     "zoneName":  "TEST-ZONE-RENAMED",
+                                                     "floor":  1,
+                                                     "totalSpace":  5,
+                                                     "mapLayout":  {
+                                                                       "row":  5,
+                                                                       "column":  10,
+                                                                       "layoutData":  [
+
+                                                                                      ],
+                                                                       "slots":  [
+
+                                                                                 ]
+                                                                   },
+                                                     "gates":  [
+
+                                                               ],
+                                                     "lastUpdated":  "2026-03-18T16:16:54.442Z"
+                                                 },
+                                    "newValue":  null
+                                },
+                     "_id":  "69bacff6aa2c5f7cfc155a53",
+                     "admin_id":  "unknown",
+                     "ip":  "::1",
+                     "createdAt":  "2026-03-18T16:16:54.496Z",
+                     "__v":  0
+                 },
+                 {
+                     "action":  {
+                                    "type":  "update",
+                                    "target":  "zone",
+                                    "oldValue":  {
+                                                     "zoneID":  "69bacff6aa2c5f7cfc155a37",
+                                                     "zone_id":  "ZONE-3-mmw8utub",
+                                                     "zoneName":  "TEST-ZONE-AUTO",
+                                                     "floor":  1,
+                                                     "totalSpace":  5,
+                                                     "mapLayout":  {
+                                                                       "row":  5,
+                                                                       "column":  10,
+                                                                       "layoutData":  [
+
+                                                                                      ],
+                                                                       "slots":  [
+
+                                                                                 ]
+                                                                   },
+                                                     "gates":  [
+
+                                                               ],
+                                                     "lastUpdated":  "2026-03-18T16:16:54.419Z"
+                                                 },
+                                    "newValue":  {
+                                                     "zoneID":  "69bacff6aa2c5f7cfc155a37",
+                                                     "zone_id":  "ZONE-3-mmw8utub",
+                                                     "zoneName":  "TEST-ZONE-RENAMED",
+                                                     "floor":  1,
+                                                     "totalSpace":  5,
+                                                     "mapLayout":  {
+                                                                       "row":  5,
+                                                                       "column":  10,
+                                                                       "layoutData":  [
+
+                                                                                      ],
+                                                                       "slots":  [
+
+                                                                                 ]
+                                                                   },
+                                                     "gates":  [
+
+                                                               ],
+                                                     "lastUpdated":  "2026-03-18T16:16:54.442Z"
+                                                 }
+                                },
+                     "_id":  "69bacff6aa2c5f7cfc155a43",
+                     "admin_id":  "unknown",
+                     "ip":  "::1",
+                     "createdAt":  "2026-03-18T16:16:54.446Z",
+                     "__v":  0
+                 },
+                 {
+                     "action":  {
+                                    "type":  "create",
+                                    "target":  "zone",
+                                    "oldValue":  null,
+                                    "newValue":  {
+                                                     "zone_id":  "ZONE-3-mmw8utub",
+                                                     "zoneName":  "TEST-ZONE-AUTO",
+                                                     "floor":  1,
+                                                     "totalSpace":  5,
+                                                     "mapLayout":  {
+                                                                       "row":  5,
+                                                                       "column":  10,
+                                                                       "layoutData":  [
+
+                                                                                      ],
+                                                                       "slots":  [
+
+                                                                                 ]
+                                                                   },
+                                                     "gates":  [
+
+                                                               ],
+                                                     "lastUpdated":  "2026-03-18T16:16:54.419Z"
+                                                 }
+                                },
+                     "_id":  "69bacff6aa2c5f7cfc155a39",
+                     "admin_id":  "unknown",
+                     "ip":  "::1",
+                     "createdAt":  "2026-03-18T16:16:54.425Z",
+                     "__v":  0
+                 },
+                 {
+                     "action":  {
+                                    "type":  "delete",
+                                    "target":  "zone",
+                                    "oldValue":  {
+                                                     "zoneID":  "69bace0eaa2c5f7cfc1559e9",
+                                                     "zone_id":  "ZONE-3-mmw8kdgs",
+                                                     "zoneName":  "TEST-ZONE-RENAMED",
+                                                     "floor":  1,
+                                                     "totalSpace":  5,
+                                                     "mapLayout":  {
+                                                                       "row":  5,
+                                                                       "column":  10,
+                                                                       "layoutData":  [
+
+                                                                                      ],
+                                                                       "slots":  [
+
+                                                                                 ]
+                                                                   },
+                                                     "gates":  [
+
+                                                               ],
+                                                     "lastUpdated":  "2026-03-18T16:08:46.652Z"
+                                                 },
+                                    "newValue":  null
+                                },
+                     "_id":  "69bace0eaa2c5f7cfc155a05",
+                     "admin_id":  "unknown",
+                     "ip":  "::1",
+                     "createdAt":  "2026-03-18T16:08:46.700Z",
+                     "__v":  0
+                 },
+                 {
+                     "action":  {
+                                    "type":  "update",
+                                    "target":  "zone",
+                                    "oldValue":  {
+                                                     "zoneID":  "69bace0eaa2c5f7cfc1559e9",
+                                                     "zone_id":  "ZONE-3-mmw8kdgs",
+                                                     "zoneName":  "TEST-ZONE-AUTO",
+                                                     "floor":  1,
+                                                     "totalSpace":  5,
+                                                     "mapLayout":  {
+                                                                       "row":  5,
+                                                                       "column":  10,
+                                                                       "layoutData":  [
+
+                                                                                      ],
+                                                                       "slots":  [
+
+                                                                                 ]
+                                                                   },
+                                                     "gates":  [
+
+                                                               ],
+                                                     "lastUpdated":  "2026-03-18T16:08:46.636Z"
+                                                 },
+                                    "newValue":  {
+                                                     "zoneID":  "69bace0eaa2c5f7cfc1559e9",
+                                                     "zone_id":  "ZONE-3-mmw8kdgs",
+                                                     "zoneName":  "TEST-ZONE-RENAMED",
+                                                     "floor":  1,
+                                                     "totalSpace":  5,
+                                                     "mapLayout":  {
+                                                                       "row":  5,
+                                                                       "column":  10,
+                                                                       "layoutData":  [
+
+                                                                                      ],
+                                                                       "slots":  [
+
+                                                                                 ]
+                                                                   },
+                                                     "gates":  [
+
+                                                               ],
+                                                     "lastUpdated":  "2026-03-18T16:08:46.652Z"
+                                                 }
+                                },
+                     "_id":  "69bace0eaa2c5f7cfc1559f5",
+                     "admin_id":  "unknown",
+                     "ip":  "::1",
+                     "createdAt":  "2026-03-18T16:08:46.656Z",
+                     "__v":  0
+                 },
+                 {
+                     "action":  {
+                                    "type":  "create",
+                                    "target":  "zone",
+                                    "oldValue":  null,
+                                    "newValue":  {
+                                                     "zone_id":  "ZONE-3-mmw8kdgs",
+                                                     "zoneName":  "TEST-ZONE-AUTO",
+                                                     "floor":  1,
+                                                     "totalSpace":  5,
+                                                     "mapLayout":  {
+                                                                       "row":  5,
+                                                                       "column":  10,
+                                                                       "layoutData":  [
+
+                                                                                      ],
+                                                                       "slots":  [
+
+                                                                                 ]
+                                                                   },
+                                                     "gates":  [
+
+                                                               ],
+                                                     "lastUpdated":  "2026-03-18T16:08:46.636Z"
+                                                 }
+                                },
+                     "_id":  "69bace0eaa2c5f7cfc1559eb",
+                     "admin_id":  "unknown",
+                     "ip":  "::1",
+                     "createdAt":  "2026-03-18T16:08:46.639Z",
+                     "__v":  0
+                 },
+                 {
+                     "action":  {
+                                    "type":  "delete",
+                                    "target":  "zone",
+                                    "oldValue":  {
+                                                     "zoneID":  "69bacdfdaa2c5f7cfc1559bb",
+                                                     "zone_id":  "ZONE-3-mmw8k0cf",
+                                                     "zoneName":  "TEST-ZONE-RENAMED",
+                                                     "floor":  1,
+                                                     "totalSpace":  5,
+                                                     "mapLayout":  {
+                                                                       "row":  5,
+                                                                       "column":  10,
+                                                                       "layoutData":  [
+
+                                                                                      ],
+                                                                       "slots":  [
+
+                                                                                 ]
+                                                                   },
+                                                     "gates":  [
+
+                                                               ],
+                                                     "lastUpdated":  "2026-03-18T16:08:29.661Z"
+                                                 },
+                                    "newValue":  null
+                                },
+                     "_id":  "69bacdfdaa2c5f7cfc1559d7",
+                     "admin_id":  "unknown",
+                     "ip":  "::1",
+                     "createdAt":  "2026-03-18T16:08:29.730Z",
+                     "__v":  0
+                 },
+                 {
+                     "action":  {
+                                    "type":  "update",
+                                    "target":  "zone",
+                                    "oldValue":  {
+                                                     "zoneID":  "69bacdfdaa2c5f7cfc1559bb",
+                                                     "zone_id":  "ZONE-3-mmw8k0cf",
+                                                     "zoneName":  "TEST-ZONE-AUTO",
+                                                     "floor":  1,
+                                                     "totalSpace":  5,
+                                                     "mapLayout":  {
+                                                                       "row":  5,
+                                                                       "column":  10,
+                                                                       "layoutData":  [
+
+                                                                                      ],
+                                                                       "slots":  [
+
+                                                                                 ]
+                                                                   },
+                                                     "gates":  [
+
+                                                               ],
+                                                     "lastUpdated":  "2026-03-18T16:08:29.631Z"
+                                                 },
+                                    "newValue":  {
+                                                     "zoneID":  "69bacdfdaa2c5f7cfc1559bb",
+                                                     "zone_id":  "ZONE-3-mmw8k0cf",
+                                                     "zoneName":  "TEST-ZONE-RENAMED",
+                                                     "floor":  1,
+                                                     "totalSpace":  5,
+                                                     "mapLayout":  {
+                                                                       "row":  5,
+                                                                       "column":  10,
+                                                                       "layoutData":  [
+
+                                                                                      ],
+                                                                       "slots":  [
+
+                                                                                 ]
+                                                                   },
+                                                     "gates":  [
+
+                                                               ],
+                                                     "lastUpdated":  "2026-03-18T16:08:29.661Z"
+                                                 }
+                                },
+                     "_id":  "69bacdfdaa2c5f7cfc1559c7",
+                     "admin_id":  "unknown",
+                     "ip":  "::1",
+                     "createdAt":  "2026-03-18T16:08:29.667Z",
+                     "__v":  0
+                 },
+                 {
+                     "action":  {
+                                    "type":  "create",
+                                    "target":  "zone",
+                                    "oldValue":  null,
+                                    "newValue":  {
+                                                     "zone_id":  "ZONE-3-mmw8k0cf",
+                                                     "zoneName":  "TEST-ZONE-AUTO",
+                                                     "floor":  1,
+                                                     "totalSpace":  5,
+                                                     "mapLayout":  {
+                                                                       "row":  5,
+                                                                       "column":  10,
+                                                                       "layoutData":  [
+
+                                                                                      ],
+                                                                       "slots":  [
+
+                                                                                 ]
+                                                                   },
+                                                     "gates":  [
+
+                                                               ],
+                                                     "lastUpdated":  "2026-03-18T16:08:29.631Z"
+                                                 }
+                                },
+                     "_id":  "69bacdfdaa2c5f7cfc1559bd",
+                     "admin_id":  "unknown",
+                     "ip":  "::1",
+                     "createdAt":  "2026-03-18T16:08:29.636Z",
+                     "__v":  0
+                 },
+                 {
+                     "action":  {
+                                    "type":  "create",
+                                    "target":  "zone",
+                                    "oldValue":  null,
+                                    "newValue":  {
+                                                     "zone_id":  "ZONE-2-mmw8gy7p",
+                                                     "zoneName":  "TEST-ZONE",
+                                                     "floor":  1,
+                                                     "totalSpace":  10,
+                                                     "mapLayout":  {
+                                                                       "row":  5,
+                                                                       "column":  5,
+                                                                       "layoutData":  [
+
+                                                                                      ],
+                                                                       "slots":  [
+
+                                                                                 ]
+                                                                   },
+                                                     "gates":  [
+
+                                                               ],
+                                                     "lastUpdated":  "2026-03-18T16:06:06.901Z"
+                                                 }
+                                },
+                     "_id":  "69bacd6eaa2c5f7cfc1559a0",
+                     "admin_id":  "unknown",
+                     "ip":  "::1",
+                     "createdAt":  "2026-03-18T16:06:06.912Z",
+                     "__v":  0
+                 },
+                 {
+                     "action":  {
+                                    "type":  "update",
+                                    "target":  "zone",
+                                    "oldValue":  {
+                                                     "zone_id":  "ZONE-1-mmw70t7m",
+                                                     "mapLayout":  {
+                                                                       "row":  20,
+                                                                       "column":  20,
+                                                                       "layoutData":  [
+
+                                                                                      ],
+                                                                       "slots":  [
+                                                                                     {
+                                                                                         "position":  {
+                                                                                                          "row":  4,
+                                                                                                          "column":  6
+                                                                                                      },
+                                                                                         "span":  {
+                                                                                                      "rows":  1,
+                                                                                                      "cols":  2
+                                                                                                  },
+                                                                                         "slotID":  "69bac3fc438397d425835bc4",
+                                                                                         "slotNumber":  "1",
+                                                                                         "slot_type":  "regular",
+                                                                                         "status":  "available",
+                                                                                         "isOccupied":  false
+                                                                                     }
+                                                                                 ]
+                                                                   }
+                                                 },
+                                    "newValue":  {
+                                                     "zone_id":  "ZONE-1-mmw70t7m",
+                                                     "mapLayout":  {
+                                                                       "row":  20,
+                                                                       "column":  20,
+                                                                       "layoutData":  [
+                                                                                          {
+                                                                                              "row":  6,
+                                                                                              "column":  5,
+                                                                                              "type":  "road",
+                                                                                              "span":  {
+                                                                                                           "rows":  1,
+                                                                                                           "cols":  1
+                                                                                                       },
+                                                                                              "direction":  "down"
+                                                                                          },
+                                                                                          {
+                                                                                              "row":  2,
+                                                                                              "column":  1,
+                                                                                              "type":  "entry",
+                                                                                              "span":  {
+                                                                                                           "rows":  2,
+                                                                                                           "cols":  2
+                                                                                                       }
+                                                                                          },
+                                                                                          {
+                                                                                              "row":  14,
+                                                                                              "column":  19,
+                                                                                              "type":  "exit",
+                                                                                              "span":  {
+                                                                                                           "rows":  2,
+                                                                                                           "cols":  2
+                                                                                                       }
+                                                                                          }
+                                                                                      ],
+                                                                       "slots":  [
+                                                                                     {
+                                                                                         "slotID":  "69bac3fc438397d425835bc4",
+                                                                                         "slotNumber":  "1",
+                                                                                         "slot_type":  "regular",
+                                                                                         "status":  "available",
+                                                                                         "isOccupied":  false,
+                                                                                         "position":  {
+                                                                                                          "row":  4,
+                                                                                                          "column":  6
+                                                                                                      },
+                                                                                         "span":  {
+                                                                                                      "rows":  1,
+                                                                                                      "cols":  2
+                                                                                                  }
+                                                                                     }
+                                                                                 ]
+                                                                   }
+                                                 }
+                                },
+                     "_id":  "69bac425438397d425835bd6",
+                     "admin_id":  "unknown",
+                     "ip":  "::1",
+                     "createdAt":  "2026-03-18T15:26:29.341Z",
+                     "__v":  0
+                 },
+                 {
+                     "action":  {
+                                    "type":  "update",
+                                    "target":  "zone",
+                                    "oldValue":  {
+                                                     "zone_id":  "ZONE-1-mmw70t7m",
+                                                     "mapLayout":  {
+                                                                       "row":  20,
+                                                                       "column":  20,
+                                                                       "layoutData":  [
+
+                                                                                      ],
+                                                                       "slots":  [
+
+                                                                                 ]
+                                                                   }
+                                                 },
+                                    "newValue":  {
+                                                     "zone_id":  "ZONE-1-mmw70t7m",
+                                                     "mapLayout":  {
+                                                                       "row":  20,
+                                                                       "column":  20,
+                                                                       "layoutData":  [
+
+                                                                                      ],
+                                                                       "slots":  [
+                                                                                     {
+                                                                                         "slotNumber":  "1",
+                                                                                         "slot_type":  "regular",
+                                                                                         "status":  "available",
+                                                                                         "position":  {
+                                                                                                          "row":  4,
+                                                                                                          "column":  6
+                                                                                                      },
+                                                                                         "span":  {
+                                                                                                      "rows":  1,
+                                                                                                      "cols":  2
+                                                                                                  },
+                                                                                         "isOccupied":  false
+                                                                                     }
+                                                                                 ]
+                                                                   }
+                                                 }
+                                },
+                     "_id":  "69bac3fc438397d425835bc6",
+                     "admin_id":  "unknown",
+                     "ip":  "::1",
+                     "createdAt":  "2026-03-18T15:25:48.852Z",
+                     "__v":  0
+                 },
+                 {
+                     "action":  {
+                                    "type":  "create",
+                                    "target":  "zone",
+                                    "oldValue":  null,
+                                    "newValue":  {
+                                                     "zone_id":  "ZONE-1-mmw70t7m",
+                                                     "zoneName":  "Khu vực 1",
+                                                     "floor":  1,
+                                                     "totalSpace":  20,
+                                                     "mapLayout":  {
+                                                                       "row":  20,
+                                                                       "column":  20,
+                                                                       "layoutData":  [
+
+                                                                                      ],
+                                                                       "slots":  [
+
+                                                                                 ]
+                                                                   },
+                                                     "gates":  [
+
+                                                               ],
+                                                     "lastUpdated":  "2026-03-18T15:25:34.306Z"
+                                                 }
+                                },
+                     "_id":  "69bac3ee438397d425835bbc",
+                     "admin_id":  "unknown",
+                     "ip":  "::1",
+                     "createdAt":  "2026-03-18T15:25:34.320Z",
+                     "__v":  0
+                 },
+                 {
+                     "action":  {
+                                    "type":  "create",
+                                    "target":  "lot",
+                                    "oldValue":  null,
+                                    "newValue":  {
+                                                     "lotName":  "Bai do xe chinh",
+                                                     "address":  "Truong Dai Hoc",
+                                                     "capacity":  100,
+                                                     "ongoing_count":  0,
+                                                     "status":  "active",
+                                                     "_id":  "69bac367446cc5af11989f0d",
+                                                     "zones":  [
+
+                                                               ],
+                                                     "lot_id":  "LOT11989f0d",
+                                                     "created_at":  "2026-03-18T15:23:19.227Z",
+                                                     "updated_at":  "2026-03-18T15:23:19.227Z",
+                                                     "__v":  0
+                                                 }
+                                },
+                     "_id":  "69bac367446cc5af11989f0f",
+                     "admin_id":  "unknown",
+                     "ip":  "::1",
+                     "createdAt":  "2026-03-18T15:23:19.229Z",
+                     "__v":  0
+                 },
+                 {
+                     "action":  {
+                                    "type":  "update",
+                                    "target":  "zone",
+                                    "oldValue":  {
+                                                     "zone_id":  "ZONE-4-mmw5py18",
+                                                     "mapLayout":  {
+                                                                       "row":  10,
+                                                                       "column":  20,
+                                                                       "layoutData":  [
+
+                                                                                      ],
+                                                                       "slots":  [
+                                                                                     {
+                                                                                         "position":  {
+                                                                                                          "row":  4,
+                                                                                                          "column":  7
+                                                                                                      },
+                                                                                         "span":  {
+                                                                                                      "rows":  1,
+                                                                                                      "cols":  2
+                                                                                                  },
+                                                                                         "slotID":  "69babd87b0b265cb9236020a",
+                                                                                         "slotNumber":  "1",
+                                                                                         "slot_type":  "regular",
+                                                                                         "status":  "available",
+                                                                                         "isOccupied":  false
+                                                                                     }
+                                                                                 ]
+                                                                   }
+                                                 },
+                                    "newValue":  {
+                                                     "zone_id":  "ZONE-4-mmw5py18",
+                                                     "mapLayout":  {
+                                                                       "row":  10,
+                                                                       "column":  20,
+                                                                       "layoutData":  [
+
+                                                                                      ],
+                                                                       "slots":  [
+                                                                                     {
+                                                                                         "slotID":  "69babd87b0b265cb9236020a",
+                                                                                         "slotNumber":  "1",
+                                                                                         "slot_type":  "regular",
+                                                                                         "status":  "available",
+                                                                                         "isOccupied":  false,
+                                                                                         "position":  {
+                                                                                                          "row":  4,
+                                                                                                          "column":  7
+                                                                                                      },
+                                                                                         "span":  {
+                                                                                                      "rows":  1,
+                                                                                                      "cols":  2
+                                                                                                  }
+                                                                                     }
+                                                                                 ]
+                                                                   }
+                                                 }
+                                },
+                     "_id":  "69bac1c3446cc5af11989ea1",
+                     "admin_id":  "unknown",
+                     "ip":  "::1",
+                     "createdAt":  "2026-03-18T15:16:19.436Z",
+                     "__v":  0
+                 },
+                 {
+                     "action":  {
+                                    "type":  "update",
+                                    "target":  "zone",
+                                    "oldValue":  {
+                                                     "zone_id":  "ZONE-4-mmw5py18",
+                                                     "mapLayout":  {
+                                                                       "row":  10,
+                                                                       "column":  20,
+                                                                       "layoutData":  [
+
+                                                                                      ],
+                                                                       "slots":  [
+                                                                                     {
+                                                                                         "position":  {
+                                                                                                          "row":  4,
+                                                                                                          "column":  7
+                                                                                                      },
+                                                                                         "span":  {
+                                                                                                      "rows":  1,
+                                                                                                      "cols":  2
+                                                                                                  },
+                                                                                         "slotID":  "69babd87b0b265cb9236020a",
+                                                                                         "slotNumber":  "1",
+                                                                                         "slot_type":  "regular",
+                                                                                         "status":  "available",
+                                                                                         "isOccupied":  false
+                                                                                     }
+                                                                                 ]
+                                                                   }
+                                                 },
+                                    "newValue":  {
+                                                     "zone_id":  "ZONE-4-mmw5py18",
+                                                     "mapLayout":  {
+                                                                       "row":  10,
+                                                                       "column":  20,
+                                                                       "layoutData":  [
+
+                                                                                      ],
+                                                                       "slots":  [
+                                                                                     {
+                                                                                         "slotID":  "69babd87b0b265cb9236020a",
+                                                                                         "slotNumber":  "1",
+                                                                                         "slot_type":  "regular",
+                                                                                         "status":  "available",
+                                                                                         "isOccupied":  false,
+                                                                                         "position":  {
+                                                                                                          "row":  4,
+                                                                                                          "column":  7
+                                                                                                      },
+                                                                                         "span":  {
+                                                                                                      "rows":  1,
+                                                                                                      "cols":  2
+                                                                                                  }
+                                                                                     }
+                                                                                 ]
+                                                                   }
+                                                 }
+                                },
+                     "_id":  "69babf7a392d72785803bb43",
+                     "admin_id":  "unknown",
+                     "ip":  "::1",
+                     "createdAt":  "2026-03-18T15:06:34.007Z",
+                     "__v":  0
+                 },
+                 {
+                     "action":  {
+                                    "type":  "delete",
+                                    "target":  "device",
+                                    "oldValue":  {
+                                                     "_id":  "69ba33a969bbfe32ca12287b",
+                                                     "device_id":  "ID1",
+                                                     "name":  "Cổng khu C",
+                                                     "role":  "gate_controller",
+                                                     "status":  {
+                                                                    "type":  "active"
+                                                                },
+                                                     "target":  {
+                                                                    "kind":  "gate",
+                                                                    "lot_id":  "LOT-1",
+                                                                    "zone_id":  "ZONE-3-mmurl08h",
+                                                                    "gate_id":  "exit-1-1",
+                                                                    "slot_id":  null
+                                                                },
+                                                     "created_at":  "2026-03-18T05:10:01.395Z",
+                                                     "updated_at":  "2026-03-18T05:10:01.395Z",
+                                                     "__v":  0
+                                                 },
+                                    "newValue":  null
+                                },
+                     "_id":  "69babf6d392d72785803bb1d",
+                     "admin_id":  "unknown",
+                     "ip":  "::1",
+                     "createdAt":  "2026-03-18T15:06:21.271Z",
+                     "__v":  0
+                 },
+                 {
+                     "action":  {
+                                    "type":  "delete",
+                                    "target":  "device",
+                                    "oldValue":  {
+                                                     "_id":  "69ba39d731d22609577d7440",
+                                                     "device_id":  "DID-TEST-001",
+                                                     "role":  "sensor",
+                                                     "status":  {
+                                                                    "type":  "inactive"
+                                                                },
+                                                     "created_at":  "2026-03-18T05:36:24.009Z",
+                                                     "updated_at":  "2026-03-18T05:42:33.404Z",
+                                                     "__v":  0,
+                                                     "name":  "C",
+                                                     "target":  {
+                                                                    "kind":  "slot",
+                                                                    "lot_id":  "LOT-1",
+                                                                    "zone_id":  "ZONE-2-mmurhii4"
+                                                                },
+                                                     "grid_position":  {
+                                                                           "row":  1,
+                                                                           "column":  2
+                                                                       }
+                                                 },
+                                    "newValue":  null
+                                },
+                     "_id":  "69babf6b392d72785803bb18",
+                     "admin_id":  "unknown",
+                     "ip":  "::1",
+                     "createdAt":  "2026-03-18T15:06:19.312Z",
+                     "__v":  0
+                 },
+                 {
+                     "action":  {
+                                    "type":  "delete",
+                                    "target":  "device",
+                                    "oldValue":  {
+                                                     "_id":  "69ba3f39293cc7b87e353cad",
+                                                     "device_id":  "DID-ESP32-0001",
+                                                     "role":  "sensor",
+                                                     "status":  {
+                                                                    "type":  "inactive"
+                                                                },
+                                                     "created_at":  "2026-03-18T05:59:21.379Z",
+                                                     "updated_at":  "2026-03-18T06:00:13.477Z",
+                                                     "__v":  0,
+                                                     "target":  {
+                                                                    "kind":  "slot",
+                                                                    "lot_id":  "LOT-1",
+                                                                    "zone_id":  "ZONE-3-mmvjxa3q"
+                                                                },
+                                                     "grid_position":  {
+                                                                           "row":  3,
+                                                                           "column":  6
+                                                                       }
+                                                 },
+                                    "newValue":  null
+                                },
+                     "_id":  "69babf69392d72785803bb12",
+                     "admin_id":  "unknown",
+                     "ip":  "::1",
+                     "createdAt":  "2026-03-18T15:06:17.389Z",
+                     "__v":  0
+                 },
+                 {
+                     "action":  {
+                                    "type":  "update",
+                                    "target":  "zone",
+                                    "oldValue":  {
+                                                     "zone_id":  "ZONE-4-mmw5py18",
+                                                     "mapLayout":  {
+                                                                       "row":  10,
+                                                                       "column":  20,
+                                                                       "layoutData":  [
+
+                                                                                      ],
+                                                                       "slots":  [
+                                                                                     {
+                                                                                         "position":  {
+                                                                                                          "row":  4,
+                                                                                                          "column":  7
+                                                                                                      },
+                                                                                         "span":  {
+                                                                                                      "rows":  1,
+                                                                                                      "cols":  2
+                                                                                                  },
+                                                                                         "slotID":  "69babd87b0b265cb9236020a",
+                                                                                         "slotNumber":  "1",
+                                                                                         "slot_type":  "regular",
+                                                                                         "status":  "available",
+                                                                                         "isOccupied":  false
+                                                                                     }
+                                                                                 ]
+                                                                   }
+                                                 },
+                                    "newValue":  {
+                                                     "zone_id":  "ZONE-4-mmw5py18",
+                                                     "mapLayout":  {
+                                                                       "row":  10,
+                                                                       "column":  20,
+                                                                       "layoutData":  [
+
+                                                                                      ],
+                                                                       "slots":  [
+                                                                                     {
+                                                                                         "slotID":  "69babd87b0b265cb9236020a",
+                                                                                         "slotNumber":  "1",
+                                                                                         "slot_type":  "regular",
+                                                                                         "status":  "available",
+                                                                                         "isOccupied":  false,
+                                                                                         "position":  {
+                                                                                                          "row":  4,
+                                                                                                          "column":  7
+                                                                                                      },
+                                                                                         "span":  {
+                                                                                                      "rows":  1,
+                                                                                                      "cols":  2
+                                                                                                  }
+                                                                                     }
+                                                                                 ]
+                                                                   }
+                                                 }
+                                },
+                     "_id":  "69babd9eb0b265cb92360227",
+                     "admin_id":  "unknown",
+                     "ip":  "::1",
+                     "createdAt":  "2026-03-18T14:58:38.414Z",
+                     "__v":  0
+                 },
+                 {
+                     "action":  {
+                                    "type":  "update",
+                                    "target":  "zone",
+                                    "oldValue":  {
+                                                     "zone_id":  "ZONE-4-mmw5py18",
+                                                     "mapLayout":  {
+                                                                       "row":  10,
+                                                                       "column":  20,
+                                                                       "layoutData":  [
+
+                                                                                      ],
+                                                                       "slots":  [
+
+                                                                                 ]
+                                                                   }
+                                                 },
+                                    "newValue":  {
+                                                     "zone_id":  "ZONE-4-mmw5py18",
+                                                     "mapLayout":  {
+                                                                       "row":  10,
+                                                                       "column":  20,
+                                                                       "layoutData":  [
+
+                                                                                      ],
+                                                                       "slots":  [
+                                                                                     {
+                                                                                         "slotNumber":  "1",
+                                                                                         "slot_type":  "regular",
+                                                                                         "status":  "available",
+                                                                                         "position":  {
+                                                                                                          "row":  4,
+                                                                                                          "column":  7
+                                                                                                      },
+                                                                                         "span":  {
+                                                                                                      "rows":  1,
+                                                                                                      "cols":  2
+                                                                                                  },
+                                                                                         "isOccupied":  false
+                                                                                     }
+                                                                                 ]
+                                                                   }
+                                                 }
+                                },
+                     "_id":  "69babd87b0b265cb9236020c",
+                     "admin_id":  "unknown",
+                     "ip":  "::1",
+                     "createdAt":  "2026-03-18T14:58:15.718Z",
+                     "__v":  0
+                 },
+                 {
+                     "action":  {
+                                    "type":  "create",
+                                    "target":  "zone",
+                                    "oldValue":  null,
+                                    "newValue":  {
+                                                     "zone_id":  "ZONE-4-mmw5py18",
+                                                     "zoneName":  "Khu vực mới",
+                                                     "floor":  2,
+                                                     "totalSpace":  30,
+                                                     "mapLayout":  {
+                                                                       "row":  10,
+                                                                       "column":  20,
+                                                                       "layoutData":  [
+
+                                                                                      ],
+                                                                       "slots":  [
+
+                                                                                 ]
+                                                                   },
+                                                     "gates":  [
+
+                                                               ],
+                                                     "lastUpdated":  "2026-03-18T14:49:07.724Z"
+                                                 }
+                                },
+                     "_id":  "69babb637f73c032fadb447b",
+                     "admin_id":  "unknown",
+                     "ip":  "::1",
+                     "createdAt":  "2026-03-18T14:49:07.743Z",
+                     "__v":  0
+                 },
+                 {
+                     "action":  {
+                                    "type":  "create",
+                                    "target":  "guest_card",
+                                    "oldValue":  null,
+                                    "newValue":  {
+                                                     "card_id":  "TEST-GUEST-HW-001",
+                                                     "status":  "active",
+                                                     "description":  "Thẻ khách - Bãi xe LOT-TEST",
+                                                     "_id":  "69ba6061b848366b60d36255",
+                                                     "created_at":  "2026-03-18T08:20:49.446Z",
+                                                     "updated_at":  "2026-03-18T08:20:49.446Z",
+                                                     "__v":  0
+                                                 }
+                                },
+                     "_id":  "69ba6061b848366b60d36257",
+                     "admin_id":  "unknown",
+                     "ip":  "::ffff:127.0.0.1",
+                     "createdAt":  "2026-03-18T08:20:49.461Z",
+                     "__v":  0
+                 },
+                 {
+                     "action":  {
+                                    "type":  "update",
+                                    "target":  "device",
+                                    "oldValue":  {
+                                                     "_id":  "69ba3f39293cc7b87e353cad",
+                                                     "device_id":  "DID-ESP32-0001",
+                                                     "role":  "sensor",
+                                                     "status":  {
+                                                                    "type":  "inactive"
+                                                                },
+                                                     "created_at":  "2026-03-18T05:59:21.379Z",
+                                                     "updated_at":  "2026-03-18T05:59:43.502Z",
+                                                     "__v":  0,
+                                                     "target":  {
+                                                                    "kind":  "slot",
+                                                                    "lot_id":  "LOT-1",
+                                                                    "zone_id":  "ZONE-3-mmvjxa3q"
+                                                                }
+                                                 },
+                                    "newValue":  {
+                                                     "_id":  "69ba3f39293cc7b87e353cad",
+                                                     "device_id":  "DID-ESP32-0001",
+                                                     "role":  "sensor",
+                                                     "status":  {
+                                                                    "type":  "inactive"
+                                                                },
+                                                     "created_at":  "2026-03-18T05:59:21.379Z",
+                                                     "updated_at":  "2026-03-18T06:00:13.477Z",
+                                                     "__v":  0,
+                                                     "target":  {
+                                                                    "kind":  "slot",
+                                                                    "lot_id":  "LOT-1",
+                                                                    "zone_id":  "ZONE-3-mmvjxa3q"
+                                                                },
+                                                     "grid_position":  {
+                                                                           "row":  3,
+                                                                           "column":  6
+                                                                       }
+                                                 }
+                                },
+                     "_id":  "69ba3f6d293cc7b87e353cd8",
+                     "admin_id":  "unknown",
+                     "ip":  "::1",
+                     "createdAt":  "2026-03-18T06:00:13.486Z",
+                     "__v":  0
+                 },
+                 {
+                     "action":  {
+                                    "type":  "update",
+                                    "target":  "device",
+                                    "oldValue":  {
+                                                     "_id":  "69ba3f39293cc7b87e353cad",
+                                                     "device_id":  "DID-ESP32-0001",
+                                                     "role":  "generic",
+                                                     "status":  {
+                                                                    "type":  "inactive"
+                                                                },
+                                                     "created_at":  "2026-03-18T05:59:21.379Z",
+                                                     "updated_at":  "2026-03-18T05:59:21.379Z",
+                                                     "__v":  0
+                                                 },
+                                    "newValue":  {
+                                                     "_id":  "69ba3f39293cc7b87e353cad",
+                                                     "device_id":  "DID-ESP32-0001",
+                                                     "role":  "sensor",
+                                                     "status":  {
+                                                                    "type":  "inactive"
+                                                                },
+                                                     "created_at":  "2026-03-18T05:59:21.379Z",
+                                                     "updated_at":  "2026-03-18T05:59:43.502Z",
+                                                     "__v":  0,
+                                                     "target":  {
+                                                                    "kind":  "slot",
+                                                                    "lot_id":  "LOT-1",
+                                                                    "zone_id":  "ZONE-3-mmvjxa3q"
+                                                                }
+                                                 }
+                                },
+                     "_id":  "69ba3f4f293cc7b87e353cc1",
+                     "admin_id":  "unknown",
+                     "ip":  "::1",
+                     "createdAt":  "2026-03-18T05:59:43.520Z",
+                     "__v":  0
+                 },
+                 {
+                     "action":  {
+                                    "type":  "create",
+                                    "target":  "device",
+                                    "oldValue":  null,
+                                    "newValue":  {
+                                                     "device_id":  "DID-ESP32-0001",
+                                                     "role":  "generic",
+                                                     "status":  {
+                                                                    "type":  "inactive"
+                                                                },
+                                                     "_id":  "69ba3f39293cc7b87e353cad",
+                                                     "created_at":  "2026-03-18T05:59:21.379Z",
+                                                     "updated_at":  "2026-03-18T05:59:21.379Z",
+                                                     "__v":  0
+                                                 }
+                                },
+                     "_id":  "69ba3f39293cc7b87e353caf",
+                     "admin_id":  "unknown",
+                     "ip":  "::1",
+                     "createdAt":  "2026-03-18T05:59:21.396Z",
+                     "__v":  0
+                 },
+                 {
+                     "action":  {
+                                    "type":  "update",
+                                    "target":  "device",
+                                    "oldValue":  {
+                                                     "_id":  "69ba39d731d22609577d7440",
+                                                     "device_id":  "DID-TEST-001",
+                                                     "role":  "sensor",
+                                                     "status":  {
+                                                                    "type":  "inactive"
+                                                                },
+                                                     "created_at":  "2026-03-18T05:36:24.009Z",
+                                                     "updated_at":  "2026-03-18T05:40:37.782Z",
+                                                     "__v":  0,
+                                                     "name":  "C",
+                                                     "target":  {
+                                                                    "kind":  "slot",
+                                                                    "lot_id":  "LOT-1",
+                                                                    "zone_id":  "ZONE-2-mmurhii4"
+                                                                }
+                                                 },
+                                    "newValue":  {
+                                                     "_id":  "69ba39d731d22609577d7440",
+                                                     "device_id":  "DID-TEST-001",
+                                                     "role":  "sensor",
+                                                     "status":  {
+                                                                    "type":  "inactive"
+                                                                },
+                                                     "created_at":  "2026-03-18T05:36:24.009Z",
+                                                     "updated_at":  "2026-03-18T05:42:33.404Z",
+                                                     "__v":  0,
+                                                     "name":  "C",
+                                                     "target":  {
+                                                                    "kind":  "slot",
+                                                                    "lot_id":  "LOT-1",
+                                                                    "zone_id":  "ZONE-2-mmurhii4"
+                                                                },
+                                                     "grid_position":  {
+                                                                           "row":  1,
+                                                                           "column":  2
+                                                                       }
+                                                 }
+                                },
+                     "_id":  "69ba3b4931d22609577d749e",
+                     "admin_id":  "unknown",
+                     "ip":  "::1",
+                     "createdAt":  "2026-03-18T05:42:33.416Z",
+                     "__v":  0
+                 },
+                 {
+                     "action":  {
+                                    "type":  "update",
+                                    "target":  "device",
+                                    "oldValue":  {
+                                                     "_id":  "69ba39d731d22609577d7440",
+                                                     "device_id":  "DID-TEST-001",
+                                                     "role":  "generic",
+                                                     "status":  {
+                                                                    "type":  "inactive"
+                                                                },
+                                                     "created_at":  "2026-03-18T05:36:24.009Z",
+                                                     "updated_at":  "2026-03-18T05:36:24.009Z",
+                                                     "__v":  0
+                                                 },
+                                    "newValue":  {
+                                                     "_id":  "69ba39d731d22609577d7440",
+                                                     "device_id":  "DID-TEST-001",
+                                                     "role":  "sensor",
+                                                     "status":  {
+                                                                    "type":  "inactive"
+                                                                },
+                                                     "created_at":  "2026-03-18T05:36:24.009Z",
+                                                     "updated_at":  "2026-03-18T05:40:37.782Z",
+                                                     "__v":  0,
+                                                     "name":  "C",
+                                                     "target":  {
+                                                                    "kind":  "slot",
+                                                                    "lot_id":  "LOT-1",
+                                                                    "zone_id":  "ZONE-2-mmurhii4"
+                                                                }
+                                                 }
+                                },
+                     "_id":  "69ba3ad531d22609577d7483",
+                     "admin_id":  "unknown",
+                     "ip":  "::1",
+                     "createdAt":  "2026-03-18T05:40:37.802Z",
+                     "__v":  0
+                 },
+                 {
+                     "action":  {
+                                    "type":  "create",
+                                    "target":  "device",
+                                    "oldValue":  null,
+                                    "newValue":  {
+                                                     "device_id":  "DID-TEST-001",
+                                                     "role":  "generic",
+                                                     "status":  {
+                                                                    "type":  "inactive"
+                                                                },
+                                                     "_id":  "69ba39d731d22609577d7440",
+                                                     "created_at":  "2026-03-18T05:36:24.009Z",
+                                                     "updated_at":  "2026-03-18T05:36:24.009Z",
+                                                     "__v":  0
+                                                 }
+                                },
+                     "_id":  "69ba39d831d22609577d7442",
+                     "admin_id":  "unknown",
+                     "ip":  "::1",
+                     "createdAt":  "2026-03-18T05:36:24.025Z",
+                     "__v":  0
+                 },
+                 {
+                     "action":  {
+                                    "type":  "create",
+                                    "target":  "device",
+                                    "oldValue":  null,
+                                    "newValue":  {
+                                                     "device_id":  "ID1",
+                                                     "name":  "Cổng khu C",
+                                                     "role":  "gate_controller",
+                                                     "status":  {
+                                                                    "type":  "active"
+                                                                },
+                                                     "target":  {
+                                                                    "kind":  "gate",
+                                                                    "lot_id":  "LOT-1",
+                                                                    "zone_id":  "ZONE-3-mmurl08h",
+                                                                    "gate_id":  "exit-1-1",
+                                                                    "slot_id":  null
+                                                                },
+                                                     "_id":  "69ba33a969bbfe32ca12287b",
+                                                     "created_at":  "2026-03-18T05:10:01.395Z",
+                                                     "updated_at":  "2026-03-18T05:10:01.395Z",
+                                                     "__v":  0
+                                                 }
+                                },
+                     "_id":  "69ba33a969bbfe32ca12287d",
+                     "admin_id":  "unknown",
+                     "ip":  "::1",
+                     "createdAt":  "2026-03-18T05:10:01.440Z",
+                     "__v":  0
+                 },
+                 {
+                     "action":  {
+                                    "type":  "update",
+                                    "target":  "zone",
+                                    "oldValue":  {
+                                                     "zone_id":  "ZONE-3-mmurl08h",
+                                                     "mapLayout":  {
+                                                                       "row":  10,
+                                                                       "column":  20,
+                                                                       "layoutData":  [
+
+                                                                                      ],
+                                                                       "slots":  [
+
+                                                                                 ]
+                                                                   }
+                                                 },
+                                    "newValue":  {
+                                                     "zone_id":  "ZONE-3-mmurl08h",
+                                                     "mapLayout":  {
+                                                                       "row":  10,
+                                                                       "column":  20,
+                                                                       "layoutData":  [
+                                                                                          {
+                                                                                              "row":  1,
+                                                                                              "column":  1,
+                                                                                              "type":  "exit",
+                                                                                              "span":  {
+                                                                                                           "rows":  2,
+                                                                                                           "cols":  2
+                                                                                                       }
+                                                                                          },
+                                                                                          {
+                                                                                              "row":  9,
+                                                                                              "column":  18,
+                                                                                              "type":  "entry",
+                                                                                              "span":  {
+                                                                                                           "rows":  2,
+                                                                                                           "cols":  2
+                                                                                                       }
+                                                                                          }
+                                                                                      ],
+                                                                       "slots":  [
+
+                                                                                 ]
+                                                                   }
+                                                 }
+                                },
+                     "_id":  "69ba337469bbfe32ca122861",
+                     "admin_id":  "unknown",
+                     "ip":  "::1",
+                     "createdAt":  "2026-03-18T05:09:08.643Z",
+                     "__v":  0
+                 },
+                 {
+                     "action":  {
+                                    "type":  "create",
+                                    "target":  "zone",
+                                    "oldValue":  null,
+                                    "newValue":  {
+                                                     "zone_id":  "ZONE-3-mmvjxa3q",
+                                                     "zoneName":  "KV2",
+                                                     "floor":  1,
+                                                     "totalSpace":  20,
+                                                     "mapLayout":  {
+                                                                       "row":  10,
+                                                                       "column":  20,
+                                                                       "layoutData":  [
+
+                                                                                      ],
+                                                                       "slots":  [
+
+                                                                                 ]
+                                                                   },
+                                                     "gates":  [
+
+                                                               ],
+                                                     "lastUpdated":  "2026-03-18T04:38:58.406Z"
+                                                 }
+                                },
+                     "_id":  "69ba2c6269bbfe32ca122712",
+                     "admin_id":  "unknown",
+                     "ip":  "::1",
+                     "createdAt":  "2026-03-18T04:38:58.473Z",
+                     "__v":  0
+                 },
+                 {
+                     "action":  {
+                                    "type":  "delete",
+                                    "target":  "zone",
+                                    "oldValue":  {
+                                                     "zoneID":  "69b95635c8fec44d4f873fcb",
+                                                     "zone_id":  "ZONE-A-1",
+                                                     "zoneName":  "A",
+                                                     "floor":  1,
+                                                     "totalSpace":  2,
+                                                     "mapLayout":  {
+                                                                       "row":  4,
+                                                                       "column":  6,
+                                                                       "layoutData":  [
+                                                                                          {
+                                                                                              "row":  1,
+                                                                                              "column":  1,
+                                                                                              "type":  "entry",
+                                                                                              "span":  {
+                                                                                                           "rows":  2,
+                                                                                                           "cols":  2
+                                                                                                       }
+                                                                                          },
+                                                                                          {
+                                                                                              "row":  3,
+                                                                                              "column":  5,
+                                                                                              "type":  "exit",
+                                                                                              "span":  {
+                                                                                                           "rows":  2,
+                                                                                                           "cols":  2
+                                                                                                       }
+                                                                                          },
+                                                                                          {
+                                                                                              "row":  2,
+                                                                                              "column":  3,
+                                                                                              "type":  "road"
+                                                                                          },
+                                                                                          {
+                                                                                              "row":  2,
+                                                                                              "column":  4,
+                                                                                              "type":  "road"
+                                                                                          }
+                                                                                      ],
+                                                                       "slots":  [
+                                                                                     {
+                                                                                         "position":  {
+                                                                                                          "row":  1,
+                                                                                                          "column":  3
+                                                                                                      },
+                                                                                         "span":  {
+                                                                                                      "rows":  1,
+                                                                                                      "cols":  2
+                                                                                                  },
+                                                                                         "slotID":  "69b95635c8fec44d4f873fcc",
+                                                                                         "slot_id":  "LOT-1-Z1-1",
+                                                                                         "slotNumber":  "1",
+                                                                                         "slot_type":  "regular",
+                                                                                         "status":  "available",
+                                                                                         "isOccupied":  false
+                                                                                     },
+                                                                                     {
+                                                                                         "position":  {
+                                                                                                          "row":  3,
+                                                                                                          "column":  1
+                                                                                                      },
+                                                                                         "span":  {
+                                                                                                      "rows":  1,
+                                                                                                      "cols":  2
+                                                                                                  },
+                                                                                         "slotID":  "69b95635c8fec44d4f873fcd",
+                                                                                         "slot_id":  "LOT-1-Z1-2",
+                                                                                         "slotNumber":  "2",
+                                                                                         "slot_type":  "regular",
+                                                                                         "status":  "available",
+                                                                                         "isOccupied":  false
+                                                                                     }
+                                                                                 ]
+                                                                   },
+                                                     "gates":  [
+                                                                   {
+                                                                       "gateID":  "69b95635c8fec44d4f873fce",
+                                                                       "gateName":  "Gate 1",
+                                                                       "gateType":  "entry",
+                                                                       "status":  "open"
+                                                                   },
+                                                                   {
+                                                                       "gateID":  "69b95635c8fec44d4f873fcf",
+                                                                       "gateName":  "Gate 2",
+                                                                       "gateType":  "exit",
+                                                                       "status":  "open"
+                                                                   }
+                                                               ],
+                                                     "lastUpdated":  "2026-03-17T13:25:09.760Z"
+                                                 },
+                                    "newValue":  null
+                                },
+                     "_id":  "69b972a5cf0c8ca219c7da28",
+                     "admin_id":  "dev-admin-id",
+                     "ip":  "::1",
+                     "createdAt":  "2026-03-17T15:26:29.512Z",
+                     "__v":  0
+                 },
+                 {
+                     "action":  {
+                                    "type":  "create",
+                                    "target":  "zone",
+                                    "oldValue":  null,
+                                    "newValue":  {
+                                                     "zone_id":  "ZONE-3-mmurl08h",
+                                                     "zoneName":  "Khu vực C",
+                                                     "floor":  1,
+                                                     "totalSpace":  10,
+                                                     "mapLayout":  {
+                                                                       "row":  10,
+                                                                       "column":  20,
+                                                                       "layoutData":  [
+
+                                                                                      ],
+                                                                       "slots":  [
+
+                                                                                 ]
+                                                                   },
+                                                     "gates":  [
+
+                                                               ],
+                                                     "lastUpdated":  "2026-03-17T15:25:36.497Z"
+                                                 }
+                                },
+                     "_id":  "69b97270cf0c8ca219c7da05",
+                     "admin_id":  "dev-admin-id",
+                     "ip":  "::1",
+                     "createdAt":  "2026-03-17T15:25:36.505Z",
+                     "__v":  0
+                 },
+                 {
+                     "action":  {
+                                    "type":  "update",
+                                    "target":  "zone",
+                                    "oldValue":  {
+                                                     "zone_id":  "ZONE-2-mmurhii4",
+                                                     "mapLayout":  {
+                                                                       "row":  10,
+                                                                       "column":  20,
+                                                                       "layoutData":  [
+
+                                                                                      ],
+                                                                       "slots":  [
+
+                                                                                 ]
+                                                                   }
+                                                 },
+                                    "newValue":  {
+                                                     "zone_id":  "ZONE-2-mmurhii4",
+                                                     "mapLayout":  {
+                                                                       "row":  10,
+                                                                       "column":  20,
+                                                                       "layoutData":  [
+
+                                                                                      ],
+                                                                       "slots":  [
+
+                                                                                 ]
+                                                                   }
+                                                 }
+                                },
+                     "_id":  "69b971dbcf0c8ca219c7d9ce",
+                     "admin_id":  "dev-admin-id",
+                     "ip":  "::1",
+                     "createdAt":  "2026-03-17T15:23:07.839Z",
+                     "__v":  0
+                 },
+                 {
+                     "action":  {
+                                    "type":  "create",
+                                    "target":  "zone",
+                                    "oldValue":  null,
+                                    "newValue":  {
+                                                     "zone_id":  "ZONE-2-mmurhii4",
+                                                     "zoneName":  "Khu A",
+                                                     "floor":  1,
+                                                     "totalSpace":  10,
+                                                     "mapLayout":  {
+                                                                       "row":  10,
+                                                                       "column":  20,
+                                                                       "layoutData":  [
+
+                                                                                      ],
+                                                                       "slots":  [
+
+                                                                                 ]
+                                                                   },
+                                                     "gates":  [
+
+                                                               ],
+                                                     "lastUpdated":  "2026-03-17T15:22:53.549Z"
+                                                 }
+                                },
+                     "_id":  "69b971cdcf0c8ca219c7d9c2",
+                     "admin_id":  "dev-admin-id",
+                     "ip":  "::1",
+                     "createdAt":  "2026-03-17T15:22:53.571Z",
+                     "__v":  0
+                 }
+             ],
+    "pagination":  {
+                       "current_page":  1,
+                       "total_pages":  1,
+                       "total_items":  39,
+                       "items_per_page":  50
+                   }
+}
