@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { Box, Typography, Button, TextField, Stack, Snackbar, Alert, Paper } from '@mui/material';
 import { FloppyDisk, X } from '@phosphor-icons/react';
 import EditorToolbar from './EditorToolbar';
@@ -74,6 +74,22 @@ export default function ZoneEditorPanel({ lotId, zone, onUpdateEnd }) {
       fetchDevices();
     }
   }, [zone, fetchDevices]);
+
+  // Compute if there are any active edits
+  const isDirty = useMemo(() => {
+    if (!zone) return false;
+    
+    if (zoneName !== (zone.zoneName || '')) return true;
+    if (Number(totalSpace) !== (zone.totalSpace || 0)) return true;
+
+    const initialSlots = Array.isArray(zone.mapLayout?.slots) ? zone.mapLayout.slots : [];
+    if (JSON.stringify(slots) !== JSON.stringify(initialSlots)) return true;
+
+    const initialLayout = deserializeLayoutData(zone.mapLayout?.layoutData);
+    if (JSON.stringify(layoutData) !== JSON.stringify(initialLayout)) return true;
+
+    return false;
+  }, [zone, zoneName, totalSpace, slots, layoutData]);
 
   if (!zone) {
     return (
@@ -212,14 +228,16 @@ export default function ZoneEditorPanel({ lotId, zone, onUpdateEnd }) {
             ID: {zone.zone_id} • Lưới {gridCols}×{gridRows}
           </Typography>
         </Box>
-        <Stack direction="row" spacing={2}>
-          <Button variant="outlined" color="inherit" onClick={handleDiscard} startIcon={<X />} disabled={saving}>
-            Hủy thay đổi
-          </Button>
-          <Button variant="contained" color="primary" onClick={handleSave} startIcon={<FloppyDisk />} disabled={saving}>
-            {saving ? 'Đang lưu…' : 'Lưu bố cục'}
-          </Button>
-        </Stack>
+        {isDirty && (
+          <Stack direction="row" spacing={2}>
+            <Button variant="outlined" color="inherit" onClick={handleDiscard} startIcon={<X />} disabled={saving}>
+              Hủy thay đổi
+            </Button>
+            <Button variant="contained" color="primary" onClick={handleSave} startIcon={<FloppyDisk />} disabled={saving}>
+              {saving ? 'Đang lưu…' : 'Lưu bố cục'}
+            </Button>
+          </Stack>
+        )}
       </Paper>
 
       {/* Basic Settings */}
