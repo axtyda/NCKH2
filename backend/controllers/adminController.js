@@ -1,6 +1,48 @@
 const Admin = require("../models/Admin");
 const jwt = require("jsonwebtoken");
+const crypto = require("crypto");
+const AdminRefreshToken = require("../models/AdminRefreshToken");
 const auditLog = require("../lib/auditLog");
+const configService = require("../services/configService");
+
+function debugLog(message, meta) {
+  if (process.env.NODE_ENV !== "production") {
+    // Sanitized debug logging only (never log raw passwords or token values).
+    console.debug(message, meta);
+  }
+}
+
+function createAdminAccessToken(admin) {
+  const secret = configService.get("jwt_secret");
+  if (!secret) {
+    throw new Error("Missing jwt_secret config");
+  }
+
+  const minutes = configService.get("admin_access_token_ttl_minutes");
+  const expiresIn = typeof minutes === "number" && minutes > 0 ? `${minutes}m` : "60m";
+
+  return jwt.sign({ sub: admin.admin_id, role: "admin" }, secret, {
+    expiresIn,
+    algorithm: "HS256",
+  });
+}
+
+async function createAdminRefreshToken(admin) {
+  const rawToken = crypto.randomBytes(48).toString("base64url");
+  const tokenHash = crypto.createHash("sha256").update(rawToken).digest("hex");
+
+  const days = configService.get("admin_refresh_token_ttl_days");
+  const ttlDays = typeof days === "number" && days > 0 ? days : 30;
+  const expiresAt = new Date(Date.now() + ttlDays * 24 * 60 * 60 * 1000);
+
+  await AdminRefreshToken.create({
+    admin_id: admin.admin_id,
+    token_hash: tokenHash,
+    expires_at: expiresAt,
+  });
+
+  return { refreshToken: rawToken, expiresAt };
+}
 
 // Tạo admin mới
 exports.createAdmin = async (req, res) => {
@@ -89,6 +131,11 @@ exports.deleteAdmin = async (req, res) => {
 exports.loginAdmin = async (req, res) => {
   try {
     const { user_name, email, password } = req.body || {};
+    debugLog("admin-auth.login.start", {
+      hasUserName: Boolean(user_name),
+      hasEmail: Boolean(email),
+      // Avoid logging password value or token values.
+    });
     if (!password)
       return res.status(400).json({ success: false, message: "Password required" });
 
@@ -109,19 +156,96 @@ exports.loginAdmin = async (req, res) => {
     const data = admin.toObject ? admin.toObject() : { ...admin };
     delete data.password;
 
-    const configService = require('../services/configService');
-    const secret = configService.get('jwt_secret');
-    if (!secret) {
-      return res.status(500).json({ success: false, message: "Server misconfiguration" });
-    }
-    const token = jwt.sign(
-      { sub: admin.admin_id, role: "admin" },
-      secret,
-      { expiresIn: "1h", algorithm: "HS256" }
-    );
+    const token = createAdminAccessToken(admin);
+    const { refreshToken } = await createAdminRefreshToken(admin);
 
-    res.json({ success: true, message: "Login successful", data: { ...data, token } });
+    debugLog("admin-auth.login.success", {
+      admin_id: admin.admin_id,
+      // Do not log accessToken/refreshToken raw values.
+    });
+
+    res.json({
+      success: true,
+      message: "Login successful",
+      data: { ...data, token, accessToken: token, refreshToken },
+    });
   } catch (err) {
+    debugLog("admin-auth.login.failure", { message: err?.message || String(err) });
     res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// Refresh admin session token
+exports.refreshAdmin = async (req, res) => {
+  const { refreshToken } = req.body || {};
+
+  debugLog("admin-auth.refresh.start", {
+    hasRefreshToken: Boolean(refreshToken),
+  });
+
+  if (!refreshToken) {
+    return res.status(400).json({
+      success: false,
+      message: "refreshToken is required",
+    });
+  }
+
+  try {
+    const tokenHash = crypto.createHash("sha256").update(refreshToken).digest("hex");
+    const record = await AdminRefreshToken.findOne({ token_hash: tokenHash });
+    if (!record) {
+      debugLog("admin-auth.refresh.invalid", { reason: "token_hash_not_found" });
+      return res.status(401).json({
+        success: false,
+        message: "Invalid refresh token",
+      });
+    }
+
+    if (record.revoked_at || record.expires_at <= new Date()) {
+      debugLog("admin-auth.refresh.expired", {
+        reason: record.revoked_at ? "revoked_at" : "expires_at",
+        expires_at: record.expires_at,
+      });
+      return res.status(401).json({
+        success: false,
+        message: "Refresh token expired",
+      });
+    }
+
+    const admin = await Admin.findOne({ admin_id: record.admin_id });
+    if (!admin) {
+      debugLog("admin-auth.refresh.invalid", { reason: "admin_not_found", admin_id: record.admin_id });
+      return res.status(401).json({
+        success: false,
+        message: "Invalid refresh token",
+      });
+    }
+
+    // Rotate refresh token
+    record.revoked_at = new Date();
+    await record.save();
+
+    const accessToken = createAdminAccessToken(admin);
+    const { refreshToken: newRefreshToken } = await createAdminRefreshToken(admin);
+    const data = admin.toObject ? admin.toObject() : { ...admin };
+    delete data.password;
+
+    debugLog("admin-auth.refresh.success", { admin_id: admin.admin_id });
+
+    return res.json({
+      success: true,
+      message: "Token refreshed",
+      data: {
+        ...data,
+        token: accessToken,
+        accessToken,
+        refreshToken: newRefreshToken,
+      },
+    });
+  } catch (err) {
+    return res.status(500).json({
+      success: false,
+      message: err.message || "Failed to refresh admin token",
+    });
   }
 };

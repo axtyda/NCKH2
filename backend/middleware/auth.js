@@ -1,5 +1,12 @@
 const jwt = require("jsonwebtoken");
 
+function debugLog(message, meta) {
+  if (process.env.NODE_ENV !== "production") {
+    // Sanitized debug logging only (never log raw passwords or token values).
+    console.debug(message, meta);
+  }
+}
+
 /**
  * Authenticate requests using JWT in Authorization: Bearer <token>.
  * Sets req.user = { id, role } and returns 401 if missing or invalid.
@@ -7,6 +14,10 @@ const jwt = require("jsonwebtoken");
 function authenticate(req, res, next) {
   const header = req.headers.authorization;
   if (!header || !header.startsWith("Bearer ")) {
+    debugLog("admin-auth.auth.missing_or_invalid_header", {
+      method: req.method,
+      path: req.path,
+    });
     return res.status(401).json({ success: false, message: "Missing or invalid authorization" });
   }
 
@@ -20,11 +31,14 @@ function authenticate(req, res, next) {
   try {
     const payload = jwt.verify(token, secret, { algorithms: ["HS256"] });
     req.user = { id: payload.sub, role: payload.role };
+    debugLog("admin-auth.auth.success", { role: payload.role, sub: payload.sub });
     next();
   } catch (err) {
     if (err.name === "TokenExpiredError") {
+      debugLog("admin-auth.auth.token_expired", { message: "Token expired" });
       return res.status(401).json({ success: false, message: "Token expired" });
     }
+    debugLog("admin-auth.auth.invalid_token", { message: "Invalid token" });
     return res.status(401).json({ success: false, message: "Invalid token" });
   }
 }
@@ -35,8 +49,10 @@ function authenticate(req, res, next) {
  */
 function requireAdmin(req, res, next) {
   if (req.user && req.user.role === "admin") {
+    debugLog("admin-auth.authz.allow_admin", { admin_id: req.user.id });
     return next();
   }
+  debugLog("admin-auth.authz.deny_admin", { role: req.user?.role, admin_id: req.user?.id });
   return res.status(403).json({ success: false, message: "Admin access required" });
 }
 
@@ -54,10 +70,11 @@ function requireRole(roles) {
 }
 
 /**
- * Use for /api/admins: skip auth only for POST /login.
+ * Use for /api/admins: skip auth for POST /login and POST /refresh.
  */
 function authUnlessAdminLogin(req, res, next) {
-  if (req.path === "/login" && req.method === "POST") {
+  if ((req.path === "/login" || req.path === "/refresh") && req.method === "POST") {
+    debugLog("admin-auth.authUnlessAdminLogin.skip_auth", { method: req.method, path: req.path });
     return next();
   }
   return authenticate(req, res, next);

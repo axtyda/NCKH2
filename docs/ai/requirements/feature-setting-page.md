@@ -100,5 +100,5 @@ description: Clarify the problem space, gather requirements, and define success 
 
 - Do we need audit metadata (updatedAt/by) surfaced in UI?
 - Should v1 show restart/auth-reconfirm keys as read-only with explanatory badges, or hide them entirely?
-- Should personal and system config appear as separate sections or separate tabs in `/settings`?
+- Should personal and system config appear as separate sections or separate tabs in `/settings`? Decision (implemented): admins get two tabs in `/settings`: `Personal` and `System (Admin)`. Non-admins only see `Personal`.
 

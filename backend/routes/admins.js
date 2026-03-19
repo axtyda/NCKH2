@@ -7,6 +7,7 @@ const {
   updateAdmin,
   deleteAdmin,
   loginAdmin,
+  refreshAdmin,
 } = require("../controllers/adminController");
 const adminLoginRateLimiter = require("../middleware/rateLimitAdminLogin");
 
@@ -18,5 +19,6 @@ router.delete("/:id", deleteAdmin);
 
 // Đăng nhập — rate limited to prevent brute force (per security-patterns)
 router.post("/login", adminLoginRateLimiter, loginAdmin);
+router.post("/refresh", refreshAdmin);
 
 module.exports = router;

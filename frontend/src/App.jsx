@@ -1,11 +1,19 @@
-import { useState } from 'react';
-import { HashRouter, Routes, Route, useLocation, useNavigate } from 'react-router-dom';
+import { useEffect, useMemo, useState } from 'react';
+import { HashRouter, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import TitleBar from './components/layout/TitleBar';
 import { Button } from './components/ui/Button';
 import { CheckboxDemo } from './pages/CheckboxDemo';
 import { RadioDemo } from './pages/RadioDemo';
 import SettingsPage from './pages/SettingsPage';
-import { SETTINGS_ROUTE } from './constants/routes';
+import AdminLoginPage from './pages/AdminLoginPage';
+import { LOGIN_ROUTE, SETTINGS_ROUTE } from './constants/routes';
+import {
+  clearAdminSession,
+  getAdminAccessToken,
+  getCurrentUserRole,
+  loginAdmin,
+  setUnauthorizedHandler,
+} from './services/adminAuthService';
 import logoSvg from './assets/Logo_Dai_hoc_Can_Tho.svg';
 
 const apiBaseUrl = import.meta.env.VITE_API_URL || 'http://localhost:3000';
@@ -21,10 +29,57 @@ function App() {
 function AppShell() {
   const [health, setHealth] = useState({ status: null, error: null });
   const [loading, setLoading] = useState(false);
+  const [authLoading, setAuthLoading] = useState(false);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [showCheckboxDemo, setShowCheckboxDemo] = useState(false);
   const [showRadioDemo, setShowRadioDemo] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
+  const isLoginRoute = location.pathname === LOGIN_ROUTE;
+
+  useEffect(() => {
+    const token = getAdminAccessToken();
+    const role = getCurrentUserRole();
+    const isAdmin = Boolean(token) && role === 'admin';
+    setIsAuthenticated(isAdmin);
+
+    if (import.meta.env.MODE !== 'production') {
+      console.debug('admin-auth.session.bootstrap', {
+        hasToken: Boolean(token),
+        role,
+        isAdmin,
+      });
+    }
+  }, []);
+
+  useEffect(() => {
+    setUnauthorizedHandler(() => {
+      if (import.meta.env.MODE !== 'production') {
+        console.debug('admin-auth.session.expired');
+      }
+      setIsAuthenticated(false);
+      navigate(LOGIN_ROUTE, { replace: true });
+    });
+    return () => setUnauthorizedHandler(null);
+  }, [navigate]);
+
+  useEffect(() => {
+    if (!isAuthenticated && !isLoginRoute) {
+      if (import.meta.env.MODE !== 'production') {
+        console.debug('admin-auth.guard.deny', { path: location.pathname });
+      }
+      navigate(LOGIN_ROUTE, { replace: true });
+      return;
+    }
+    if (isAuthenticated && isLoginRoute) {
+      if (import.meta.env.MODE !== 'production') {
+        console.debug('admin-auth.guard.allow', { path: SETTINGS_ROUTE });
+      }
+      navigate(SETTINGS_ROUTE, { replace: true });
+    }
+  }, [isAuthenticated, isLoginRoute, location.pathname, navigate]);
+
+  const settingsEnabled = useMemo(() => isAuthenticated, [isAuthenticated]);
 
   async function checkHealth() {
     setLoading(true);
@@ -47,6 +102,10 @@ function AppShell() {
   const showDashboard = !showCheckboxDemo && !showRadioDemo;
 
   function renderMainContent() {
+    if (!isAuthenticated) {
+      return null;
+    }
+
     if (showCheckboxDemo) {
       return <CheckboxDemo onBack={() => setShowCheckboxDemo(false)} />;
     }
@@ -123,6 +182,7 @@ function AppShell() {
   }
 
   function handleOpenSettings() {
+    if (!isAuthenticated) return;
     if (!SETTINGS_ROUTE) {
       console.warn('Settings route is unavailable');
       return;
@@ -131,19 +191,81 @@ function AppShell() {
     navigate(SETTINGS_ROUTE);
   }
 
+  async function handleAdminLogin(payload) {
+    setAuthLoading(true);
+    try {
+      await loginAdmin(payload);
+      setIsAuthenticated(true);
+      navigate(SETTINGS_ROUTE, { replace: true });
+    } finally {
+      setAuthLoading(false);
+    }
+  }
+
+  function handleLogout() {
+    clearAdminSession();
+    setIsAuthenticated(false);
+    setShowCheckboxDemo(false);
+    setShowRadioDemo(false);
+    navigate(LOGIN_ROUTE, { replace: true });
+    if (import.meta.env.MODE !== 'production') {
+      console.debug('admin-auth.logout');
+    }
+  }
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh', height: '100vh' }}>
+    <div
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        height: '100vh',
+        minHeight: 0,
+        overflow: 'hidden', // Keep the scroll inside <main> so the custom title bar never moves.
+      }}
+    >
       <TitleBar
         title="Parking Lot — Frontend"
         logo={logoSvg}
         onOpenSettings={handleOpenSettings}
-        settingsRoute={SETTINGS_ROUTE}
-        isSettingsActive={location.pathname === SETTINGS_ROUTE}
+        settingsRoute={settingsEnabled ? SETTINGS_ROUTE : ''}
+        isSettingsActive={settingsEnabled && location.pathname === SETTINGS_ROUTE}
       />
-      <main style={{ flex: 1, minHeight: 0, height: '100%', padding: 'var(--grid-sm)' }}>
+      <main
+        style={{
+          flex: 1,
+          minHeight: 0,
+          height: '100%',
+          padding: 'var(--grid-sm)',
+          overflowY: 'auto',
+          overscrollBehavior: 'contain',
+        }}
+      >
+        {isAuthenticated ? (
+          <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 'var(--grid-xs)' }}>
+            <Button type="button" color="secondary" size="medium" onClick={handleLogout}>
+              Sign out
+            </Button>
+          </div>
+        ) : null}
         <Routes>
-          <Route path={SETTINGS_ROUTE} element={<SettingsPage />} />
-          <Route path="*" element={renderMainContent()} />
+          <Route
+            path={LOGIN_ROUTE}
+            element={
+              isAuthenticated ? (
+                <Navigate to={SETTINGS_ROUTE} replace />
+              ) : (
+                <AdminLoginPage onLogin={handleAdminLogin} loading={authLoading} />
+              )
+            }
+          />
+          <Route
+            path={SETTINGS_ROUTE}
+            element={isAuthenticated ? <SettingsPage /> : <Navigate to={LOGIN_ROUTE} replace />}
+          />
+          <Route
+            path="*"
+            element={isAuthenticated ? renderMainContent() : <Navigate to={LOGIN_ROUTE} replace />}
+          />
         </Routes>
       </main>
     </div>

@@ -94,6 +94,11 @@ description: Define the technical architecture, components, and data models
   - `SettingsPage` container
   - `PersonalSettingsSection` (theme)
   - `SystemConfigSection` (admin-only runtime config)
+  - Tab bar inside `SettingsPage` for admin scope switching:
+    - `Personal` tab
+    - `System (Admin)` tab
+  - UI micro-behavior for runtime keys:
+    - effect hints (`(immediate)` / restart required cues) are shown only when the user focuses/clicks a specific field (not globally)
   - `SettingsActions` (save/reset per scope or scoped action group)
   - Optional reusable hooks: `useSettingsQuery`, `useSettingsFormState`
 - Backend services/modules
@@ -113,6 +118,7 @@ description: Define the technical architecture, components, and data models
   - Keep a dedicated `/settings` page with dual scopes to avoid fragmented user/admin configuration experiences.
   - Reuse existing admin runtime config API instead of creating a parallel system-config endpoint.
   - Start with explicit save action for predictable UX and easier rollback on failure.
+  - Desktop-oriented UI layout: use available horizontal space (wide container + reduced stacking) and keep the header minimal.
 - Alternatives considered
   - Auto-save on each field change (faster but riskier for accidental changes and higher API churn).
   - Splitting personal and system config into separate routes (simpler permissions model but weaker discoverability).

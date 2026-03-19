@@ -179,6 +179,16 @@ const SCHEMA = {
     effect: EFFECT.AUTH_RECONFIRM_REQUIRED,
     default: 30
   },
+  admin_access_token_ttl_minutes: {
+    type: 'number',
+    effect: EFFECT.AUTH_RECONFIRM_REQUIRED,
+    default: 60
+  },
+  admin_refresh_token_ttl_days: {
+    type: 'number',
+    effect: EFFECT.AUTH_RECONFIRM_REQUIRED,
+    default: 30
+  },
   sepay_merchant_id: {
     type: 'string',
     effect: EFFECT.AUTH_RECONFIRM_REQUIRED,
@@ -232,7 +242,9 @@ const KEY_TO_ENV = {
   sepay_secret_key: 'SEPAY_SECRET_KEY',
   sepay_webhook_secret: 'SEPAY_WEBHOOK_SECRET',
   user_access_token_ttl_minutes: 'USER_ACCESS_TOKEN_TTL_MINUTES',
-  user_refresh_token_ttl_days: 'USER_REFRESH_TOKEN_TTL_DAYS'
+  user_refresh_token_ttl_days: 'USER_REFRESH_TOKEN_TTL_DAYS',
+  admin_access_token_ttl_minutes: 'ADMIN_ACCESS_TOKEN_TTL_MINUTES',
+  admin_refresh_token_ttl_days: 'ADMIN_REFRESH_TOKEN_TTL_DAYS'
 };
 
 /** Keys that are masked in GET /api/config response */

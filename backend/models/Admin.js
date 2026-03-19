@@ -34,6 +34,13 @@ const AdminSchema = new Schema(
       trim: true,
       required: true,
     },
+    preferences: {
+      theme: {
+        type: String,
+        enum: ["light", "dark", "system"],
+        default: "system",
+      },
+    },
     password: { type: String, required: true },
   },
   {

@@ -4,6 +4,7 @@
  */
 const configService = require('../services/configService');
 const Config = require('../models/Config');
+const Admin = require('../models/Admin');
 const { getSchema, getSensitiveKeys, getRestartRequiredKeys, getAuthReconfirmKeys } = require('../lib/configSchema');
 
 function maskSensitiveConfig(obj) {
@@ -22,18 +23,57 @@ const SENSITIVE_MASK = '••••';
 /**
  * GET: effective config with sensitive values masked; optional per-key effect metadata.
  */
-function getEffectiveConfig(req, res, next) {
+async function getEffectiveConfig(req, res, next) {
   try {
     const full = configService.getConfig();
     const schema = getSchema();
     const sensitive = new Set(getSensitiveKeys());
+    const reveal = String(req.query?.revealSecrets ?? '').toLowerCase();
+    const revealRequested = reveal === 'true' || reveal === '1';
+    let allowSensitive = false;
+
+    if (revealRequested) {
+      const password = req.headers['x-admin-password'];
+      if (!password || typeof password !== 'string') {
+        return res.status(403).json({ success: false, message: 'Admin password required to reveal secrets' });
+      }
+
+      const adminId = req.user?.id;
+      if (!adminId) {
+        return res.status(403).json({ success: false, message: 'Admin context missing' });
+      }
+
+      const admin = await Admin.findOne({ admin_id: adminId });
+      if (!admin) {
+        return res.status(403).json({ success: false, message: 'Invalid credentials' });
+      }
+
+      const ok = await admin.comparePassword(password);
+      if (!ok) {
+        return res.status(403).json({ success: false, message: 'Invalid credentials' });
+      }
+
+      allowSensitive = true;
+    }
+
+    const shouldMaskSensitive = !allowSensitive;
     const masked = {};
+    const maskedEnv = {};
     const effects = {};
     for (const [key, value] of Object.entries(full)) {
-      masked[key] = sensitive.has(key) ? SENSITIVE_MASK : value;
+      masked[key] = sensitive.has(key) && shouldMaskSensitive ? SENSITIVE_MASK : value;
       if (schema[key] && schema[key].effect) effects[key] = schema[key].effect;
     }
-    res.json({ ...masked, effects });
+
+    // .env preview: values resolved from process.env with config defaults,
+    // masked for sensitive keys (never return secrets in plain text).
+    const envValues = Config.buildFromEnv();
+    for (const key of Object.keys(schema)) {
+      const raw = envValues[key];
+      maskedEnv[key] = sensitive.has(key) && shouldMaskSensitive ? SENSITIVE_MASK : raw;
+    }
+
+    res.json({ ...masked, effects, env: maskedEnv });
   } catch (err) {
     next(err);
   }

@@ -1,4 +1,5 @@
 const User = require("../models/User");
+const Admin = require("../models/Admin");
 
 const ALLOWED_THEMES = new Set(["light", "dark", "system"]);
 
@@ -10,16 +11,22 @@ function toSettingsPayload(userDoc) {
 async function getMySettings(req, res) {
   try {
     const uid = req.user?.id;
+    const role = req.user?.role;
     if (!uid) {
       return res.status(401).json({ success: false, message: "Unauthorized" });
     }
 
-    const user = await User.findOne({ user_id: uid }).lean();
-    if (!user) {
-      return res.status(404).json({ success: false, message: "User not found" });
+    const model = role === "admin" ? Admin : User;
+    const query = role === "admin" ? { admin_id: uid } : { user_id: uid };
+    const account = await model.findOne(query).lean();
+    if (!account) {
+      return res.status(404).json({
+        success: false,
+        message: role === "admin" ? "Admin not found" : "User not found",
+      });
     }
 
-    return res.json({ success: true, data: toSettingsPayload(user) });
+    return res.json({ success: true, data: toSettingsPayload(account) });
   } catch (err) {
     return res.status(500).json({ success: false, message: "Failed to load settings", details: String(err.message || err) });
   }
@@ -28,6 +35,7 @@ async function getMySettings(req, res) {
 async function updateMySettings(req, res) {
   try {
     const uid = req.user?.id;
+    const role = req.user?.role;
     if (!uid) {
       return res.status(401).json({ success: false, message: "Unauthorized" });
     }
@@ -41,18 +49,23 @@ async function updateMySettings(req, res) {
       });
     }
 
-    const user = await User.findOne({ user_id: uid });
-    if (!user) {
-      return res.status(404).json({ success: false, message: "User not found" });
+    const model = role === "admin" ? Admin : User;
+    const query = role === "admin" ? { admin_id: uid } : { user_id: uid };
+    const account = await model.findOne(query);
+    if (!account) {
+      return res.status(404).json({
+        success: false,
+        message: role === "admin" ? "Admin not found" : "User not found",
+      });
     }
 
-    const current = user.preferences && typeof user.preferences.toObject === "function"
-      ? user.preferences.toObject()
-      : (user.preferences || {});
-    user.preferences = { ...current, theme };
-    await user.save();
+    const current = account.preferences && typeof account.preferences.toObject === "function"
+      ? account.preferences.toObject()
+      : (account.preferences || {});
+    account.preferences = { ...current, theme };
+    await account.save();
 
-    return res.json({ success: true, data: toSettingsPayload(user) });
+    return res.json({ success: true, data: toSettingsPayload(account) });
   } catch (err) {
     return res.status(500).json({ success: false, message: "Failed to update settings", details: String(err.message || err) });
   }

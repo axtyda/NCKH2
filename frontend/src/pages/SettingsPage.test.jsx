@@ -1,6 +1,7 @@
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import SettingsPage from "./SettingsPage";
+import { clearAdminSession } from "../services/adminAuthService";
 
 function makeJwt(role = "user") {
   const header = btoa(JSON.stringify({ alg: "HS256", typ: "JWT" }));
@@ -9,10 +10,23 @@ function makeJwt(role = "user") {
 }
 
 describe("SettingsPage", () => {
+  function createStorageMock() {
+    const store = new Map();
+    return {
+      getItem: (key) => (store.has(key) ? store.get(key) : null),
+      setItem: (key, value) => store.set(key, String(value)),
+      removeItem: (key) => store.delete(key),
+      clear: () => store.clear(),
+    };
+  }
+
   beforeEach(() => {
     vi.restoreAllMocks();
+    globalThis.localStorage = createStorageMock();
+    globalThis.sessionStorage = createStorageMock();
     localStorage.clear();
     sessionStorage.clear();
+    clearAdminSession();
   });
 
   it("loads and saves personal theme settings", async () => {

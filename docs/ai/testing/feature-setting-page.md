@@ -66,6 +66,7 @@ description: Define testing approach, test cases, and quality assurance
 
 - UI/UX testing checklist (include accessibility)
   - Focus order, keyboard operability, labels, and error messaging clarity.
+  - Runtime effect hints are only visible after focusing/clicking a specific runtime field (not when idle).
 - Browser/device compatibility
   - Desktop and common mobile viewport checks.
 - Smoke tests after deployment
