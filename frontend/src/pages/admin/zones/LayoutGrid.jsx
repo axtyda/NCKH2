@@ -125,19 +125,20 @@ export default function LayoutGrid({
       const cell = gridState[r][c];
       if (!cell) return;
       if (cell.type === 'slot') {
-        const newSlots = slots.filter((s) => s !== cell.data);
-        onSlotsChange(newSlots);
+        onSlotsChange(prevSlots => prevSlots.filter((s) => s !== cell.data));
       } else {
-        const newLayout = layoutData.filter((l) => l !== cell.data);
-        onLayoutChange(newLayout);
+        onLayoutChange(prevLayout => prevLayout.filter((l) => l !== cell.data));
       }
     } else if (activeTool === 'road' || activeTool === 'wall') {
       const cell = gridState[r][c];
       if (cell && cell.type !== 'road') return;
       if (cell && activeTool === 'road') return;
       const newItem = { type: activeTool, position: pos, span: { rows: 1, cols: 1 } };
-      const filtered = layoutData.filter(l => !(l.position.row === pos.row && l.position.column === pos.column && l.type === 'road'));
-      onLayoutChange([...filtered, newItem]);
+      
+      onLayoutChange(prevLayout => {
+        const filtered = prevLayout.filter(l => !(l.position.row === pos.row && l.position.column === pos.column && l.type === 'road'));
+        return [...filtered, newItem];
+      });
     } else if (activeTool === 'arrow') {
       const cell = gridState[r][c];
       if (cell && cell.type !== 'road') return;
@@ -149,9 +150,11 @@ export default function LayoutGrid({
       setPendingSlot({ r, c, sRows, sCols });
     } else if (activeTool === 'entry' || activeTool === 'exit') {
       if (!checkSpanAvailability(r, c, 2, 2)) return;
-      const filtered = layoutData.filter((l) => l.type !== activeTool);
       const newItem = { type: activeTool, position: pos, span: { rows: 2, cols: 2 } };
-      onLayoutChange([...filtered, newItem]);
+      onLayoutChange(prevLayout => {
+        const filtered = prevLayout.filter((l) => l.type !== activeTool);
+        return [...filtered, newItem];
+      });
     }
   }, [activeTool, gridState, layoutData, slots, slotOrientation, rows, columns, onLayoutChange, onSlotsChange]);
 
@@ -247,17 +250,24 @@ export default function LayoutGrid({
   // --- Painting handlers (Road/Wall/Eraser/New Slot) ---
   const handlePointerDown = (e, r, c) => {
     if (activeTool === 'select') return; // Selection/dragging/clicking handled by HTML5 drag and onClick
+    if (e.button !== 0) return; // Only trigger for left clicks to prevent context menu anomalies
 
     e.target.releasePointerCapture?.(e.pointerId);
     setIsPainting(true);
     applyToolAt(r, c);
   };
 
-  const handlePointerEnter = (r, c) => {
+  const handlePointerEnter = (e, r, c) => {
     if (activeTool === 'select') return; // Drag hover handled by handleDragOver
 
+    // Failsafe for stuck painting state (e.g. released mouse outside window)
+    if (isPainting && e.buttons !== 1) {
+      setIsPainting(false);
+      return;
+    }
+
     setHoverPos({ r, c });
-    if (isPainting && (activeTool === 'road' || activeTool === 'wall' || activeTool === 'eraser')) {
+    if (isPainting && e.buttons === 1 && (activeTool === 'road' || activeTool === 'eraser')) {
       applyToolAt(r, c);
     }
   };
@@ -367,7 +377,7 @@ export default function LayoutGrid({
                 data-orientation={cell?.data?.span?.cols > cell?.data?.span?.rows ? 'horizontal' : 'vertical'}
                 onClick={(e) => handleCellClick(e, cell, r, c)}
                 onPointerDown={(e) => handlePointerDown(e, r, c)}
-                onPointerEnter={() => handlePointerEnter(r, c)}
+                onPointerEnter={(e) => handlePointerEnter(e, r, c)}
                 onDragOver={(e) => handleDragOver(e, r, c)}
                 onDrop={(e) => handleDrop(e, r, c)}
                 style={{
@@ -695,8 +705,12 @@ export default function LayoutGrid({
                 const { r, c } = pendingArrow;
                 const pos = { row: r + 1, column: c + 1 };
                 const newItem = { type: 'arrow', position: pos, span: { rows: 1, cols: 1 }, direction: dir };
-                const filtered = layoutData.filter(l => !(l.position.row === pos.row && l.position.column === pos.column && l.type === 'arrow'));
-                onLayoutChange([...filtered, newItem]);
+                
+                onLayoutChange(prevLayout => {
+                  const filtered = prevLayout.filter(l => !(l.position.row === pos.row && l.position.column === pos.column && l.type === 'arrow'));
+                  return [...filtered, newItem];
+                });
+                
                 setPendingArrow(null);
                 setIsPainting(false);
               }}

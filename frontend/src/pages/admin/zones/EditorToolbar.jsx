@@ -11,7 +11,6 @@ import {
 import {
   Cursor,
   RoadHorizon,
-  Wall,
   Car,
   SignIn,
   SignOut,
@@ -20,11 +19,27 @@ import {
   ArrowUp,
 } from '@phosphor-icons/react';
 
+const CustomWallIcon = ({ size = 18 }) => (
+  <svg width={size} height={size} viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" style={{ borderRadius: '0px' }}>
+    <rect width="100" height="100" fill="#000" />
+    <rect x="2" y="2" width="21" height="21" fill="#fff" />
+    <rect x="27" y="2" width="46" height="21" fill="#fff" />
+    <rect x="77" y="2" width="21" height="21" fill="#fff" />
+    <rect x="2" y="27" width="46" height="21" fill="#fff" />
+    <rect x="52" y="27" width="46" height="21" fill="#fff" />
+    <rect x="2" y="52" width="21" height="21" fill="#fff" />
+    <rect x="27" y="52" width="46" height="21" fill="#fff" />
+    <rect x="77" y="52" width="21" height="21" fill="#fff" />
+    <rect x="2" y="77" width="46" height="21" fill="#fff" />
+    <rect x="52" y="77" width="46" height="21" fill="#fff" />
+  </svg>
+);
+
 const TOOLS = [
   { key: 'select', label: 'Chọn (Select)', icon: Cursor },
   { key: 'road', label: 'Đường đi (Road)', icon: RoadHorizon },
   { key: 'arrow', label: 'Hướng di chuyển (Arrow)', icon: ArrowUp },
-  { key: 'wall', label: 'Tường (Wall)', icon: Wall },
+  { key: 'wall', label: 'Tường (Wall)', icon: CustomWallIcon },
   { key: 'slot', label: 'Chỗ đỗ xe (Slot)', icon: Car },
   { key: 'entry', label: 'Cổng vào (Entry 2×2)', icon: SignIn },
   { key: 'exit', label: 'Cổng ra (Exit 2×2)', icon: SignOut },
