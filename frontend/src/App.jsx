@@ -10,6 +10,7 @@ import DeviceManagementPage from './pages/admin/devices/DeviceManagementPage';
 import SessionPage from './pages/admin/sessions/SessionPage';
 import AuditLogPage from './pages/admin/auditlog/AuditLogPage';
 import UserManagement from './pages/admin/UserManagement';
+import MembershipManagementPage from './pages/admin/memberships/MembershipManagementPage';
 import logoSvg from './assets/Logo_Dai_hoc_Can_Tho.svg';
 import { Box } from '@mui/material';
 
@@ -89,6 +90,8 @@ function App() {
         return <SessionPage />;
       case 'auditlog':
         return <AuditLogPage />;
+      case 'memberships':
+        return <MembershipManagementPage />;
       case 'users':
         return <UserManagement />;
       case 'home':

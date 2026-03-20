@@ -22,17 +22,14 @@ import { Users, Plus, WarningCircle } from '@phosphor-icons/react';
 import {
   Edit as EditIcon,
   Delete as DeleteIcon,
-  Visibility as VisibilityIcon
+  Visibility as VisibilityIcon,
+  CardMembership as CardMembershipIcon,
 } from '@mui/icons-material';
 import userService from '../../services/userService';
 import adminService from '../../services/adminService';
+import membershipService from '../../services/membershipService';
 
-// Membership options might be updated later if dynamic, hardcoded for now
-const membershipPlans = [
-  { value: 'basic', label: 'Basic' },
-  { value: 'premium', label: 'Premium' },
-  { value: 'vip', label: 'VIP' }
-];
+
 
 export default function UserManagement() {
   // --- User States ---
@@ -50,6 +47,11 @@ export default function UserManagement() {
   const [adminDialogOpen, setAdminDialogOpen] = useState(false);
   const [adminDialogMode, setAdminDialogMode] = useState('create');
   const [currentAdmin, setCurrentAdmin] = useState(null);
+
+  // --- Grant Membership States ---
+  const [availablePlans, setAvailablePlans] = useState([]);
+  const [grantDialogOpen, setGrantDialogOpen] = useState(false);
+  const [grantTargetUser, setGrantTargetUser] = useState(null);
 
   // --- Common States ---
   const [snackbar, setSnackbar] = useState({ open: false, message: '', severity: 'success' });
@@ -87,9 +89,10 @@ export default function UserManagement() {
     }
   }, []);
 
-  // Fetch users & auto-fetch admins if super admin
+  // Fetch users & auto-fetch admins + plans if super admin
   useEffect(() => {
     fetchUsers();
+    fetchPlans();
 
     const userStr = localStorage.getItem('currentUser');
     if (userStr) {
@@ -97,6 +100,15 @@ export default function UserManagement() {
       if (u.super_admin) fetchAdmins();
     }
   }, []);
+
+  const fetchPlans = async () => {
+    try {
+      const res = await membershipService.getMemberships();
+      setAvailablePlans(Array.isArray(res) ? res : (res.data || []));
+    } catch {
+      // silently fail - plans are optional
+    }
+  };
 
   const fetchUsers = async () => {
     setLoading(true);
@@ -311,20 +323,27 @@ export default function UserManagement() {
       )
     },
     {
-      field: 'membership_plan', headerName: 'Trạng thái thẻ', width: 150,
+      field: 'membership_plan', headerName: 'Gói thành viên', width: 220,
       renderCell: (params) => {
-        const hasPlan = params.value?.status === 'yes';
+        const plan = params.value;
+        const hasPlan = plan?.status === 'yes';
+        if (!hasPlan) return <Chip label="Không có" color="default" size="small" />;
+        const endDate = plan?.end_date ? new Date(plan.end_date) : null;
+        const isExpired = endDate && endDate < new Date();
         return (
-          <Chip
-            label={hasPlan ? 'Hoạt động' : 'Không có'}
-            color={hasPlan ? 'primary' : 'default'}
-            size="small"
-          />
+          <Box>
+            <Chip label={isExpired ? 'Hết hạn' : 'Hoạt động'} color={isExpired ? 'error' : 'success'} size="small" />
+            {endDate && (
+              <Typography variant="caption" sx={{ ml: 1, color: 'text.secondary' }}>
+                {endDate.toLocaleDateString('vi-VN')}
+              </Typography>
+            )}
+          </Box>
         );
       }
     },
     {
-      field: 'actions', headerName: 'Hành động', width: 150,
+      field: 'actions', headerName: 'Hành động', width: 180,
       renderCell: (params) => (
         <Box>
           <IconButton size="small" onClick={() => handleOpenView('user', params.row)} title="Xem chi tiết" color="info">
@@ -332,6 +351,14 @@ export default function UserManagement() {
           </IconButton>
           <IconButton size="small" onClick={() => handleEditUser(params.row)} title="Chỉnh sửa">
             <EditIcon />
+          </IconButton>
+          <IconButton
+            size="small"
+            onClick={() => { setGrantTargetUser(params.row); setGrantDialogOpen(true); }}
+            title="Cấp gói thành viên"
+            color="secondary"
+          >
+            <CardMembershipIcon />
           </IconButton>
           <IconButton size="small" onClick={() => promptDeleteUser(params.row.user_id)} title="Xóa" color="error">
             <DeleteIcon />
@@ -553,6 +580,16 @@ export default function UserManagement() {
           </Box>
         </Box>
       </Dialog>
+
+      {/* Grant Membership Dialog */}
+      <GrantMembershipDialog
+        open={grantDialogOpen}
+        onClose={() => { setGrantDialogOpen(false); setGrantTargetUser(null); }}
+        user={grantTargetUser}
+        plans={availablePlans}
+        onSuccess={() => { setGrantDialogOpen(false); setGrantTargetUser(null); fetchUsers(); setSnackbar({ open: true, message: 'Cấp gói thành viên thành công!', severity: 'success' }); }}
+        onError={(msg) => setSnackbar({ open: true, message: msg, severity: 'error' })}
+      />
 
       {/* Snackbar */}
       <Snackbar open={snackbar.open} autoHideDuration={6000} onClose={() => setSnackbar({ ...snackbar, open: false })}>
@@ -863,5 +900,115 @@ function AdminForm({ admin, onSave, onCancel, isEdit }) {
         </Button>
       </CardActions>
     </Box>
+  );
+}
+
+// Grant Membership Dialog
+function GrantMembershipDialog({ open, onClose, user, plans, onSuccess, onError }) {
+  const [selectedPlanId, setSelectedPlanId] = useState('');
+  const [startDate, setStartDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (open) {
+      setSelectedPlanId('');
+      setStartDate(new Date().toISOString().split('T')[0]);
+    }
+  }, [open]);
+
+  if (!user) return null;
+
+  const selectedPlan = plans.find(p => (p.membership_id || p._id) === selectedPlanId);
+  const computedEndDate = () => {
+    if (!selectedPlan || !startDate) return null;
+    const d = new Date(startDate);
+    d.setMonth(d.getMonth() + (selectedPlan.stat?.duration || 1));
+    return d.toLocaleDateString('vi-VN');
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (!selectedPlanId) return;
+    setSubmitting(true);
+    try {
+      const plan = plans.find(p => (p.membership_id || p._id) === selectedPlanId);
+      const start = new Date(startDate);
+      const end = new Date(startDate);
+      end.setMonth(end.getMonth() + (plan?.stat?.duration || 1));
+
+      await membershipService.grantMembership(user.user_id, {
+        plan: plan?._id,
+        start_date: start.toISOString(),
+        end_date: end.toISOString(),
+      });
+      onSuccess();
+    } catch (err) {
+      onError(err.message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
+      <Box component="form" onSubmit={handleSubmit} sx={{ p: 3 }}>
+        <Typography variant="h6" sx={{ mb: 0.5, fontWeight: 700 }}>
+          Cấp Gói Thành viên
+        </Typography>
+        <Typography variant="body2" sx={{ mb: 3, color: 'text.secondary' }}>
+          Cho khách hàng: <strong>{user.profile?.full_name || user.user_name}</strong>
+        </Typography>
+
+        <Grid container spacing={2}>
+          <Grid item xs={12}>
+            <TextField
+              select
+              label="Chọn gói thành viên"
+              value={selectedPlanId}
+              onChange={(e) => setSelectedPlanId(e.target.value)}
+              fullWidth
+              required
+              size="small"
+            >
+              {plans.length === 0 && (
+                <MenuItem value="" disabled>Không có gói nào (tạo gói trước)</MenuItem>
+              )}
+              {plans.map(p => (
+                <MenuItem key={p.membership_id || p._id} value={p.membership_id || p._id}>
+                  {p.name} — {p.stat?.duration} tháng — {Number(String(p.stat?.price || 0)).toLocaleString('vi-VN')} ₫
+                </MenuItem>
+              ))}
+            </TextField>
+          </Grid>
+          <Grid item xs={12}>
+            <TextField
+              label="Ngày bắt đầu"
+              type="date"
+              value={startDate}
+              onChange={(e) => setStartDate(e.target.value)}
+              fullWidth
+              size="small"
+              InputLabelProps={{ shrink: true }}
+            />
+          </Grid>
+          {selectedPlan && (
+            <Grid item xs={12}>
+              <Box sx={{ p: 1.5, bgcolor: 'primary.lighter', borderRadius: 1 }}>
+                <Typography variant="body2" color="primary.dark">
+                  📅 Ngày kết thúc dự kiến: <strong>{computedEndDate()}</strong>
+                </Typography>
+              </Box>
+            </Grid>
+          )}
+        </Grid>
+
+        <CardActions sx={{ mt: 3, justifyContent: 'flex-end', px: 0 }}>
+          <Button onClick={onClose} variant="outlined" color="inherit" disabled={submitting}>Hủy bỏ</Button>
+          <Button type="submit" variant="contained" color="primary" disabled={submitting || !selectedPlanId}>
+            {submitting ? 'Đang cấp...' : 'Xác nhận Cấp gói'}
+          </Button>
+        </CardActions>
+      </Box>
+    </Dialog>
   );
 }
