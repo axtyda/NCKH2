@@ -1,5 +1,5 @@
 const express = require('express');
-const { registerCard, listGuestCards } = require('../controllers/CardController');
+const { registerCard, listGuestCards, listMembershipCards } = require('../controllers/CardController');
 
 const router = express.Router();
 
@@ -8,5 +8,8 @@ router.post('/register', registerCard);
 
 // GET /api/cards/guest — list all guest cards
 router.get('/guest', listGuestCards);
+
+// GET /api/cards/membership — list all membership cards
+router.get('/membership', listMembershipCards);
 
 module.exports = router;

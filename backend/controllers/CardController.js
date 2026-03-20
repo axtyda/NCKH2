@@ -152,4 +152,16 @@ const listGuestCards = async (req, res) => {
   }
 };
 
-module.exports = { registerCard, listGuestCards };
+/**
+ * GET /api/cards/membership — list all membership cards
+ */
+const listMembershipCards = async (req, res) => {
+  try {
+    const cards = await MembershipCard.find().sort({ created_at: -1 }).lean();
+    return res.status(200).json({ message: 'Membership cards retrieved', data: cards });
+  } catch (err) {
+    return res.status(500).json({ message: 'Error listing membership cards', error: err.message });
+  }
+};
+
+module.exports = { registerCard, listGuestCards, listMembershipCards };

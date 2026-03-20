@@ -7,24 +7,38 @@ import {
 import { IdentificationCard, Plus } from '@phosphor-icons/react';
 import RegisterCardDialog from './RegisterCardDialog';
 import { listUsers } from '../../../services/api/userService';
+import { getAllMemberships } from '../../../services/api/membershipService';
+import { listMembershipCards, listGuestCards } from '../../../services/api/cardService';
 
 export default function CardManagementPage() {
   const [tab, setTab] = useState(0);
   const [users, setUsers] = useState([]);
+  const [memberships, setMemberships] = useState([]);
+  const [memberCards, setMemberCards] = useState([]);
+  const [guestCards, setGuestCards] = useState([]);
+  
   const [loading, setLoading] = useState(true);
   const [isRegisterOpen, setIsRegisterOpen] = useState(false);
   const [toast, setToast] = useState({ open: false, message: '', severity: 'success' });
 
-  useEffect(() => { fetchUsers(); }, []);
+  useEffect(() => { fetchData(); }, []);
 
-  async function fetchUsers() {
+  async function fetchData() {
     setLoading(true);
     try {
-      const data = await listUsers();
-      const list = Array.isArray(data) ? data : (data.data || []);
-      setUsers(list);
+      const [uRes, mRes, mcRes, gcRes] = await Promise.all([
+        listUsers().catch(() => ({ data: [] })),
+        getAllMemberships().catch(() => ({ data: [] })),
+        listMembershipCards().catch(() => ({ data: [] })),
+        listGuestCards().catch(() => ({ data: [] })),
+      ]);
+
+      setUsers(Array.isArray(uRes) ? uRes : (uRes.data || []));
+      setMemberships(Array.isArray(mRes) ? mRes : (mRes.data || []));
+      setMemberCards(Array.isArray(mcRes) ? mcRes : (mcRes.data || []));
+      setGuestCards(Array.isArray(gcRes) ? gcRes : (gcRes.data || []));
     } catch (err) {
-      showToast(`Lỗi tải danh sách: ${err.message}`, 'error');
+      showToast(`Lỗi tải dữ liệu: ${err.message}`, 'error');
     } finally {
       setLoading(false);
     }
@@ -34,10 +48,9 @@ export default function CardManagementPage() {
     setToast({ open: true, message, severity });
   }
 
-  // Filter users who have rfid_cards (membership card holders)
-  const memberUsers = users.filter(
-    (u) => Array.isArray(u.rfid_cards) && u.rfid_cards.length > 0 && u.membership_plan?.status === 'yes'
-  );
+  // Helpers to get user and plan details
+  const getUserById = (uid) => users.find(u => u.user_id === uid);
+  const getPlanById = (pid) => memberships.find(m => (m.membership_id === pid || m._id === pid));
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
@@ -73,10 +86,10 @@ export default function CardManagementPage() {
         {tab === 0 && (
           loading ? (
             <Box sx={{ display: 'flex', justifyContent: 'center', pt: 4 }}><CircularProgress /></Box>
-          ) : memberUsers.length === 0 ? (
+          ) : memberCards.length === 0 ? (
             <Box sx={{ textAlign: 'center', pt: 6 }}>
               <IdentificationCard size={48} weight="thin" style={{ color: '#919EAB', marginBottom: 8 }} />
-              <Typography color="text.secondary">Chưa có thẻ thành viên nào được đăng ký</Typography>
+              <Typography color="text.secondary">Chưa có thẻ thành viên nào trong hệ thống</Typography>
             </Box>
           ) : (
             <TableContainer component={Paper} elevation={0} sx={{ border: '1px solid', borderColor: 'grey.200' }}>
@@ -92,27 +105,36 @@ export default function CardManagementPage() {
                   </TableRow>
                 </TableHead>
                 <TableBody>
-                  {memberUsers.map((user) => {
-                    const plan = user.membership_plan || {};
+                  {memberCards.map((card) => {
+                    const user = getUserById(card.assigned_user_id);
+                    const plan = user?.membership_plan || {};
+                    const planDetails = getPlanById(plan.plan);
+                    const planName = plan.plan?.name || planDetails?.name || '—';
                     const endDate = plan.end_date ? new Date(plan.end_date) : null;
                     const isExpired = endDate && endDate < new Date();
-                    return (user.rfid_cards || []).map((rfid) => (
-                      <TableRow key={`${user.user_id}-${rfid}`} hover>
-                        <TableCell sx={{ fontFamily: 'monospace', fontWeight: 600 }}>{rfid}</TableCell>
-                        <TableCell>{user.profile?.full_name || user.user_name || user.user_id}</TableCell>
-                        <TableCell>{user.profile?.phone || '—'}</TableCell>
-                        <TableCell>{plan.plan?.name || 'N/A'}</TableCell>
+                    
+                    return (
+                      <TableRow key={card.card_id} hover>
+                        <TableCell sx={{ fontFamily: 'monospace', fontWeight: 600 }}>{card.card_id}</TableCell>
+                        <TableCell>
+                          {user ? (user.profile?.full_name || user.user_name || user.user_id) : <Typography variant="body2" color="text.secondary" fontStyle="italic">Chưa cấp</Typography>}
+                        </TableCell>
+                        <TableCell>{user?.profile?.phone || '—'}</TableCell>
+                        <TableCell>{planName}</TableCell>
                         <TableCell>{endDate ? endDate.toLocaleDateString('vi-VN') : '—'}</TableCell>
                         <TableCell>
-                          <Chip
-                            label={isExpired ? 'Hết hạn' : 'Hoạt động'}
-                            color={isExpired ? 'warning' : 'success'}
-                            size="small"
-                            variant="outlined"
-                          />
+                          {card.status === 'available' ? (
+                            <Chip label="Sẵn sàng" color="info" size="small" variant="outlined" />
+                          ) : card.status === 'disabled' ? (
+                            <Chip label="Vô hiệu hóa" color="error" size="small" variant="outlined" />
+                          ) : isExpired ? (
+                            <Chip label="Hết hạn" color="warning" size="small" variant="outlined" />
+                          ) : (
+                            <Chip label="Hoạt động" color="success" size="small" variant="outlined" />
+                          )}
                         </TableCell>
                       </TableRow>
-                    ));
+                    );
                   })}
                 </TableBody>
               </Table>
@@ -121,16 +143,46 @@ export default function CardManagementPage() {
         )}
 
         {tab === 1 && (
-          <Box sx={{ textAlign: 'center', pt: 6 }}>
-            <IdentificationCard size={48} weight="thin" style={{ color: '#919EAB', marginBottom: 8 }} />
-            <Typography color="text.secondary" sx={{ mb: 1 }}>
-              Thẻ khách được quản lý tự động qua luồng tạo phiên đỗ xe
-            </Typography>
-            <Typography variant="body2" color="text.secondary">
-              Khi nhân viên nhấn "Phát thẻ khách" ở màn hình nhập xe, hệ thống sẽ tự động chọn thẻ rỗi trong kho và gán cho phiên đậu xe.
-              Khi xe ra, thẻ sẽ được thu hồi lại về kho tự động.
-            </Typography>
-          </Box>
+          loading ? (
+            <Box sx={{ display: 'flex', justifyContent: 'center', pt: 4 }}><CircularProgress /></Box>
+          ) : guestCards.length === 0 ? (
+            <Box sx={{ textAlign: 'center', pt: 6 }}>
+              <IdentificationCard size={48} weight="thin" style={{ color: '#919EAB', marginBottom: 8 }} />
+              <Typography color="text.secondary" sx={{ mb: 1 }}>
+                Chưa có thẻ khách nào trong hệ thống
+              </Typography>
+            </Box>
+          ) : (
+            <TableContainer component={Paper} elevation={0} sx={{ border: '1px solid', borderColor: 'grey.200' }}>
+              <Table size="small">
+                <TableHead>
+                  <TableRow sx={{ backgroundColor: 'grey.50' }}>
+                    <TableCell sx={{ fontWeight: 600 }}>Mã thẻ RFID</TableCell>
+                    <TableCell sx={{ fontWeight: 600 }}>Mô tả</TableCell>
+                    <TableCell sx={{ fontWeight: 600 }}>Ngày tạo</TableCell>
+                    <TableCell sx={{ fontWeight: 600 }}>Trạng thái</TableCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {guestCards.map((card) => (
+                    <TableRow key={card.card_id} hover>
+                      <TableCell sx={{ fontFamily: 'monospace', fontWeight: 600 }}>{card.card_id}</TableCell>
+                      <TableCell>{card.description || '—'}</TableCell>
+                      <TableCell>{card.created_at ? new Date(card.created_at).toLocaleDateString('vi-VN') : '—'}</TableCell>
+                      <TableCell>
+                        <Chip
+                          label={card.status === 'active' ? 'Hoạt động' : card.status}
+                          color={card.status === 'active' ? 'success' : 'default'}
+                          size="small"
+                          variant="outlined"
+                        />
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          )
         )}
       </Box>
 
@@ -141,7 +193,7 @@ export default function CardManagementPage() {
         onSuccess={() => {
           setIsRegisterOpen(false);
           showToast('Đăng ký thẻ thành công');
-          fetchUsers();
+          fetchData();
         }}
       />
 

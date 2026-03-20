@@ -35,8 +35,8 @@ export default function LayoutGrid({
   const [assigningDevice, setAssigningDevice] = useState(false);
   const [selectedDeviceId, setSelectedDeviceId] = useState('');
 
-  // Drag state for moving slots via HTML5 drag
-  const [draggingSlot, setDraggingSlot] = useState(null); // Just for visual styling if needed
+  // Drag state for moving components via HTML5 drag
+  const [draggingItem, setDraggingItem] = useState(null);
 
   // Helper for dynamic car colors
   const getCarColor = useCallback((name) => {
@@ -174,9 +174,9 @@ export default function LayoutGrid({
     setIsPainting(false);
   };
 
-  // --- HTML5 Drag and Drop for moving slots ---
+  // --- HTML5 Drag and Drop for moving components ---
   const handleDragStart = (e, cell) => {
-    if (activeTool !== 'select' || cell.type !== 'slot') {
+    if (activeTool !== 'select' || !cell || cell.type === 'empty') {
       e.preventDefault();
       return;
     }
@@ -184,11 +184,17 @@ export default function LayoutGrid({
     setAnchorEl(null);
     setSelectedItem(null);
 
-    // Set ghost style
-    setDraggingSlot(cell.data);
+    let source = 'layout';
+    let index = layoutData.indexOf(cell.data);
+    if (cell.type === 'slot') {
+      source = 'slot';
+      index = slots.indexOf(cell.data);
+    }
 
-    // Pass index as payload
-    e.dataTransfer.setData('application/slot-index', String(slots.indexOf(cell.data)));
+    setDraggingItem({ source, index, data: cell.data });
+
+    // Pass source and index as payload
+    e.dataTransfer.setData('application/json', JSON.stringify({ source, index }));
     e.dataTransfer.effectAllowed = 'move';
   };
 
@@ -202,7 +208,7 @@ export default function LayoutGrid({
   };
 
   const handleDragEnd = () => {
-    setDraggingSlot(null);
+    setDraggingItem(null);
     setHoverPos(null);
   };
 
@@ -210,27 +216,46 @@ export default function LayoutGrid({
     e.preventDefault();
     if (activeTool !== 'select') return;
 
-    const slotIndexStr = e.dataTransfer.getData('application/slot-index');
-    if (!slotIndexStr) return;
+    const payloadStr = e.dataTransfer.getData('application/json');
+    if (!payloadStr) return;
 
-    const slotIndex = parseInt(slotIndexStr, 10);
-    const movingSlot = slots[slotIndex];
-    if (!movingSlot) return;
+    const payload = JSON.parse(payloadStr);
+    const { source, index } = payload;
 
-    const sRows = movingSlot.span?.rows || 1;
-    const sCols = movingSlot.span?.cols || 2;
+    let movingData = null;
+    let sRows = 1;
+    let sCols = 1;
 
-    if (checkSpanAvailability(targetR, targetC, sRows, sCols, movingSlot)) {
-      const newSlots = slots.map((s, i) => {
-        if (i === slotIndex) {
-          return { ...s, position: { row: targetR + 1, column: targetC + 1 } };
-        }
-        return s;
-      });
-      onSlotsChange(newSlots);
+    if (source === 'slot') {
+      movingData = slots[index];
+      if (!movingData) return;
+      sRows = movingData.span?.rows || 1;
+      sCols = movingData.span?.cols || 2;
+    } else {
+      movingData = layoutData[index];
+      if (!movingData) return;
+      sRows = movingData.span?.rows || 1;
+      sCols = movingData.span?.cols || 1;
+    }
+
+    if (checkSpanAvailability(targetR, targetC, sRows, sCols, movingData)) {
+      if (source === 'slot') {
+        const newSlots = slots.map((s, i) => i === index ? { ...s, position: { row: targetR + 1, column: targetC + 1 } } : s);
+        onSlotsChange(newSlots);
+      } else {
+        const targetPos = { row: targetR + 1, column: targetC + 1 };
+        const filteredLayout = layoutData.filter((l, i) => {
+          if (i === index) return true;
+          // Clean up strictly overlapping items of the same type
+          if (l.type === movingData.type && l.position.row === targetPos.row && l.position.column === targetPos.column) return false;
+          return true;
+        });
+        const newLayout = filteredLayout.map(l => l === movingData ? { ...l, position: targetPos } : l);
+        onLayoutChange(newLayout);
+      }
     }
     setHoverPos(null);
-    setDraggingSlot(null);
+    setDraggingItem(null);
   };
 
   // --- Click handler for Popovers ---
@@ -277,12 +302,12 @@ export default function LayoutGrid({
   };
 
   // --- Rendering Helpers ---
-  const getPreviewClasses = (r, c) => {
-    if (!hoverPos) return '';
-    const { r: hr, c: hc } = hoverPos;
-
+  const renderPreviewOverlay = () => {
+    if (!hoverPos) return null;
+    
     let sRows = 1, sCols = 1;
     let validate = false;
+    let ignoreData = null;
 
     if (activeTool === 'slot') {
       sRows = slotOrientation === 'vertical' ? 2 : 1;
@@ -291,17 +316,39 @@ export default function LayoutGrid({
     } else if (activeTool === 'entry' || activeTool === 'exit') {
       sRows = 2; sCols = 2;
       validate = true;
-    } else if (activeTool === 'select' && draggingSlot) {
-      sRows = draggingSlot.span?.rows || 1;
-      sCols = draggingSlot.span?.cols || 2;
+    } else if (activeTool === 'select' && draggingItem) {
+      sRows = draggingItem.data.span?.rows || 1;
+      sCols = draggingItem.data.span?.cols || (draggingItem.source === 'slot' ? 2 : 1);
+      if (draggingItem.data.type === 'entry' || draggingItem.data.type === 'exit') { sRows = 2; sCols = 2; }
       validate = true;
+      ignoreData = draggingItem.data;
     }
 
-    if (validate && r >= hr && r < hr + sRows && c >= hc && c < hc + sCols) {
-      const isValid = checkSpanAvailability(hr, hc, sRows, sCols, draggingSlot);
-      return isValid ? 'preview-valid' : 'preview-invalid';
-    }
-    return '';
+    if (!validate) return null;
+
+    const { r, c } = hoverPos;
+    const isValid = checkSpanAvailability(r, c, sRows, sCols, ignoreData);
+    const bgColor = isValid ? 'rgba(34, 197, 94, 0.15)' : 'rgba(255, 86, 48, 0.15)';
+    const borderColor = isValid ? 'rgba(34, 197, 94, 0.5)' : 'rgba(255, 86, 48, 0.5)';
+
+    return (
+      <div
+        style={{
+          position: 'absolute',
+          top: r * CELL_SIZE * zoom,
+          left: c * CELL_SIZE * zoom,
+          width: sCols * CELL_SIZE * zoom,
+          height: sRows * CELL_SIZE * zoom,
+          backgroundColor: bgColor,
+          border: `2px solid ${borderColor}`,
+          borderRadius: '8px',
+          pointerEvents: 'none',
+          zIndex: 50,
+          boxSizing: 'border-box',
+          boxShadow: '0 4px 12px rgba(0,0,0,0.1)'
+        }}
+      />
+    );
   };
 
   return (
@@ -313,6 +360,7 @@ export default function LayoutGrid({
       <div
         className="layout-grid"
         style={{
+          position: 'relative',
           gridTemplateRows: `repeat(${rows}, ${CELL_SIZE * zoom}px)`,
           gridTemplateColumns: `repeat(${columns}, ${CELL_SIZE * zoom}px)`,
           width: columns * CELL_SIZE * zoom,
@@ -321,13 +369,13 @@ export default function LayoutGrid({
         }}
         onContextMenu={(e) => e.preventDefault()}
       >
+        {renderPreviewOverlay()}
         {Array.from({ length: rows }).map((_, r) =>
           Array.from({ length: columns }).map((_, c) => {
             const cell = gridState[r][c];
             const isOrigin = cell && cell.isOrigin;
-            const previewClass = getPreviewClasses(r, c);
             const isSelected = selectedItem && cell && cell.id === selectedItem.id;
-            const isBeingDragged = draggingSlot && cell?.data === draggingSlot;
+            const isBeingDragged = draggingItem && cell?.data === draggingItem.data;
 
             let cellContent = null;
             if (isOrigin) {
@@ -370,31 +418,33 @@ export default function LayoutGrid({
               : null;
             const deviceOnline = assignedDevice ? isDeviceOnline(assignedDevice) : false;
 
+            const isDraggable = activeTool === 'select' && isOrigin && cell && cell.type !== 'empty';
+
             return (
               <div
                 key={`${r}-${c}`}
-                className={`grid-cell ${cell ? `cell-${cell.type}` : 'cell-empty'} ${previewClass} ${isSelected ? 'cell-selected' : ''} ${isBeingDragged ? 'cell-dragging' : ''}`}
+                className={`grid-cell ${cell ? `cell-${cell.type}` : 'cell-empty'} ${isSelected ? 'cell-selected' : ''} ${isBeingDragged ? 'cell-dragging' : ''}`}
                 data-orientation={cell?.data?.span?.cols > cell?.data?.span?.rows ? 'horizontal' : 'vertical'}
                 onClick={(e) => handleCellClick(e, cell, r, c)}
                 onPointerDown={(e) => handlePointerDown(e, r, c)}
                 onPointerEnter={(e) => handlePointerEnter(e, r, c)}
                 onDragOver={(e) => handleDragOver(e, r, c)}
                 onDrop={(e) => handleDrop(e, r, c)}
+                draggable={isDraggable}
+                onDragStart={(e) => isDraggable && handleDragStart(e, cell)}
+                onDragEnd={handleDragEnd}
                 style={{
-                  gridRow: isOrigin ? `${r + 1} / span ${cell.data.span?.rows || 1}` : undefined,
-                  gridColumn: isOrigin ? `${c + 1} / span ${cell.data.span?.cols || 1}` : undefined,
+                  gridRow: isOrigin ? `${r + 1} / span ${cell.data.span?.rows || (cell.type === 'slot' ? 1 : (cell.type === 'entry' || cell.type === 'exit' ? 2 : 1))}` : undefined,
+                  gridColumn: isOrigin ? `${c + 1} / span ${cell.data.span?.cols || (cell.type === 'slot' ? 2 : (cell.type === 'entry' || cell.type === 'exit' ? 2 : 1))}` : undefined,
                   display: (!cell || isOrigin) ? 'flex' : 'none',
+                  cursor: isDraggable ? 'grab' : 'inherit'
                 }}
               >
                 {needsWrapper && isOrigin ? (
                   <div
                     className="cell-content-wrapper"
-                    draggable={activeTool === 'select' && cell.type === 'slot'}
-                    onDragStart={(e) => handleDragStart(e, cell)}
-                    onDragEnd={handleDragEnd}
                     style={{
                       fontSize: cell.type === 'slot' ? `${12 * zoom}px` : `${14 * zoom}px`,
-                      cursor: (activeTool === 'select' && cell.type === 'slot') ? 'grab' : 'inherit'
                     }}
                   >
                     {cellContent}
@@ -403,7 +453,10 @@ export default function LayoutGrid({
                       <div className={`device-indicator ${deviceOnline ? 'device-online' : 'device-offline'}`} />
                     )}
                   </div>
-                ) : null}
+                ) : (
+                  // For Roads or other items without wrapper, just render content if any
+                  isOrigin ? cellContent : null
+                )}
               </div>
             );
           })

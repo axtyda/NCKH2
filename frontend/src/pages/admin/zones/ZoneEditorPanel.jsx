@@ -33,10 +33,14 @@ export default function ZoneEditorPanel({ lotId, zone, onUpdateEnd }) {
     if (!Array.isArray(backendItems)) return [];
     return backendItems.map(item => {
       const hasDirection = !!item.direction;
+      let span = item.span || { rows: 1, cols: 1 };
+      if (item.type === 'entry' || item.type === 'exit') {
+        span = { rows: 2, cols: 2 };
+      }
       return {
         type: hasDirection ? 'arrow' : item.type,
         position: item.position || { row: item.row, column: item.column },
-        span: item.span || { rows: 1, cols: 1 },
+        span,
         ...(item.direction ? { direction: item.direction } : {}),
       };
     });

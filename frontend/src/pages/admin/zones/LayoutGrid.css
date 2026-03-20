@@ -161,14 +161,14 @@
   color: #475569;
 }
 
-.grid-cell[data-orientation="horizontal"] .cell-content-wrapper {
+.cell-slot[data-orientation="horizontal"] .cell-content-wrapper {
   border-left-color: transparent;
   /* Open on one side */
   border-right: 4px solid #CBD5E1;
   /* Stop bumper */
 }
 
-.grid-cell[data-orientation="vertical"] .cell-content-wrapper {
+.cell-slot[data-orientation="vertical"] .cell-content-wrapper {
   border-bottom-color: transparent;
   border-top: 4px solid #CBD5E1;
 }
@@ -176,13 +176,13 @@
 /* Entry/Exit: Beautiful rounded badges with barrier graphics */
 .cell-entry .cell-content-wrapper {
   background-color: #F8FAFC;
-  border: 1px solid #10B981;
+  border: 2px solid #10B981;
   color: #059669;
   font-weight: 800;
   border-radius: 8px;
   position: relative;
   overflow: hidden;
-  box-shadow: 0 4px 12px rgba(16, 185, 129, 0.15);
+  box-shadow: none;
 }
 
 .cell-entry .cell-content-wrapper::before {
@@ -206,18 +206,18 @@
   height: 6px;
   background: repeating-linear-gradient(45deg, #10B981, #10B981 6px, #FFFFFF 6px, #FFFFFF 12px);
   border-radius: 2px;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+  box-shadow: none;
 }
 
 .cell-exit .cell-content-wrapper {
   background-color: #F8FAFC;
-  border: 1px solid #F43F5E;
+  border: 2px solid #F43F5E;
   color: #E11D48;
   font-weight: 800;
   border-radius: 8px;
   position: relative;
   overflow: hidden;
-  box-shadow: 0 4px 12px rgba(244, 63, 94, 0.15);
+  box-shadow: none;
 }
 
 .cell-exit .cell-content-wrapper::before {
@@ -241,7 +241,7 @@
   height: 6px;
   background: repeating-linear-gradient(45deg, #F43F5E, #F43F5E 6px, #FFFFFF 6px, #FFFFFF 12px);
   border-radius: 2px;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+  box-shadow: none;
 }
 
 /* --- Top-Down Car Graphics --- */
