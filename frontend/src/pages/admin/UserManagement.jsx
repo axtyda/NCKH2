@@ -18,7 +18,7 @@ import {
   MenuItem
 } from '@mui/material';
 import { DataGrid } from '@mui/x-data-grid';
-import { Users, Plus } from '@phosphor-icons/react';
+import { Users, Plus, WarningCircle } from '@phosphor-icons/react';
 import {
   Edit as EditIcon,
   Delete as DeleteIcon,
@@ -65,6 +65,15 @@ export default function UserManagement() {
   const [viewDialogOpen, setViewDialogOpen] = useState(false);
   const [viewDialogData, setViewDialogData] = useState(null); // { type: 'user' | 'admin', data: obj }
 
+  // --- Confirm Delete States ---
+  const [confirmDelete, setConfirmDelete] = useState({
+    open: false,
+    id: null,
+    type: 'user', 
+    title: '',
+    message: ''
+  });
+
   const handleOpenView = (type, data) => {
     setViewDialogData({ type, data });
     setViewDialogOpen(true);
@@ -81,7 +90,7 @@ export default function UserManagement() {
   // Fetch users & auto-fetch admins if super admin
   useEffect(() => {
     fetchUsers();
-    
+
     const userStr = localStorage.getItem('currentUser');
     if (userStr) {
       const u = JSON.parse(userStr);
@@ -116,11 +125,11 @@ export default function UserManagement() {
   // --- Search computations ---
   const filteredUsers = users.filter(u => {
     const searchLower = userSearchText.toLowerCase();
-    const textMatch = 
+    const textMatch =
       (u.profile?.full_name || '').toLowerCase().includes(searchLower) ||
       (u.profile?.email || '').toLowerCase().includes(searchLower) ||
       (u.profile?.phone?.toString() || '').includes(searchLower);
-    
+
     const membershipStat = u.membership_plan?.status === 'yes' ? 'active' : 'none';
     const memMatch = userFilterMembership === 'all' || membershipStat === userFilterMembership;
 
@@ -132,7 +141,7 @@ export default function UserManagement() {
     if (a.super_admin) return false;
 
     const searchLower = adminSearchText.toLowerCase();
-    const textMatch = 
+    const textMatch =
       (a.profile?.full_name || '').toLowerCase().includes(searchLower) ||
       (a.profile?.email || '').toLowerCase().includes(searchLower) ||
       (a.user_name || '').toLowerCase().includes(searchLower);
@@ -160,16 +169,14 @@ export default function UserManagement() {
     setDialogOpen(true);
   };
 
-  const handleDeleteUser = async (userId) => {
-    if (window.confirm('Bạn có chắc chắn muốn xóa người dùng này không?')) {
-      try {
-        await userService.deleteUser(userId);
-        setSnackbar({ open: true, message: 'Xóa người dùng thành công', severity: 'success' });
-        fetchUsers();
-      } catch (error) {
-        setSnackbar({ open: true, message: error.message, severity: 'error' });
-      }
-    }
+  const promptDeleteUser = (userId) => {
+    setConfirmDelete({
+      open: true,
+      id: userId,
+      type: 'user',
+      title: 'Xóa Người dùng',
+      message: 'Bạn có chắc chắn muốn xóa người dùng này không? Hành động này không thể hoàn tác.'
+    });
   };
 
   const handleSaveUser = async (userDataRaw) => {
@@ -178,7 +185,7 @@ export default function UserManagement() {
       if (dialogMode === 'edit' && !userData.password) {
         delete userData.password;
       }
-      
+
       // Backend rejects update requests containing these fields for security reasons
       delete userData.membership_plan;
       delete userData.rfid_cards;
@@ -219,20 +226,37 @@ export default function UserManagement() {
     setAdminDialogOpen(true);
   };
 
-  const handleDeleteAdmin = async (adminId) => {
+  const promptDeleteAdmin = (adminId) => {
     // Prevent self-deletion
     if (adminId === adminUser?.admin_id) {
       setSnackbar({ open: true, message: "Bạn không thể tự xóa chính mình", severity: 'error' });
       return;
     }
-    if (window.confirm('Bạn có chắc chắn muốn xóa quản trị viên này không?')) {
-      try {
-        await adminService.deleteAdmin(adminId);
+    setConfirmDelete({
+      open: true,
+      id: adminId,
+      type: 'admin',
+      title: 'Xóa Quản trị viên',
+      message: 'Bạn có chắc chắn muốn xóa quản trị viên này không? Hành động này không thể hoàn tác.'
+    });
+  };
+
+  const handleConfirmDelete = async () => {
+    const { id, type } = confirmDelete;
+    try {
+      if (type === 'user') {
+        await userService.deleteUser(id);
+        setSnackbar({ open: true, message: 'Xóa người dùng thành công', severity: 'success' });
+        fetchUsers();
+      } else if (type === 'admin') {
+        await adminService.deleteAdmin(id);
         setSnackbar({ open: true, message: 'Xóa quản trị viên thành công', severity: 'success' });
         fetchAdmins();
-      } catch (error) {
-        setSnackbar({ open: true, message: error.message, severity: 'error' });
       }
+    } catch (error) {
+      setSnackbar({ open: true, message: error.message, severity: 'error' });
+    } finally {
+      setConfirmDelete({ ...confirmDelete, open: false, id: null });
     }
   };
 
@@ -243,7 +267,7 @@ export default function UserManagement() {
         ...adminDataRaw,
         super_admin: false
       };
-      
+
       // if editing and password is empty, remove it so it doesn't get updated to blank
       if (adminDialogMode === 'edit' && !adminData.password) {
         delete adminData.password;
@@ -255,7 +279,7 @@ export default function UserManagement() {
       } else {
         await adminService.updateAdmin(currentAdmin.admin_id, adminData);
         setSnackbar({ open: true, message: 'Cập nhật quản trị viên thành công', severity: 'success' });
-        
+
         // if self-updating, sync current user to localStorage (to refresh super_admin state if needed)
         if (currentAdmin.admin_id === adminUser.admin_id) {
           const authUpdate = { ...adminUser, user_name: adminData.user_name, super_admin: adminData.super_admin };
@@ -272,10 +296,12 @@ export default function UserManagement() {
 
   // --- Columns Definition ---
   const userColumns = [
-    { field: 'profile_full_name', headerName: 'Họ và tên', width: 200,
+    {
+      field: 'profile_full_name', headerName: 'Họ và tên', width: 200,
       renderCell: (params) => params.row.profile?.full_name || ''
     },
-    { field: 'rfid_cards', headerName: 'Thẻ RFID', width: 250,
+    {
+      field: 'rfid_cards', headerName: 'Thẻ RFID', width: 250,
       renderCell: (params) => (
         <Box>
           {params.value && params.value.map((card, index) => (
@@ -284,19 +310,21 @@ export default function UserManagement() {
         </Box>
       )
     },
-    { field: 'membership_plan', headerName: 'Trạng thái thẻ', width: 150,
+    {
+      field: 'membership_plan', headerName: 'Trạng thái thẻ', width: 150,
       renderCell: (params) => {
         const hasPlan = params.value?.status === 'yes';
         return (
-          <Chip 
-            label={hasPlan ? 'Hoạt động' : 'Không có'} 
-            color={hasPlan ? 'primary' : 'default'} 
-            size="small" 
+          <Chip
+            label={hasPlan ? 'Hoạt động' : 'Không có'}
+            color={hasPlan ? 'primary' : 'default'}
+            size="small"
           />
         );
       }
     },
-    { field: 'actions', headerName: 'Hành động', width: 150,
+    {
+      field: 'actions', headerName: 'Hành động', width: 150,
       renderCell: (params) => (
         <Box>
           <IconButton size="small" onClick={() => handleOpenView('user', params.row)} title="Xem chi tiết" color="info">
@@ -305,7 +333,7 @@ export default function UserManagement() {
           <IconButton size="small" onClick={() => handleEditUser(params.row)} title="Chỉnh sửa">
             <EditIcon />
           </IconButton>
-          <IconButton size="small" onClick={() => handleDeleteUser(params.row.user_id)} title="Xóa" color="error">
+          <IconButton size="small" onClick={() => promptDeleteUser(params.row.user_id)} title="Xóa" color="error">
             <DeleteIcon />
           </IconButton>
         </Box>
@@ -314,10 +342,12 @@ export default function UserManagement() {
   ];
 
   const adminColumns = [
-    { field: 'profile_full_name', headerName: 'Họ và tên', width: 250,
+    {
+      field: 'profile_full_name', headerName: 'Họ và tên', width: 250,
       renderCell: (params) => params.row.profile?.full_name || ''
     },
-    { field: 'actions', headerName: 'Hành động', width: 150,
+    {
+      field: 'actions', headerName: 'Hành động', width: 150,
       renderCell: (params) => (
         <Box>
           <IconButton size="small" onClick={() => handleOpenView('admin', params.row)} title="Xem chi tiết" color="info">
@@ -326,10 +356,10 @@ export default function UserManagement() {
           <IconButton size="small" onClick={() => handleEditAdmin(params.row)} title="Chỉnh sửa">
             <EditIcon />
           </IconButton>
-          <IconButton 
-            size="small" 
-            onClick={() => handleDeleteAdmin(params.row.admin_id)} 
-            title="Xóa" 
+          <IconButton
+            size="small"
+            onClick={() => promptDeleteAdmin(params.row.admin_id)}
+            title="Xóa"
             color="error"
             disabled={params.row.admin_id === adminUser?.admin_id}
           >
@@ -383,7 +413,7 @@ export default function UserManagement() {
       {/* Tabs */}
       <Box sx={{ borderBottom: 1, borderColor: 'divider', backgroundColor: '#fff', px: 3 }}>
         <Tabs value={tabValue} onChange={handleTabChange}>
-          <Tab label="Người dùng (Khách hàng)" />
+          <Tab label="Khách hàng" />
           {adminUser?.super_admin && (
             <Tab label="Quản trị viên" />
           )}
@@ -398,18 +428,18 @@ export default function UserManagement() {
             <CardContent>
               <Box sx={{ display: 'flex', gap: 2, mb: 3 }}>
                 <Box sx={{ width: 320 }}>
-                  <TextField 
-                    label="Tìm kiếm Tên, Email, SĐT..." 
-                    value={userSearchText} 
-                    onChange={(e) => setUserSearchText(e.target.value)} 
+                  <TextField
+                    label="Tìm kiếm Tên, Email, SĐT..."
+                    value={userSearchText}
+                    onChange={(e) => setUserSearchText(e.target.value)}
                     fullWidth
                     size="small"
                   />
                 </Box>
                 <Box sx={{ width: 220 }}>
                   <TextField select
-                    label="Gói thẻ" 
-                    value={userFilterMembership} 
+                    label="Gói thẻ"
+                    value={userFilterMembership}
                     onChange={(e) => setUserFilterMembership(e.target.value)}
                     fullWidth
                     size="small"
@@ -442,10 +472,10 @@ export default function UserManagement() {
             <CardContent>
               <Box sx={{ display: 'flex', gap: 2, mb: 3 }}>
                 <Box sx={{ width: 320 }}>
-                  <TextField 
-                    label="Tìm kiếm Tên, Email, Username..." 
-                    value={adminSearchText} 
-                    onChange={(e) => setAdminSearchText(e.target.value)} 
+                  <TextField
+                    label="Tìm kiếm Tên, Email, Username..."
+                    value={adminSearchText}
+                    onChange={(e) => setAdminSearchText(e.target.value)}
                     fullWidth
                     size="small"
                   />
@@ -495,6 +525,35 @@ export default function UserManagement() {
         data={viewDialogData}
       />
 
+      {/* Confirm Delete Dialog */}
+      <Dialog
+        open={confirmDelete.open}
+        onClose={() => setConfirmDelete({ ...confirmDelete, open: false })}
+        maxWidth="xs"
+        fullWidth
+        PaperProps={{
+          sx: { borderRadius: 2, p: 1, boxShadow: '0 8px 24px rgba(0,0,0,0.1)' }
+        }}
+      >
+        <Box sx={{ p: 3, textAlign: 'center' }}>
+          <WarningCircle size={72} weight="fill" style={{ color: 'var(--color-error-main)', margin: '0 auto 16px' }} />
+          <Typography variant="h6" sx={{ mb: 1, fontWeight: 700 }}>
+            {confirmDelete.title}
+          </Typography>
+          <Typography variant="body1" sx={{ color: 'text.secondary', mb: 4 }}>
+            {confirmDelete.message}
+          </Typography>
+          <Box sx={{ display: 'flex', justifyContent: 'center', gap: 2 }}>
+            <Button onClick={() => setConfirmDelete({ ...confirmDelete, open: false })} variant="outlined" color="inherit" sx={{ width: '130px', fontWeight: 'bold' }}>
+              Hủy
+            </Button>
+            <Button onClick={handleConfirmDelete} variant="contained" color="error" sx={{ width: '130px', fontWeight: 'bold' }}>
+              Xóa
+            </Button>
+          </Box>
+        </Box>
+      </Dialog>
+
       {/* Snackbar */}
       <Snackbar open={snackbar.open} autoHideDuration={6000} onClose={() => setSnackbar({ ...snackbar, open: false })}>
         <Alert severity={snackbar.severity} onClose={() => setSnackbar({ ...snackbar, open: false })}>
@@ -510,7 +569,7 @@ function DetailsViewDialog({ open, onClose, data }) {
   if (!data || !data.data) return null;
   const item = data.data;
   const isUser = data.type === 'user';
-  
+
   return (
     <Dialog open={open} onClose={onClose} title={isUser ? 'Chi tiết Người dùng' : 'Chi tiết Quản trị viên'} maxWidth="sm">
       <Box sx={{ p: 4, minWidth: 400 }}>
@@ -525,14 +584,14 @@ function DetailsViewDialog({ open, onClose, data }) {
         <Typography sx={{ mb: 2 }}><strong>Tên đăng nhập:</strong> {item.user_name || 'Không có'}</Typography>
 
         <Typography variant="subtitle2" sx={{ mb: 1, color: 'text.secondary', fontWeight: 'bold' }}>
-          Hồ sơ Khách hàng
+          {isUser ? 'Hồ sơ Khách hàng' : 'Hồ sơ Quản trị viên'}
         </Typography>
         <Typography><strong>Họ và tên:</strong> {item.profile?.full_name}</Typography>
         <Typography><strong>Email:</strong> {item.profile?.email}</Typography>
-        <Typography><strong>Số điện thoại:</strong> {item.profile?.phone}</Typography>
+        <Typography><strong>Số điện thoại:</strong> {item.profile?.phone ? (String(item.profile.phone).startsWith('0') || String(item.profile.phone).startsWith('+') ? String(item.profile.phone) : '0' + item.profile.phone) : ''}</Typography>
         <Typography><strong>Giới tính:</strong> {item.profile?.sex === 'male' ? 'Nam' : 'Nữ'}</Typography>
         <Typography sx={{ mb: 2 }}><strong>Địa chỉ:</strong> {item.profile?.address}</Typography>
-        
+
         {isUser && (
           <>
             <Typography variant="subtitle2" sx={{ mb: 1, mt: 2, color: 'text.secondary', fontWeight: 'bold' }}>
@@ -552,7 +611,22 @@ function DetailsViewDialog({ open, onClose, data }) {
 
 // User Form Component
 function UserForm({ user, onSave, onCancel, isEdit }) {
-  const [formData, setFormData] = useState(user || {});
+  const [formData, setFormData] = useState({});
+
+  useEffect(() => {
+    if (!user) {
+      setFormData({});
+      return;
+    }
+    const cloned = { ...user, profile: { ...(user.profile || {}) } };
+    if (cloned.profile.phone) {
+      const p = String(cloned.profile.phone);
+      if (!p.startsWith('0') && !p.startsWith('+')) {
+        cloned.profile.phone = '0' + p;
+      }
+    }
+    setFormData(cloned);
+  }, [user]);
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -566,7 +640,7 @@ function UserForm({ user, onSave, onCancel, isEdit }) {
   return (
     <Box component="form" onSubmit={handleSubmit} sx={{ mt: 2, p: 3 }}>
       <Typography variant="h6" sx={{ mb: 2 }}>{isEdit ? 'Cập nhật Người dùng' : 'Thêm Người dùng'}</Typography>
-      
+
       <Typography variant="subtitle2" sx={{ mb: 2, color: 'text.secondary', fontWeight: 'bold' }}>
         Tài khoản truy cập
       </Typography>
@@ -592,7 +666,7 @@ function UserForm({ user, onSave, onCancel, isEdit }) {
           />
         </Grid>
       </Grid>
-      
+
       <Typography variant="subtitle2" sx={{ mb: 2, color: 'text.secondary', fontWeight: 'bold' }}>
         Hồ sơ cá nhân
       </Typography>
@@ -665,7 +739,22 @@ function UserForm({ user, onSave, onCancel, isEdit }) {
 
 // Admin Form Component
 function AdminForm({ admin, onSave, onCancel, isEdit }) {
-  const [formData, setFormData] = useState(admin || {});
+  const [formData, setFormData] = useState({});
+
+  useEffect(() => {
+    if (!admin) {
+      setFormData({});
+      return;
+    }
+    const cloned = { ...admin, profile: { ...(admin.profile || {}) } };
+    if (cloned.profile.phone) {
+      const p = String(cloned.profile.phone);
+      if (!p.startsWith('0') && !p.startsWith('+')) {
+        cloned.profile.phone = '0' + p;
+      }
+    }
+    setFormData(cloned);
+  }, [admin]);
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -679,7 +768,7 @@ function AdminForm({ admin, onSave, onCancel, isEdit }) {
   return (
     <Box component="form" onSubmit={handleSubmit} sx={{ mt: 2, p: 3 }}>
       <Typography variant="h6" sx={{ mb: 2 }}>{isEdit ? 'Cập nhật Quản trị viên' : 'Thêm Quản trị viên'}</Typography>
-      
+
       <Typography variant="subtitle2" sx={{ mb: 2, color: 'text.secondary', fontWeight: 'bold' }}>
         Tài khoản truy cập
       </Typography>

@@ -75,18 +75,7 @@ function App() {
       case 'radio':
         return <RadioDemo onBack={() => setCurrentPage('dashboard')} />;
       case 'users':
-        return (
-          <div style={{ height: '100%', overflow: 'auto', padding: 'var(--grid-sm)' }}>
-            <Button 
-                variant="outlined" 
-                onClick={() => setCurrentPage('dashboard')} 
-                style={{ marginBottom: 'var(--grid-sm)' }}
-              >
-                Back to Dashboard
-            </Button>
-            <UserManagement />
-          </div>
-        );
+        return <UserManagement />;
       case 'home':
       default:
         return (
