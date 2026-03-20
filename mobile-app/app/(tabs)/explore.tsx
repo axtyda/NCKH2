@@ -1,541 +1,230 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import {
-  ActivityIndicator,
   FlatList,
-  RefreshControl,
   StyleSheet,
   TouchableOpacity,
   View,
+  TextInput,
+  ActivityIndicator,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useRouter } from 'expo-router';
 
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { useNetworkStatus } from '@/hooks/useNetworkStatus';
-import {
-  AvailabilityLevel,
-  FloorGroup,
-  Lot,
-  Slot,
-  ZoneAvailability,
-  getLotAvailabilityLabel,
-  getLotZones,
-  groupZonesByFloor,
-  isSlotAvailable,
-  loadCachedLotZones,
-  loadCachedLots,
-  persistLotZonesCache,
-  persistLotsCache,
-  getLots,
-} from '@/api/parking';
+import { ThemedText } from '@/components/ui/ThemedText';
+import { ThemedView } from '@/components/ui/ThemedView';
+import { IconSymbol } from '@/components/ui/IconSymbol';
+import { getLots, Lot, getLotAvailabilityLabel } from '@/api/parking';
 
-type LoadState = 'idle' | 'loading' | 'error';
+const COLORS = {
+  background: '#F4F6F9',
+  surface: '#FFFFFF',
+  primary: '#3B82F6',
+  textTitle: '#1C1E21',
+  textBody: '#9BA1A6',
+  inputBg: '#F8F9FA',
+  inputBorder: '#E5E7EB',
+};
 
-const STALE_MS = 5 * 60 * 1000;
+// --- MOCK DATA ---
+export const MOCK_LOTS = [
+  { lot_id: '1', lotName: 'CityCenter Parking', address: '123 Main St, District 1', capacity: 100, ongoing_count: 85, level: 'high', label: 'Busy' },
+  { lot_id: '2', lotName: 'Metro Hub Space', address: 'Station 4, District 2', capacity: 200, ongoing_count: 40, level: 'low', label: 'Plenty of space' },
+  { lot_id: '3', lotName: 'Riverside Park', address: '9 River Blvd', capacity: 50, ongoing_count: 50, level: 'full', label: 'Full' },
+  { lot_id: '4', lotName: 'Airport Terminal 1', address: 'Terminal 1 Arrivals', capacity: 300, ongoing_count: 150, level: 'medium', label: 'Moderate' },
+  { lot_id: '5', lotName: 'Grand Mall Parking', address: '45 Retail Ave', capacity: 500, ongoing_count: 490, level: 'high', label: 'Almost Full' },
+];
 
-export default function ParkingMapScreen() {
-  const { isOnline } = useNetworkStatus();
+export default function ExploreScreen() {
+  const router = useRouter();
+  const [searchQuery, setSearchQuery] = useState('');
   const [lots, setLots] = useState<Lot[]>([]);
-  const [lotsState, setLotsState] = useState<LoadState>('idle');
-  const [lotsError, setLotsError] = useState<string | null>(null);
-  const [lotsLastUpdated, setLotsLastUpdated] = useState<Date | null>(null);
+  const [loading, setLoading] = useState(true);
 
-  const [selectedLotId, setSelectedLotId] = useState<string | null>(null);
-  const [zonesByLot, setZonesByLot] = useState<Record<string, FloorGroup[]>>({});
-  const [detailState, setDetailState] = useState<LoadState>('idle');
-  const [detailError, setDetailError] = useState<string | null>(null);
-  const [lotZonesLastUpdated, setLotZonesLastUpdated] = useState<Record<string, Date>>({});
-
-  const selectedLot = useMemo(
-    () => lots.find((lot) => lot.lot_id === selectedLotId) ?? null,
-    [lots, selectedLotId],
-  );
-
-  const loadLots = useCallback(async () => {
-    if (!isOnline) {
-      setLotsError('Offline – showing cached data.');
-      setLotsState('idle');
-      return;
-    }
-    setLotsState('loading');
-    setLotsError(null);
-    try {
-      const data = await getLots();
-      setLots(data);
-      setLotsLastUpdated(new Date());
-      void persistLotsCache(data);
-      setLotsState('idle');
-      setSelectedLotId((prev) => (prev ? prev : data.length > 0 ? data[0].lot_id : null));
-    } catch (error: any) {
-      setLotsState('error');
-      setLotsError(error?.message ?? 'Failed to load parking lots.');
-    }
-  }, [isOnline]);
-
-  useEffect(() => {
-    let isMounted = true;
-
-    (async () => {
-      const cached = await loadCachedLots();
-      if (cached && isMounted) {
-        setLots(cached.data);
-        setLotsLastUpdated(new Date(cached.updatedAt));
-        if (cached.data.length > 0) {
-          setSelectedLotId((prev) => prev ?? cached.data[0].lot_id);
+  React.useEffect(() => {
+    let mounted = true;
+    getLots()
+      .then((data) => {
+        if (mounted) {
+          setLots(data);
+          setLoading(false);
         }
-      }
-      if (isMounted) {
-        void loadLots();
-      }
-    })();
-
-    return () => {
-      isMounted = false;
-    };
-  }, [loadLots, isOnline]);
-
-  const loadLotDetail = useCallback(
-    async (lotId: string, opts: { force?: boolean } = {}) => {
-      const { force = false } = opts;
-      if (!force && zonesByLot[lotId]) {
-        return;
-      }
-      setDetailError(null);
-      let hasCachedLayout = !!zonesByLot[lotId];
-      if (!zonesByLot[lotId]) {
-        const cached = await loadCachedLotZones(lotId);
-        if (cached) {
-          hasCachedLayout = true;
-          const groupedCached = groupZonesByFloor(cached.data);
-          setZonesByLot((prev) => ({ ...prev, [lotId]: groupedCached }));
-          setLotZonesLastUpdated((prev) => ({
-            ...prev,
-            [lotId]: new Date(cached.updatedAt),
-          }));
+      })
+      .catch((err) => {
+        if (mounted) {
+          setLoading(false);
+          console.error(err);
         }
-      }
-      if (!isOnline) {
-        if (!hasCachedLayout) {
-          setDetailState('error');
-          setDetailError('Offline – no cached layout for this lot.');
-        } else {
-          setDetailState('idle');
-        }
-        return;
-      }
-      setDetailState('loading');
-      try {
-        const zones = await getLotZones(lotId);
-        const grouped = groupZonesByFloor(zones);
-        setZonesByLot((prev) => ({ ...prev, [lotId]: grouped }));
-        setLotZonesLastUpdated((prev) => ({
-          ...prev,
-          [lotId]: new Date(),
-        }));
-        void persistLotZonesCache(lotId, zones);
-        setDetailState('idle');
-      } catch (error: any) {
-        setDetailState('error');
-        setDetailError(error?.message ?? 'Failed to load lot details.');
-      }
-    },
-    [zonesByLot, isOnline],
+      });
+    return () => { mounted = false; };
+  }, []);
+
+  const filteredLots = lots.filter((lot) => 
+    lot.lotName.toLowerCase().includes(searchQuery.toLowerCase()) || 
+    lot.address.toLowerCase().includes(searchQuery.toLowerCase())
   );
-
-  const handleSelectLot = useCallback(
-    async (lotId: string) => {
-      setSelectedLotId(lotId);
-      void loadLotDetail(lotId);
-    },
-    [loadLotDetail],
-  );
-
-  const floorsForSelected = selectedLotId ? zonesByLot[selectedLotId] ?? [] : [];
-  const selectedLotLastUpdated =
-    (selectedLotId && lotZonesLastUpdated[selectedLotId]) || lotsLastUpdated;
-
-  const isStale =
-    selectedLotLastUpdated != null &&
-    Date.now() - selectedLotLastUpdated.getTime() > STALE_MS;
 
   return (
-    <ThemedView style={styles.container}>
-      <View style={styles.header}>
-        <ThemedText type="title">Parking lots</ThemedText>
-        <ThemedText>
-          Choose a lot to view its zones, floors, and approximate free/occupied slots.
-        </ThemedText>
-        <ThemedText style={styles.hint}>
-          Availability and map show slot status from sensors; may differ from cars in lot.
-        </ThemedText>
-        {!isOnline ? (
-          <ThemedText style={styles.offlineHint}>Offline – showing cached data.</ThemedText>
-        ) : null}
-      </View>
-
-      <FlatList
-        data={lots}
-        keyExtractor={(item) => item.lot_id}
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.lotList}
-        refreshControl={
-          <RefreshControl
-            refreshing={lotsState === 'loading'}
-            onRefresh={() => {
-              void loadLots();
-            }}
-          />
-        }
-        ListEmptyComponent={
-          lotsState === 'loading' ? (
-            <View style={styles.emptyState}>
-              <ActivityIndicator />
-              <ThemedText>Loading lots…</ThemedText>
-            </View>
-          ) : (
-            <View style={styles.emptyState}>
-              <ThemedText>No lots available.</ThemedText>
-              {lotsError ? <ThemedText>{lotsError}</ThemedText> : null}
-              <TouchableOpacity style={styles.retryButton} onPress={() => void loadLots()}>
-                <ThemedText style={styles.retryButtonText}>Retry</ThemedText>
-              </TouchableOpacity>
-            </View>
-          )
-        }
-        renderItem={({ item }) => {
-          const selected = item.lot_id === selectedLotId;
-          const floorsForLot = zonesByLot[item.lot_id];
-
-          let totalSlots: number | null = null;
-          let availableSlots: number | null = null;
-
-          if (floorsForLot) {
-            totalSlots = 0;
-            availableSlots = 0;
-            for (const floor of floorsForLot) {
-              for (const z of floor.zones) {
-                totalSlots += z.totalSlots;
-                availableSlots += z.availableSlots;
-              }
-            }
-          }
-
-          const occupiedRatioOverride =
-            totalSlots && totalSlots > 0 && availableSlots != null
-              ? (totalSlots - availableSlots) / totalSlots
-              : null;
-
-          const availability = getLotAvailabilityLabel(item, occupiedRatioOverride);
-
-          const secondaryText =
-            totalSlots && availableSlots != null
-              ? `${availableSlots}/${totalSlots} slots free`
-              : `${item.ongoing_count}/${item.capacity} in use`;
-
-          return (
-            <TouchableOpacity
-              style={[styles.lotCard, selected && styles.lotCardSelected]}
-              onPress={() => {
-                void handleSelectLot(item.lot_id);
-              }}>
-              <ThemedText type="subtitle">{item.lotName}</ThemedText>
-              <ThemedText numberOfLines={1}>{item.address}</ThemedText>
-              <View style={styles.lotMetaRow}>
-                <View style={[styles.badge, BADGE_STYLE[availability.level]]}>
-                  <ThemedText style={styles.badgeText}>{availability.label}</ThemedText>
-                </View>
-                <ThemedText style={styles.capacityText}>{secondaryText}</ThemedText>
-              </View>
-            </TouchableOpacity>
-          );
-        }}
-      />
-
-      <View style={styles.detailContainer}>
-        {selectedLot ? (
-          <>
-            <View style={styles.detailHeader}>
-              <ThemedText type="subtitle">{selectedLot.lotName}</ThemedText>
-              <ThemedText>{selectedLot.address}</ThemedText>
-              {selectedLotLastUpdated ? (
-                <ThemedText style={styles.lastUpdatedText}>
-                  Last updated {selectedLotLastUpdated.toLocaleTimeString()}
-                  {isStale ? ' • Data may be stale' : ''}
-                </ThemedText>
-              ) : null}
-              <ThemedText style={styles.hint}>Slot status from sensors</ThemedText>
-            </View>
-            {detailState === 'loading' && !floorsForSelected.length ? (
-              <View style={styles.emptyState}>
-                <ActivityIndicator />
-                <ThemedText>Loading layout…</ThemedText>
-              </View>
-            ) : detailError && !floorsForSelected.length ? (
-              <View style={styles.emptyState}>
-                <ThemedText>{detailError}</ThemedText>
-                <TouchableOpacity
-                  style={styles.retryButton}
-                  onPress={() => selectedLotId && void loadLotDetail(selectedLotId, { force: true })}>
-                  <ThemedText style={styles.retryButtonText}>Retry</ThemedText>
-                </TouchableOpacity>
-              </View>
-            ) : (
-              <FlatList
-                data={floorsForSelected}
-                keyExtractor={(item) => String(item.floor)}
-                contentContainerStyle={styles.floorsList}
-                refreshControl={
-                  <RefreshControl
-                    refreshing={detailState === 'loading'}
-                    onRefresh={() => {
-                      if (selectedLotId) {
-                        void loadLotDetail(selectedLotId, { force: true });
-                      }
-                    }}
-                  />
-                }
-                renderItem={({ item }) => <FloorSection group={item} />}
-              />
-            )}
-          </>
-        ) : (
-          <View style={styles.emptyState}>
-            <ThemedText>Select a lot to view its map.</ThemedText>
-          </View>
-        )}
-      </View>
-    </ThemedView>
-  );
-}
-
-function FloorSection({ group }: { group: FloorGroup }) {
-  const title = group.floor === 0 ? 'Ground level' : `Floor ${group.floor}`;
-  return (
-    <View style={styles.floorSection}>
-      <ThemedText type="subtitle">{title}</ThemedText>
-      {group.zones.map((z) => (
-        <ZoneCard key={z.zone.zone_id ?? z.zone.zoneID ?? z.zone.zoneName} zoneAvailability={z} />
-      ))}
-    </View>
-  );
-}
-
-function ZoneCard({ zoneAvailability }: { zoneAvailability: ZoneAvailability }) {
-  const { zone, totalSlots, availableSlots } = zoneAvailability;
-  const layout = zone.mapLayout;
-  return (
-    <View style={styles.zoneCard}>
-      <View style={styles.zoneHeader}>
-        <ThemedText type="defaultSemiBold">{zone.zoneName}</ThemedText>
-        <ThemedText>
-          {availableSlots}/{totalSlots} free
-        </ThemedText>
-      </View>
-      {layout && layout.row > 0 && layout.column > 0 ? (
-        <SlotGrid rows={layout.row} columns={layout.column} slots={layout.slots ?? []} />
-      ) : (
-        <ThemedText style={styles.zoneFallbackText}>
-          Layout not configured yet for this zone.
-        </ThemedText>
-      )}
-    </View>
-  );
-}
-
-function SlotGrid({ rows, columns, slots }: { rows: number; columns: number; slots: Slot[] }) {
-  const grid: (ReturnType<typeof buildCell> | null)[][] = [];
-
-  for (let r = 0; r < rows; r++) {
-    grid[r] = [];
-    for (let c = 0; c < columns; c++) {
-      grid[r][c] = null;
-    }
-  }
-
-  function buildCell(slot: Slot) {
-    const available = isSlotAvailable(slot);
-    return { available };
-  }
-
-  // Backend uses 1-based row/column; convert to 0-based grid indices.
-  for (const slot of slots) {
-    const pos = slot.position;
-    if (!pos) continue;
-    const r = pos.row - 1;
-    const c = pos.column - 1;
-    if (r < 0 || r >= rows || c < 0 || c >= columns) continue;
-    grid[r][c] = buildCell(slot);
-  }
-
-  return (
-    <View style={styles.gridContainer}>
-      {grid.map((row, rowIndex) => (
-        <View key={rowIndex} style={styles.gridRow}>
-          {row.map((cell, colIndex) => (
-            <View
-              // eslint-disable-next-line react/no-array-index-key
-              key={colIndex}
-              style={[
-                styles.gridCell,
-                cell == null && styles.gridCellEmpty,
-                cell?.available === true && styles.gridCellAvailable,
-                cell?.available === false && styles.gridCellOccupied,
-              ]}
-            />
-          ))}
+    <SafeAreaView style={styles.safeArea}>
+      <ThemedView style={styles.container}>
+        <View style={styles.header}>
+          <ThemedText type="title" style={styles.title}>Explore</ThemedText>
+          <ThemedText style={styles.subtitle}>
+            Find parking lots and view available slots in real-time.
+          </ThemedText>
         </View>
-      ))}
-    </View>
+
+        {/* Search Bar */}
+        <View style={styles.searchContainer}>
+          <IconSymbol name="magnifyingglass" size={20} color={COLORS.textBody} />
+          <TextInput
+            style={styles.searchInput}
+            placeholder="Search parking lots or addresses..."
+            placeholderTextColor={COLORS.textBody}
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+          />
+        </View>
+
+        {loading ? (
+          <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
+            <ActivityIndicator size="large" color={COLORS.primary} />
+          </View>
+        ) : (
+          <FlatList
+            data={filteredLots}
+            keyExtractor={(item) => item.lot_id}
+            contentContainerStyle={styles.lotList}
+            showsVerticalScrollIndicator={false}
+            renderItem={({ item }) => {
+              const availability = getLotAvailabilityLabel(item);
+              return (
+              <TouchableOpacity
+                style={styles.lotCard}
+                onPress={() => router.push(`/parking/${item.lot_id}` as any)}>
+              <View style={styles.lotCardHeader}>
+                <View>
+                  <ThemedText type="subtitle" style={styles.lotCardTitle}>{item.lotName}</ThemedText>
+                  <ThemedText style={styles.lotCardAddress} numberOfLines={1}>{item.address}</ThemedText>
+                </View>
+                <IconSymbol name="chevron.right" size={20} color={COLORS.textBody} />
+              </View>
+                <View style={styles.lotMetaRow}>
+                  <View style={[styles.badge, (styles as any)[`badge_${availability.level}`]]}>
+                    <ThemedText style={[styles.badgeText, (styles as any)[`badgeText_${availability.level}`]]}>{availability.label}</ThemedText>
+                  </View>
+                  <ThemedText style={styles.capacityText}>
+                    {item.capacity - (item.ongoing_count || 0)} free
+                  </ThemedText>
+                </View>
+              </TouchableOpacity>
+            )}}
+          />
+        )}
+      </ThemedView>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: COLORS.background,
+  },
   container: {
     flex: 1,
-    padding: 16,
-    gap: 12,
+    padding: 24,
+    paddingBottom: 0,
+    backgroundColor: COLORS.background,
+    gap: 16,
   },
   header: {
     gap: 4,
+    marginTop: 8,
+  },
+  title: {
+    color: COLORS.textTitle,
+  },
+  subtitle: {
+    color: COLORS.textBody,
+    fontSize: 15,
+  },
+  searchContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: COLORS.inputBg,
+    borderWidth: 1,
+    borderColor: COLORS.inputBorder,
+    borderRadius: 16,
+    paddingHorizontal: 16,
+    marginTop: 8,
+    marginBottom: 8,
+  },
+  searchInput: {
+    flex: 1,
+    paddingVertical: 14,
+    paddingHorizontal: 10,
+    fontSize: 15,
+    color: COLORS.textTitle,
   },
   lotList: {
-    paddingVertical: 8,
-    gap: 12,
+    gap: 16,
+    paddingBottom: 40, 
   },
   lotCard: {
-    width: 220,
-    padding: 12,
-    marginRight: 12,
-    borderRadius: 12,
-    backgroundColor: 'rgba(0,0,0,0.04)',
-    gap: 6,
+    backgroundColor: COLORS.surface,
+    padding: 20,
+    borderRadius: 24,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.04,
+    shadowRadius: 10,
+    elevation: 3,
+    borderWidth: 2,
+    borderColor: 'transparent',
+    gap: 12,
   },
-  lotCardSelected: {
-    borderWidth: 1,
-    borderColor: 'rgba(0,0,0,0.3)',
+  lotCardHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  lotCardTitle: {
+    color: COLORS.textTitle,
+    fontSize: 18,
+  },
+  lotCardAddress: {
+    color: COLORS.textBody,
+    fontSize: 14,
+    marginTop: 2,
   },
   lotMetaRow: {
-    marginTop: 4,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 8,
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.inputBorder,
   },
   badge: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 99,
   },
   badgeText: {
     fontSize: 12,
+    fontWeight: '700',
   },
-  badge_low: {
-    backgroundColor: '#DCFCE7',
-  },
-  badge_medium: {
-    backgroundColor: '#FEF9C3',
-  },
-  badge_high: {
-    backgroundColor: '#FFEDD5',
-  },
-  badge_full: {
-    backgroundColor: '#FEE2E2',
-  },
-  badge_unknown: {
-    backgroundColor: '#E5E7EB',
-  },
-  retryButton: {
-    marginTop: 8,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 8,
-    backgroundColor: 'rgba(0,0,0,0.08)',
-  },
-  retryButtonText: {
-    fontSize: 14,
-    fontWeight: '600',
-  },
+  badge_low: { backgroundColor: '#DCFCE7' },
+  badgeText_low: { color: '#166534' },
+  badge_medium: { backgroundColor: '#FEF9C3' },
+  badgeText_medium: { color: '#854D0E' },
+  badge_high: { backgroundColor: '#FFEDD5' },
+  badgeText_high: { color: '#9A3412' },
+  badge_full: { backgroundColor: '#FEE2E2' },
+  badgeText_full: { color: '#991B1B' },
   capacityText: {
-    fontSize: 12,
-  },
-  detailContainer: {
-    flex: 1,
-    marginTop: 8,
-  },
-  detailHeader: {
-    marginBottom: 8,
-    gap: 2,
-  },
-  lastUpdatedText: {
-    fontSize: 12,
-  },
-  hint: {
-    fontSize: 11,
-    opacity: 0.8,
-    marginTop: 2,
-  },
-  offlineHint: {
-    fontSize: 12,
-    marginTop: 4,
-    color: '#B45309',
-  },
-  emptyState: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-  },
-  floorsList: {
-    paddingBottom: 24,
-    gap: 12,
-  },
-  floorSection: {
-    marginBottom: 12,
-    gap: 8,
-  },
-  zoneCard: {
-    borderRadius: 10,
-    padding: 10,
-    backgroundColor: 'rgba(0,0,0,0.02)',
-    gap: 6,
-  },
-  zoneHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  zoneFallbackText: {
-    fontSize: 12,
-  },
-  gridContainer: {
-    marginTop: 4,
-    gap: 4,
-  },
-  gridRow: {
-    flexDirection: 'row',
-    gap: 4,
-  },
-  gridCell: {
-    width: 10,
-    height: 10,
-    borderRadius: 2,
-    backgroundColor: '#E5E7EB',
-  },
-  gridCellEmpty: {
-    opacity: 0.25,
-  },
-  gridCellAvailable: {
-    backgroundColor: '#22C55E',
-  },
-  gridCellOccupied: {
-    backgroundColor: '#EF4444',
+    fontSize: 15,
+    fontWeight: '700',
+    color: COLORS.textTitle,
   },
 });
-
-const BADGE_STYLE: Record<AvailabilityLevel, object> = {
-  low: styles.badge_low,
-  medium: styles.badge_medium,
-  high: styles.badge_high,
-  full: styles.badge_full,
-  unknown: styles.badge_unknown,
-};

@@ -1,0 +1,322 @@
+import React, { useState } from 'react';
+import {
+  FlatList,
+  StyleSheet,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { ThemedText } from '@/components/themed-text';
+import { ThemedView } from '@/components/themed-view';
+import { IconSymbol } from '@/components/ui/icon-symbol';
+
+const COLORS = {
+  background: '#F4F6F9',
+  surface: '#FFFFFF',
+  primary: '#3B82F6',
+  textTitle: '#1C1E21',
+  textBody: '#9BA1A6',
+  divider: 'rgba(0,0,0,0.05)',
+  success: '#10B981',
+};
+
+// --- MOCK DATA ---
+const MOCK_SESSIONS = [
+  { id: '1', lotName: 'CityCenter Parking', address: '123 Main St, District 1', startTime: '2023-11-20T08:30:00Z', endTime: '2023-11-20T10:30:00Z', durationMinutes: 120, totalAmount: 5.00, currency: '$', method: 'Visa ending in ****4242', status: 'completed' },
+  { id: '2', lotName: 'Metro Hub Space', address: 'Station 4, District 2', startTime: '2023-11-18T14:15:00Z', endTime: '2023-11-18T15:00:00Z', durationMinutes: 45, totalAmount: 2.50, currency: '$', method: 'Membership', status: 'completed' },
+  { id: '3', lotName: 'Riverside Park', address: '9 River Blvd', startTime: '2023-11-10T18:00:00Z', endTime: '2023-11-10T22:00:00Z', durationMinutes: 240, totalAmount: 10.00, currency: '$', method: 'MasterCard ending in ****1111', status: 'completed' },
+];
+
+export default function HistoryListScreen() {
+  const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
+
+  const selectedSession = MOCK_SESSIONS.find(s => s.id === selectedSessionId);
+
+  return (
+    <SafeAreaView style={styles.safeArea}>
+      <ThemedView style={styles.container}>
+        <View style={styles.header}>
+          <ThemedText type="title" style={styles.title}>History</ThemedText>
+          <ThemedText style={styles.subtitle}>Past completed sessions & receipts.</ThemedText>
+        </View>
+
+        <View style={styles.content}>
+          <View style={styles.historyColumn}>
+            <FlatList
+              data={MOCK_SESSIONS}
+              keyExtractor={(item) => item.id}
+              contentContainerStyle={styles.listContent}
+              showsVerticalScrollIndicator={false}
+              renderItem={({ item }) => {
+                const isSelected = item.id === selectedSessionId;
+                const formattedDate = new Date(item.startTime).toLocaleDateString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+                return (
+                  <TouchableOpacity
+                    style={[styles.historyCard, isSelected && styles.historyCardSelected]}
+                    onPress={() => setSelectedSessionId(item.id)}>
+                    <View style={styles.historyMain}>
+                      <ThemedText type="defaultSemiBold" style={styles.historyTitle}>{item.lotName}</ThemedText>
+                      <ThemedText style={styles.historyDate}>{formattedDate}</ThemedText>
+                    </View>
+                    <View style={styles.historySide}>
+                      <ThemedText style={styles.historyAmount}>
+                        {item.method === 'Membership' ? 'Covered' : `${item.currency}${item.totalAmount.toFixed(2)}`}
+                      </ThemedText>
+                      {item.method === 'Membership' ? (
+                        <View style={styles.membershipBadge}>
+                          <ThemedText style={styles.membershipText}>MEMBER</ThemedText>
+                        </View>
+                      ) : (
+                        <View style={styles.paidBadge}>
+                          <ThemedText style={styles.paidText}>PAID</ThemedText>
+                        </View>
+                      )}
+                    </View>
+                  </TouchableOpacity>
+                );
+              }}
+            />
+          </View>
+
+          {selectedSession && (
+            <View style={styles.detailColumn}>
+              <View style={styles.receiptCard}>
+                <ThemedText type="subtitle" style={styles.receiptTitle}>Receipt Details</ThemedText>
+                
+                <View style={styles.receiptDivider} />
+                
+                <View style={styles.receiptRow}>
+                  <ThemedText style={styles.receiptLabel}>Location</ThemedText>
+                  <View style={styles.receiptValueContainer}>
+                     <ThemedText style={styles.receiptValue}>{selectedSession.lotName}</ThemedText>
+                     <ThemedText style={styles.receiptSubValue}>{selectedSession.address}</ThemedText>
+                  </View>
+                </View>
+                
+                <View style={styles.receiptRow}>
+                  <ThemedText style={styles.receiptLabel}>Check-in</ThemedText>
+                  <ThemedText style={styles.receiptValue}>
+                    {new Date(selectedSession.startTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                  </ThemedText>
+                </View>
+
+                <View style={styles.receiptRow}>
+                  <ThemedText style={styles.receiptLabel}>Check-out</ThemedText>
+                  <ThemedText style={styles.receiptValue}>
+                    {new Date(selectedSession.endTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                  </ThemedText>
+                </View>
+
+                <View style={styles.receiptRow}>
+                  <ThemedText style={styles.receiptLabel}>Duration</ThemedText>
+                  <ThemedText style={styles.receiptValue}>{selectedSession.durationMinutes} mins</ThemedText>
+                </View>
+
+                <View style={styles.receiptRow}>
+                  <ThemedText style={styles.receiptLabel}>Payment</ThemedText>
+                  <ThemedText style={styles.receiptValue}>{selectedSession.method}</ThemedText>
+                </View>
+
+                <View style={styles.receiptDivider} />
+
+                <View style={styles.receiptRow}>
+                  <ThemedText style={styles.receiptTotalLabel}>Total Paid</ThemedText>
+                  <ThemedText style={styles.receiptTotalValue}>
+                    {selectedSession.method === 'Membership' ? '$0.00' : `${selectedSession.currency}${selectedSession.totalAmount.toFixed(2)}`}
+                  </ThemedText>
+                </View>
+
+                <TouchableOpacity style={styles.downloadButton}>
+                  <ThemedText style={styles.downloadButtonText}>Download Receipt</ThemedText>
+                </TouchableOpacity>
+
+                <TouchableOpacity 
+                  style={styles.closeReceiptButton} 
+                  onPress={() => setSelectedSessionId(null)}>
+                  <ThemedText style={styles.closeReceiptButtonText}>Close Details</ThemedText>
+                </TouchableOpacity>
+              </View>
+            </View>
+          )}
+        </View>
+      </ThemedView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: COLORS.background,
+  },
+  container: {
+    flex: 1,
+    padding: 24,
+    backgroundColor: COLORS.background,
+    gap: 16,
+  },
+  header: {
+    gap: 4,
+    marginTop: 8,
+  },
+  title: {
+    color: COLORS.textTitle,
+  },
+  subtitle: {
+    color: COLORS.textBody,
+    fontSize: 15,
+  },
+  content: {
+    flex: 1,
+    gap: 24,
+  },
+  historyColumn: {
+    flex: 1,
+  },
+  listContent: {
+    paddingBottom: 24,
+  },
+  historyCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    padding: 18,
+    borderWidth: 2,
+    borderColor: 'transparent',
+    backgroundColor: COLORS.surface,
+    borderRadius: 24,
+    marginBottom: 16,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.04,
+    shadowRadius: 10,
+    elevation: 3,
+  },
+  historyCardSelected: {
+    borderColor: COLORS.primary,
+  },
+  historyMain: {
+    flex: 1,
+    gap: 6,
+  },
+  historyTitle: {
+    color: COLORS.textTitle,
+    fontSize: 16,
+  },
+  historyDate: {
+    color: COLORS.textBody,
+    fontSize: 14,
+  },
+  historySide: {
+    alignItems: 'flex-end',
+    gap: 6,
+  },
+  historyAmount: {
+    color: COLORS.textTitle,
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  membershipBadge: {
+    backgroundColor: '#FEF08A',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  membershipText: {
+    color: '#854D0E',
+    fontSize: 10,
+    fontWeight: '800',
+  },
+  paidBadge: {
+    backgroundColor: '#D1FAE5',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  paidText: {
+    color: '#065F46',
+    fontSize: 10,
+    fontWeight: '800',
+  },
+  detailColumn: {
+    flex: 0,
+  },
+  receiptCard: {
+    padding: 24,
+    backgroundColor: COLORS.surface,
+    borderRadius: 32, // More rounded for receipts
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 12 },
+    shadowOpacity: 0.06,
+    shadowRadius: 24,
+    elevation: 6,
+    gap: 16, // Increased gap
+  },
+  receiptTitle: {
+    color: COLORS.textTitle,
+    textAlign: 'center',
+    marginBottom: 4,
+    fontSize: 18,
+    fontWeight: '600',
+  },
+  receiptDivider: {
+    height: 1,
+    backgroundColor: COLORS.divider,
+    marginVertical: 4,
+  },
+  receiptRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start', // Support multi-line value
+  },
+  receiptLabel: {
+    color: COLORS.textBody,
+    fontSize: 15,
+  },
+  receiptValueContainer: {
+    alignItems: 'flex-end'
+  },
+  receiptValue: {
+    color: COLORS.textTitle,
+    fontSize: 15,
+    fontWeight: '500',
+  },
+  receiptSubValue: {
+    color: COLORS.textBody,
+    fontSize: 12,
+    marginTop: 2,
+  },
+  receiptTotalLabel: {
+    color: COLORS.textTitle,
+    fontSize: 18,
+    fontWeight: '600',
+  },
+  receiptTotalValue: {
+    color: COLORS.primary,
+    fontSize: 24,
+    fontWeight: '700',
+  },
+  downloadButton: {
+    backgroundColor: 'rgba(0,0,0,0.04)',
+    paddingVertical: 14,
+    borderRadius: 16,
+    alignItems: 'center',
+    marginTop: 8,
+  },
+  downloadButtonText: {
+    color: COLORS.textTitle,
+    fontWeight: '600',
+    fontSize: 15,
+  },
+  closeReceiptButton: {
+    paddingVertical: 14,
+    alignItems: 'center',
+  },
+  closeReceiptButtonText: {
+    color: COLORS.primary,
+    fontWeight: '600',
+    fontSize: 15,
+  }
+});

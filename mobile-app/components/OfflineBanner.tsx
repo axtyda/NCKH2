@@ -1,7 +1,7 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus';
-import { ThemedText } from './themed-text';
+import { ThemedText } from './ui/ThemedText';
 
 /**
  * Global banner shown when the app is offline. Renders nothing when online.
