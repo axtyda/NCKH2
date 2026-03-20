@@ -35,6 +35,7 @@ const AdminSchema = new Schema(
       required: true,
     },
     password: { type: String, required: true },
+    super_admin: { type: Boolean, default: false },
   },
   {
     timestamps: { createdAt: "created_at", updatedAt: "updated_at" },

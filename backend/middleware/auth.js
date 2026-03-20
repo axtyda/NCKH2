@@ -24,7 +24,7 @@ function authenticate(req, res, next) {
 
   try {
     const payload = jwt.verify(token, secret, { algorithms: ["HS256"] });
-    req.user = { id: payload.sub, role: payload.role };
+    req.user = { id: payload.sub, role: payload.role, super_admin: payload.super_admin };
     next();
   } catch (err) {
     if (err.name === "TokenExpiredError") {
@@ -81,4 +81,18 @@ function allowSelfOrAdminUser(req, res, next) {
   return res.status(403).json({ success: false, message: "Access denied: you can only access your own user record" });
 }
 
-module.exports = { authenticate, requireAdmin, requireRole, authUnlessAdminLogin, allowSelfOrAdminUser };
+function requireSuperAdmin(req, res, next) {
+  if (!req.user || !req.user.super_admin) {
+    return res.status(403).json({ success: false, message: "Super admin required" });
+  }
+  next();
+}
+
+module.exports = {
+  authenticate,
+  requireAdmin,
+  requireSuperAdmin,
+  requireRole,
+  authUnlessAdminLogin,
+  allowSelfOrAdminUser
+};

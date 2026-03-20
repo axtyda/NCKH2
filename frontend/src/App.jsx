@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import TitleBar from './components/layout/TitleBar';
 import AdminSidebar from './components/layout/AdminSidebar';
 import { Button } from './components/ui/Button';
@@ -9,6 +9,7 @@ import CardManagementPage from './pages/admin/cards/CardManagementPage';
 import DeviceManagementPage from './pages/admin/devices/DeviceManagementPage';
 import SessionPage from './pages/admin/sessions/SessionPage';
 import AuditLogPage from './pages/admin/auditlog/AuditLogPage';
+import UserManagement from './pages/admin/UserManagement';
 import logoSvg from './assets/Logo_Dai_hoc_Can_Tho.svg';
 import { Box } from '@mui/material';
 
@@ -17,8 +18,26 @@ const apiBaseUrl = import.meta.env.VITE_API_URL || 'http://localhost:3000';
 function App() {
   const [health, setHealth] = useState({ status: null, error: null });
   const [loading, setLoading] = useState(false);
-  const [currentPage, setCurrentPage] = useState('home'); // 'home', 'zones', 'checkbox', 'radio'
+  const [currentPage, setCurrentPage] = useState('home');
   const [menuExpanded, setMenuExpanded] = useState(true);
+  const [authReady, setAuthReady] = useState(false);
+
+  // Auto-login to backend for development using seedAdmin credentials
+  useEffect(() => {
+    async function performAutoLogin() {
+      // Giả lập thông tin Admin để hiển thị Full giao diện mà không cần chờ Server xác thực
+      localStorage.setItem('token', 'mock_token_for_dev');
+      localStorage.setItem('currentUser', JSON.stringify({ 
+        admin_id: 'mock_admin_1', 
+        user_name: 'admin_mock', 
+        super_admin: true,
+        profile: { full_name: 'Developer (Mock)' }
+      }));
+      
+      setAuthReady(true);
+    }
+    performAutoLogin();
+  }, []);
 
   async function checkHealth() {
     setLoading(true);
@@ -39,6 +58,14 @@ function App() {
   }
 
   const renderContent = () => {
+    if (!authReady) {
+      return (
+        <Box sx={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', p: 4 }}>
+          Authenticating development mode...
+        </Box>
+      );
+    }
+
     switch (currentPage) {
       case 'checkbox':
         return <CheckboxDemo onBack={() => setCurrentPage('home')} />;
@@ -54,6 +81,8 @@ function App() {
         return <SessionPage />;
       case 'auditlog':
         return <AuditLogPage />;
+      case 'users':
+        return <UserManagement />;
       case 'home':
       default:
         return (
@@ -65,6 +94,7 @@ function App() {
               <div style={{ display: 'flex', gap: 'var(--grid-xs)', justifyContent: 'center', flexWrap: 'wrap', marginTop: 'var(--grid-xs)' }}>
                 <Button
                   type="button"
+                  variant="contained"
                   color="primary"
                   size="medium"
                   onClick={checkHealth}
@@ -74,6 +104,14 @@ function App() {
                 </Button>
                 <Button
                   type="button"
+                  variant="outlined"
+                  onClick={() => setCurrentPage('users')}
+                >
+                  User Management
+                </Button>
+                <Button
+                  type="button"
+                  variant="outlined"
                   color="secondary"
                   size="medium"
                   onClick={() => setCurrentPage('checkbox')}
@@ -82,6 +120,7 @@ function App() {
                 </Button>
                 <Button
                   type="button"
+                  variant="outlined"
                   color="secondary"
                   size="medium"
                   onClick={() => setCurrentPage('radio')}

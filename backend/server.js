@@ -9,7 +9,7 @@ const http = require("http");
 
 const connectDB = require("./mongodb");
 const configService = require("./services/configService");
-// Auth middleware removed for now
+const { authenticate, requireAdmin, authUnlessAdminLogin } = require("./middleware/auth");
 const requestId = require("./middleware/requestId");
 const { errorHandler } = require("./middleware/errorHandler");
 const sessionRateLimiter = require("./middleware/rateLimitSession");
@@ -81,19 +81,22 @@ const cardRoutes = require("./routes/cardRoutes");
 // Public user auth endpoints (mobile app)
 app.use("/api/auth", authRoutes);
 
-app.use("/SystemLog", SystemLogRoute);
-app.use("/api/memberships", membershipRoutes);
-app.use("/api/non-memberships", nonMembershipRoutes);
-app.use("/users", userRoutes);
-app.use("/api/admins", adminRoutes);
-app.use("/api/lots/:lot_id/zones", zoneRoutes);
-app.use("/api/layout-templates", layoutTemplateRoutes);
-app.use("/api/lots", lotRoutes);
-app.use("/api/devices", deviceRoutes);
-app.use("/api/kiosks", kioskRoutes);
-app.use("/api/guidance", guidanceRoutes);
-app.use("/api/sessions", sessionRateLimiter, sessionRoutes);
-app.use("/api/config", configRoutes);
+app.use("/SystemLog", authenticate, requireAdmin, SystemLogRoute);
+app.use("/api/memberships", authenticate, membershipRoutes);
+app.use("/api/non-memberships", authenticate, nonMembershipRoutes);
+app.use("/users", authenticate, userRoutes);
+// Alias for desktop admin app (kept for backward compatibility)
+app.use("/api/users", authenticate, userRoutes);
+// POST /api/admins/login is public; all other admin routes require auth
+app.use("/api/admins", authUnlessAdminLogin, adminRoutes);
+app.use("/api/lots/:lot_id/zones", authenticate, zoneRoutes);
+app.use("/api/layout-templates", authenticate, layoutTemplateRoutes);
+app.use("/api/lots", authenticate, lotRoutes);
+app.use("/api/devices", authenticate, deviceRoutes);
+app.use("/api/kiosks", authenticate, kioskRoutes);
+app.use("/api/guidance", authenticate, guidanceRoutes);
+app.use("/api/sessions", sessionRateLimiter, authenticate, memberHistoryGuard, sessionRoutes);
+app.use("/api/config", authenticate, requireAdmin, configRoutes);
 app.use("/api/payments", paymentRoutes);
 app.use("/api/mobile/wallet", walletRoutes);
 app.use("/api/cards", cardRoutes);

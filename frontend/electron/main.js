@@ -1,15 +1,25 @@
-const { app, BrowserWindow, ipcMain } = require('electron');
+const electron = require('electron');
+console.log('Electron version:', process.versions.electron);
+console.log('Node version:', process.versions.node);
+console.log('Electron object:', electron);
+console.log('Electron keys:', Object.keys(electron));
+
+const app = electron.app;
+const BrowserWindow = electron.BrowserWindow;
+const ipcMain = electron.ipcMain;
+
+console.log('app:', app);
+console.log('BrowserWindow:', BrowserWindow);
+
 const path = require('path');
 
-const isDev = process.env.NODE_ENV === 'development' || !app.isPackaged;
-
 function createWindow() {
+  console.log('Creating window...');
   const mainWindow = new BrowserWindow({
     width: 900,
     height: 700,
     frame: false,
     webPreferences: {
-      preload: path.join(__dirname, 'preload.js'),
       nodeIntegration: false,
       contextIsolation: true,
     },
@@ -28,27 +38,21 @@ function createWindow() {
   ipcMain.handle('window:close', () => mainWindow.close());
   ipcMain.handle('window:isMaximized', () => mainWindow.isMaximized());
 
-  mainWindow.on('maximize', () => {
-    if (!mainWindow.isDestroyed()) mainWindow.webContents.send('window:maximize-changed', true);
-  });
-  mainWindow.on('unmaximize', () => {
-    if (!mainWindow.isDestroyed()) mainWindow.webContents.send('window:maximize-changed', false);
-  });
+  // Load the app
+  mainWindow.loadURL('http://localhost:5173');
+  
+  // Open DevTools in development
+  mainWindow.webContents.openDevTools();
 
-  if (isDev) {
-    mainWindow.loadURL('http://localhost:5173');
-    mainWindow.webContents.openDevTools();
-  } else {
-    mainWindow.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
-  }
+  return mainWindow;
 }
 
-app.whenReady().then(createWindow);
-
-app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit();
-});
-
-app.on('activate', () => {
-  if (BrowserWindow.getAllWindows().length === 0) createWindow();
-});
+if (app && app.whenReady) {
+  app.whenReady().then(createWindow);
+} else {
+  console.error('app.whenReady not available!');
+  // Try alternative
+  if (app && app.on) {
+    app.on('ready', createWindow);
+  }
+}

@@ -1,5 +1,7 @@
 import { createTheme } from '@mui/material/styles';
 
+// Note: MUI's color utilities (getContrastText, etc.) require concrete color
+// strings, not CSS variables. We mirror the values from design-tokens.css here.
 const theme = createTheme({
   typography: {
     fontFamily: "'Public Sans', system-ui, sans-serif",
