@@ -6,13 +6,6 @@ const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
 class AdminService {
   async #request(path, options = {}) {
     const token = localStorage.getItem('token');
-
-    // --- MOCK MODE: Nếu là token giả nãy mình đặt, trả về dữ liệu mẫu luôn ---
-    if (token === 'mock_token_for_dev') {
-      console.warn("Service running in MOCK MODE (No real Backend needed)");
-      return this.#getMockResponse(path, options);
-    }
-
     const headers = {
       'Content-Type': 'application/json',
       ...(options.headers || {}),
@@ -37,19 +30,7 @@ class AdminService {
     return json;
   }
 
-  // Hàm trả về dữ liệu giả lập cho từng API
-  #getMockResponse(path, options) {
-    if (path.includes('/api/admins') && options.method === 'GET') {
-      return { 
-        data: [
-          { admin_id: 'mock_admin_1', user_name: 'admin_mock', profile: { full_name: 'Quản trị viên 1', email: 'admin1@gmail.com', phone: '0901234567' }, super_admin: false },
-          { admin_id: 'mock_admin_2', user_name: 'admin_test', profile: { full_name: 'Quản trị viên 2', email: 'admin2@gmail.com', phone: '0907654321' }, super_admin: false }
-        ]
-      };
-    }
-    // Trả về mặc định cho các lệnh POST/PUT/DELETE
-    return { success: true, message: 'Mock action success', data: {} };
-  }
+
 
   // Get all admins
   async getAdmins() {

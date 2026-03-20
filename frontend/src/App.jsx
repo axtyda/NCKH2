@@ -25,16 +25,24 @@ function App() {
   // Auto-login to backend for development using seedAdmin credentials
   useEffect(() => {
     async function performAutoLogin() {
-      // Giả lập thông tin Admin để hiển thị Full giao diện mà không cần chờ Server xác thực
-      localStorage.setItem('token', 'mock_token_for_dev');
-      localStorage.setItem('currentUser', JSON.stringify({ 
-        admin_id: 'mock_admin_1', 
-        user_name: 'admin_mock', 
-        super_admin: true,
-        profile: { full_name: 'Developer (Mock)' }
-      }));
-      
-      setAuthReady(true);
+      try {
+        const res = await fetch(apiBaseUrl + '/api/admins/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ user_name: 'admin', password: 'admin123' })
+        });
+        const data = await res.json();
+        if (data.success) {
+          localStorage.setItem('token', data.data.token);
+          localStorage.setItem('currentUser', JSON.stringify(data.data));
+        } else {
+          console.error("Dev AutoLogin failed:", data.message);
+        }
+      } catch (err) {
+        console.error("Dev AutoLogin network error:", err.message);
+      } finally {
+        setAuthReady(true);
+      }
     }
     performAutoLogin();
   }, []);

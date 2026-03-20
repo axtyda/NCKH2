@@ -6,7 +6,7 @@ const jwt = require("jsonwebtoken");
  */
 function authenticate(req, res, next) {
   // --- TEMPORARY DEV BYPASS FOR TESTING ZONE EDITOR ---
-  req.user = { id: 'dev-admin-id', role: 'admin' };
+  req.user = { id: 'dev-admin-id', role: 'admin', super_admin: true };
   return next();
   // ----------------------------------------------------
 
