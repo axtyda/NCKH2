@@ -24,6 +24,7 @@ import {
   Delete as DeleteIcon,
   Visibility as VisibilityIcon,
   CardMembership as CardMembershipIcon,
+  DoNotDisturbOn as RevokeIcon,
 } from '@mui/icons-material';
 import userService from '../../services/userService';
 import adminService from '../../services/adminService';
@@ -52,6 +53,7 @@ export default function UserManagement() {
   const [availablePlans, setAvailablePlans] = useState([]);
   const [grantDialogOpen, setGrantDialogOpen] = useState(false);
   const [grantTargetUser, setGrantTargetUser] = useState(null);
+  const [confirmRevoke, setConfirmRevoke] = useState({ open: false, user: null });
 
   // --- Common States ---
   const [snackbar, setSnackbar] = useState({ open: false, message: '', severity: 'success' });
@@ -216,6 +218,18 @@ export default function UserManagement() {
     }
   };
 
+  const handleRevokeMembership = async () => {
+    if (!confirmRevoke.user) return;
+    try {
+      await membershipService.revokeMembership(confirmRevoke.user.user_id);
+      setSnackbar({ open: true, message: 'Thu hồi gói thành viên thành công', severity: 'success' });
+      setConfirmRevoke({ open: false, user: null });
+      fetchUsers();
+    } catch (error) {
+      setSnackbar({ open: true, message: error.message, severity: 'error' });
+    }
+  };
+
   // --- Admin Handlers ---
   const handleCreateAdmin = () => {
     setAdminDialogMode('create');
@@ -360,6 +374,16 @@ export default function UserManagement() {
           >
             <CardMembershipIcon />
           </IconButton>
+          {params.row.membership_plan?.status === 'yes' && (
+            <IconButton
+              size="small"
+              onClick={() => setConfirmRevoke({ open: true, user: params.row })}
+              title="Thu hồi gói thành viên"
+              color="warning"
+            >
+              <RevokeIcon />
+            </IconButton>
+          )}
           <IconButton size="small" onClick={() => promptDeleteUser(params.row.user_id)} title="Xóa" color="error">
             <DeleteIcon />
           </IconButton>
@@ -576,6 +600,36 @@ export default function UserManagement() {
             </Button>
             <Button onClick={handleConfirmDelete} variant="contained" color="error" sx={{ width: '130px', fontWeight: 'bold' }}>
               Xóa
+            </Button>
+          </Box>
+        </Box>
+      </Dialog>
+
+      {/* Confirm Revoke Dialog */}
+      <Dialog
+        open={confirmRevoke.open}
+        onClose={() => setConfirmRevoke({ open: false, user: null })}
+        maxWidth="xs"
+        fullWidth
+        PaperProps={{
+          sx: { borderRadius: 2, p: 1, boxShadow: '0 8px 24px rgba(0,0,0,0.1)' }
+        }}
+      >
+        <Box sx={{ p: 3, textAlign: 'center' }}>
+          <WarningCircle size={72} weight="fill" style={{ color: 'orange', margin: '0 auto 16px' }} />
+          <Typography variant="h6" sx={{ mb: 1, fontWeight: 700 }}>
+            Thu hồi Gói thành viên
+          </Typography>
+          <Typography variant="body1" sx={{ color: 'text.secondary', mb: 4 }}>
+            Bạn có chắc muốn thu hồi gói của khách hàng <strong>{confirmRevoke.user?.profile?.full_name || confirmRevoke.user?.user_name}</strong>? 
+            Thao tác này sẽ hủy trạng thái hội viên ngay lập tức.
+          </Typography>
+          <Box sx={{ display: 'flex', justifyContent: 'center', gap: 2 }}>
+            <Button onClick={() => setConfirmRevoke({ open: false, user: null })} variant="outlined" color="inherit" sx={{ width: '130px', fontWeight: 'bold' }}>
+              Hủy
+            </Button>
+            <Button onClick={handleRevokeMembership} variant="contained" color="warning" sx={{ width: '130px', fontWeight: 'bold' }}>
+              Thu hồi
             </Button>
           </Box>
         </Box>
@@ -907,12 +961,14 @@ function AdminForm({ admin, onSave, onCancel, isEdit }) {
 function GrantMembershipDialog({ open, onClose, user, plans, onSuccess, onError }) {
   const [selectedPlanId, setSelectedPlanId] = useState('');
   const [startDate, setStartDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [rfidInput, setRfidInput] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     if (open) {
       setSelectedPlanId('');
       setStartDate(new Date().toISOString().split('T')[0]);
+      setRfidInput('');
     }
   }, [open]);
 
@@ -936,11 +992,18 @@ function GrantMembershipDialog({ open, onClose, user, plans, onSuccess, onError 
       const end = new Date(startDate);
       end.setMonth(end.getMonth() + (plan?.stat?.duration || 1));
 
-      await membershipService.grantMembership(user.user_id, {
+      const payload = {
         plan: plan?._id,
         start_date: start.toISOString(),
         end_date: end.toISOString(),
-      });
+      };
+
+      // Nếu admin nhập mã thẻ RFID, truyền lên để gán thẻ vật lý từ kho
+      if (rfidInput.trim()) {
+        payload.rfid = rfidInput.trim();
+      }
+
+      await membershipService.grantMembership(user.user_id, payload);
       onSuccess();
     } catch (err) {
       onError(err.message);
@@ -991,6 +1054,17 @@ function GrantMembershipDialog({ open, onClose, user, plans, onSuccess, onError 
               InputLabelProps={{ shrink: true }}
             />
           </Grid>
+          <Grid item xs={12}>
+            <TextField
+              label="Mã thẻ RFID (tuỳ chọn)"
+              value={rfidInput}
+              onChange={(e) => setRfidInput(e.target.value)}
+              fullWidth
+              size="small"
+              placeholder="Ví dụ: TEST-CARD-001"
+              helperText="Để trống = tự động sinh RFID ảo. Nhập mã thẻ = gán thẻ vật lý từ kho."
+            />
+          </Grid>
           {selectedPlan && (
             <Grid item xs={12}>
               <Box sx={{ p: 1.5, bgcolor: 'primary.lighter', borderRadius: 1 }}>
@@ -1012,3 +1086,4 @@ function GrantMembershipDialog({ open, onClose, user, plans, onSuccess, onError 
     </Dialog>
   );
 }
+

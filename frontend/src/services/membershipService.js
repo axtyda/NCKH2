@@ -59,6 +59,13 @@ class MembershipService {
       body: JSON.stringify(payload)
     });
   }
+
+  // Thu hồi/Hủy gói thành viên của user
+  async revokeMembership(userId) {
+    return await this.#request(`/api/users/${userId}/revoke-membership`, {
+      method: 'POST'
+    });
+  }
 }
 
 export default new MembershipService();

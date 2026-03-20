@@ -239,6 +239,34 @@ const assignRfid = async (req, res) => {
   }
 };
 
+/** Admin only. Revoke a membership plan from a user. */
+const revokeMembership = async (req, res) => {
+  try {
+    const { uid } = req.params;
+    const user = await User.findOne({ user_id: uid });
+    if (!user) return res.status(404).json({ error: "User not found" });
+
+    const oldPlain = user && typeof user.toObject === "function" ? user.toObject() : { ...user };
+    
+    // Reset membership plan but keep rfid_cards
+    user.membership_plan = {
+      status: "no",
+      plan: null,
+      start_date: null,
+      end_date: null,
+    };
+
+    await user.save();
+    
+    const newPlain = user && typeof user.toObject === "function" ? user.toObject() : { ...user };
+    await auditLog.record(req, "update", "user", oldPlain, newPlain);
+    
+    res.json(user);
+  } catch (err) {
+    res.status(400).json({ error: "Failed to revoke membership", details: String(err) });
+  }
+};
+
 module.exports = {
   listUsers,
   createUser,
@@ -246,6 +274,7 @@ module.exports = {
   updateUserByUID,
   deleteUserByUID,
   grantMembership,
+  revokeMembership,
   assignRfid,
 };
 

@@ -95,23 +95,32 @@ exports.updateMembership = async (req, res) => {
 // Xóa gói thành viên
 exports.deleteMembership = async (req, res) => {
   try {
-    const membership = await Membership.findOneAndDelete({
-      membership_id: req.params.id,
-    });
+    const { id } = req.params;
+    
+    // 1. Tìm gói thành viên để lấy _id
+    const membership = await Membership.findOne({ membership_id: id });
     if (!membership) {
-      return res
-        .status(404)
-        .json({ success: false, message: "Không tìm thấy gói thành viên" });
+      return res.status(404).json({ success: false, message: "Không tìm thấy gói thành viên" });
     }
+
+    // 2. Kiểm tra xem có người dùng nào đang sử dụng gói này không
+    const usersCount = await User.countDocuments({ "membership_plan.plan": membership._id });
+    if (usersCount > 0) {
+      return res.status(400).json({ 
+        success: false, 
+        message: `Không thể xóa gói này vì đang có ${usersCount} người dùng sử dụng. Hãy thu hồi gói của họ trước.` 
+      });
+    }
+
+    // 3. Thực hiện xóa
+    await Membership.deleteOne({ _id: membership._id });
+    
     const deletedPlain = membership && typeof membership.toObject === "function" ? membership.toObject() : { ...membership };
     await auditLog.record(req, "delete", "membership", deletedPlain, null);
-    res
-      .status(200)
-      .json({ success: true, message: "Xóa gói thành viên thành công" });
+    
+    res.status(200).json({ success: true, message: "Xóa gói thành viên thành công" });
   } catch (error) {
-    res
-      .status(500)
-      .json({ success: false, message: "Lỗi server", error: error.message });
+    res.status(500).json({ success: false, message: "Lỗi server", error: error.message });
   }
 };
 
