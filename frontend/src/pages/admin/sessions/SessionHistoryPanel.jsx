@@ -33,6 +33,12 @@ export default function SessionHistoryPanel({ lotId }) {
   const [detailSessionId, setDetailSessionId] = useState(null);
 
   const fetchSessions = useCallback(async () => {
+    if (!lotId) {
+      setSessions([]);
+      setTotal(0);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       const params = {
@@ -41,8 +47,8 @@ export default function SessionHistoryPanel({ lotId }) {
         page: page + 1,
         sort_by: 'updatedAt',
         sort_order: 'desc',
+        lot_id: lotId,
       };
-      if (lotId) params.lot_id = lotId;
       const res = await getAllSessions(params);
       setSessions(res.data || []);
       setTotal(res.pagination?.total_items || res.total || 0);

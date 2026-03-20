@@ -58,10 +58,13 @@ export default function SessionPage() {
   }, []);
 
   const loadStats = useCallback(async () => {
+    if (!selectedLot) {
+      setStats({ ongoing: 0, entryToday: 0, exitToday: 0, warnings: 0 });
+      return;
+    }
     try {
       // Fetch ongoing sessions for the selected lot
-      const ongoingParams = { status: 'ongoing', limit: 1000 };
-      if (selectedLot) ongoingParams.lot_id = selectedLot;
+      const ongoingParams = { status: 'ongoing', limit: 1000, lot_id: selectedLot };
       const ongoingRes = await getAllSessions(ongoingParams);
       const allOngoing = ongoingRes.data || [];
       const ongoingCount = allOngoing.length;

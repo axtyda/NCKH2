@@ -32,10 +32,14 @@ export default function ActiveSessionsPanel({ lotId, onSessionChange }) {
   }, []);
 
   const fetchSessions = useCallback(async () => {
+    if (!lotId) {
+      setSessions([]);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
-      const params = { status: 'ongoing', limit: 100, sort_by: 'start_time', sort_order: 'desc' };
-      if (lotId) params.lot_id = lotId;
+      const params = { status: 'ongoing', limit: 100, sort_by: 'start_time', sort_order: 'desc', lot_id: lotId };
       const res = await getAllSessions(params);
       setSessions(res.data || []);
     } catch (err) {
