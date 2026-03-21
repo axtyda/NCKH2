@@ -58,6 +58,11 @@ class AdminService {
   async deleteAdmin(adminId) {
     return await this.#request(`/api/admins/${adminId}`, { method: 'DELETE' });
   }
+
+  // Get Dashboard statistics
+  async getDashboardStats() {
+    return await this.#request(`/api/admins/stats`, { method: 'GET' });
+  }
 }
 
 export default new AdminService();

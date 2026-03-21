@@ -10,6 +10,7 @@ import DeviceManagementPage from './pages/admin/devices/DeviceManagementPage';
 import SessionPage from './pages/admin/sessions/SessionPage';
 import AuditLogPage from './pages/admin/auditlog/AuditLogPage';
 import UserManagement from './pages/admin/UserManagement';
+import Dashboard from './pages/admin/Dashboard';
 import MembershipManagementPage from './pages/admin/memberships/MembershipManagementPage';
 import logoSvg from './assets/Logo_Dai_hoc_Can_Tho.svg';
 import { Box } from '@mui/material';
@@ -96,54 +97,7 @@ function App() {
         return <UserManagement />;
       case 'home':
       default:
-        return (
-          <Box sx={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', p: 4 }}>
-            <div style={{ textAlign: 'center' }}>
-              <h1 style={{ fontFamily: 'var(--font-primary)' }}>Frontend — connect to API</h1>
-              <p style={{ fontFamily: 'var(--font-primary)' }}>Parking Lot Management (Electron + React)</p>
-              <p style={{ color: 'var(--color-grey-500)', fontFamily: 'var(--font-secondary)', fontSize: '0.9rem' }}>API: {apiBaseUrl}</p>
-              <div style={{ display: 'flex', gap: 'var(--grid-xs)', justifyContent: 'center', flexWrap: 'wrap', marginTop: 'var(--grid-xs)' }}>
-                <Button
-                  type="button"
-                  variant="contained"
-                  color="primary"
-                  size="medium"
-                  onClick={checkHealth}
-                  disabled={loading}
-                >
-                  {loading ? 'Checking…' : 'Health check'}
-                </Button>
-                <Button
-                  type="button"
-                  variant="outlined"
-                  onClick={() => setCurrentPage('users')}
-                >
-                  User Management
-                </Button>
-                <Button
-                  type="button"
-                  variant="outlined"
-                  color="secondary"
-                  size="medium"
-                  onClick={() => setCurrentPage('checkbox')}
-                >
-                  Checkbox Demo
-                </Button>
-                <Button
-                  type="button"
-                  variant="outlined"
-                  color="secondary"
-                  size="medium"
-                  onClick={() => setCurrentPage('radio')}
-                >
-                  Radio Demo
-                </Button>
-              </div>
-              {health.status === 'ok' && <p style={{ color: 'var(--color-success-main)', marginTop: 'var(--grid-xs)' }}>API status: ok</p>}
-              {health.error && <p style={{ color: 'var(--color-error-main)', marginTop: 'var(--grid-xs)' }}>{health.error}</p>}
-            </div>
-          </Box>
-        );
+        return <Dashboard />;
     }
   };
 

@@ -7,10 +7,12 @@ const {
   updateAdmin,
   deleteAdmin,
   loginAdmin,
+  getDashboardStats,
 } = require("../controllers/adminController");
 const adminLoginRateLimiter = require("../middleware/rateLimitAdminLogin");
-const { requireSuperAdmin } = require("../middleware/auth");
+const { authenticate, requireAdmin, requireSuperAdmin } = require("../middleware/auth");
 
+router.get("/stats", authenticate, requireAdmin, getDashboardStats);
 router.post("/", requireSuperAdmin, createAdmin);
 router.get("/", requireSuperAdmin, getAdmins);
 router.get("/:id", requireSuperAdmin, getAdminById);

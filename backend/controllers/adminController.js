@@ -1,4 +1,9 @@
 const Admin = require("../models/Admin");
+const User = require("../models/User");
+const MembershipCard = require("../models/MembershipCard");
+const GuestCard = require("../models/GuestCard");
+const Session = require("../models/Session");
+const Lot = require("../models/Lot");
 const jwt = require("jsonwebtoken");
 const auditLog = require("../lib/auditLog");
 
@@ -123,5 +128,62 @@ exports.loginAdmin = async (req, res) => {
     res.json({ success: true, message: "Login successful", data: { ...data, token } });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+/**
+ * GET /api/admins/stats
+ * Aggregates key metrics for the dashboard.
+ */
+exports.getDashboardStats = async (req, res) => {
+  try {
+    const [
+      totalUsers,
+      activeMembersCount,
+      membershipCards,
+      guestCardsCount,
+      activeSessionsCount,
+      lots
+    ] = await Promise.all([
+      User.countDocuments(),
+      User.countDocuments({ "membership_plan.status": "yes" }),
+      MembershipCard.aggregate([
+        { $group: { _id: "$status", count: { $sum: 1 } } }
+      ]),
+      GuestCard.countDocuments(),
+      Session.countDocuments({ status: "ongoing" }),
+      Lot.find({}, "lot_id lotName capacity ongoing_count").lean()
+    ]);
+
+    // Format card stats into a clean object
+    const mTotal = membershipCards.reduce((acc, curr) => acc + curr.count, 0);
+    const cardStats = {
+      total: mTotal + guestCardsCount,
+      membership: mTotal,
+      guest: guestCardsCount,
+      available: membershipCards.find(c => c._id === 'available')?.count || 0,
+      assigned: membershipCards.find(c => c._id === 'assigned')?.count || 0,
+      lost: membershipCards.find(c => c._id === 'lost')?.count || 0,
+    };
+
+    res.json({
+      success: true,
+      data: {
+        users: {
+          total: totalUsers,
+          activeMembers: activeMembersCount,
+        },
+        cards: cardStats,
+        sessions: {
+          active: activeSessionsCount,
+        },
+        lots: lots.map(l => ({
+          ...l,
+          occupancyRate: l.capacity > 0 ? (l.ongoing_count / l.capacity) * 100 : 0
+        }))
+      }
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, message: "Failed to fetch dashboard stats", error: err.message });
   }
 };
