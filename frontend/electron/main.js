@@ -1,20 +1,15 @@
 const electron = require('electron');
-console.log('Electron version:', process.versions.electron);
-console.log('Node version:', process.versions.node);
-console.log('Electron object:', electron);
-console.log('Electron keys:', Object.keys(electron));
+
 
 const app = electron.app;
 const BrowserWindow = electron.BrowserWindow;
 const ipcMain = electron.ipcMain;
 
-console.log('app:', app);
-console.log('BrowserWindow:', BrowserWindow);
 
 const path = require('path');
 
 function createWindow() {
-  console.log('Creating window...');
+
   const mainWindow = new BrowserWindow({
     width: 900,
     height: 700,
