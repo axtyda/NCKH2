@@ -73,7 +73,7 @@ export default function UserManagement() {
   const [confirmDelete, setConfirmDelete] = useState({
     open: false,
     id: null,
-    type: 'user', 
+    type: 'user',
     title: '',
     message: ''
   });
@@ -337,23 +337,40 @@ export default function UserManagement() {
       )
     },
     {
-      field: 'membership_plan', headerName: 'Gói thành viên', width: 220,
+      field: 'membership_plan_name', headerName: 'Tên gói', width: 220,
       renderCell: (params) => {
-        const plan = params.value;
-        const hasPlan = plan?.status === 'yes';
-        if (!hasPlan) return <Chip label="Không có" color="default" size="small" />;
-        const endDate = plan?.end_date ? new Date(plan.end_date) : null;
+        const mp = params.row.membership_plan;
+        if (!mp || mp.status !== 'yes') return <Chip label="Không có" color="default" size="small" />;
+        const planObj = availablePlans.find(p => p._id === mp.plan || p.membership_id === mp.plan);
+        const endDate = mp.end_date ? new Date(mp.end_date) : null;
         const isExpired = endDate && endDate < new Date();
         return (
-          <Box>
-            <Chip label={isExpired ? 'Hết hạn' : 'Hoạt động'} color={isExpired ? 'error' : 'success'} size="small" />
-            {endDate && (
-              <Typography variant="caption" sx={{ ml: 1, color: 'text.secondary' }}>
-                {endDate.toLocaleDateString('vi-VN')}
-              </Typography>
-            )}
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <Typography variant="body2" sx={{ fontWeight: 600 }}>
+              {planObj?.name || 'Gói ẩn danh'}
+            </Typography>
+            <Chip 
+              label={isExpired ? 'Hết hạn' : 'Hoạt động'} 
+              color={isExpired ? 'error' : 'success'} 
+              size="small" 
+              sx={{ height: 20, fontSize: '0.65rem' }}
+            />
           </Box>
         );
+      }
+    },
+    {
+      field: 'membership_start_date', headerName: 'Ngày cấp', width: 130,
+      renderCell: (params) => {
+        const d = params.row.membership_plan?.start_date;
+        return d ? new Date(d).toLocaleDateString('vi-VN') : '—';
+      }
+    },
+    {
+      field: 'membership_end_date', headerName: 'Ngày hết hạn', width: 130,
+      renderCell: (params) => {
+        const d = params.row.membership_plan?.end_date;
+        return d ? new Date(d).toLocaleDateString('vi-VN') : '—';
       }
     },
     {
@@ -621,7 +638,7 @@ export default function UserManagement() {
             Thu hồi Gói thành viên
           </Typography>
           <Typography variant="body1" sx={{ color: 'text.secondary', mb: 4 }}>
-            Bạn có chắc muốn thu hồi gói của khách hàng <strong>{confirmRevoke.user?.profile?.full_name || confirmRevoke.user?.user_name}</strong>? 
+            Bạn có chắc muốn thu hồi gói của khách hàng <strong>{confirmRevoke.user?.profile?.full_name || confirmRevoke.user?.user_name}</strong>?
             Thao tác này sẽ hủy trạng thái hội viên ngay lập tức.
           </Typography>
           <Box sx={{ display: 'flex', justifyContent: 'center', gap: 2 }}>
@@ -958,6 +975,15 @@ function AdminForm({ admin, onSave, onCancel, isEdit }) {
 }
 
 // Grant Membership Dialog
+// Helper: đọc giá từ cả số thuần tuý lẫn dạng Decimal128 object của MongoDB
+const parseDecimal = (val) => {
+  if (!val) return 0;
+  if (typeof val === 'number') return val;
+  if (typeof val === 'string') return Number(val);
+  if (typeof val === 'object' && val.$numberDecimal) return Number(val.$numberDecimal);
+  return Number(String(val)) || 0;
+};
+
 function GrantMembershipDialog({ open, onClose, user, plans, onSuccess, onError }) {
   const [selectedPlanId, setSelectedPlanId] = useState('');
   const [startDate, setStartDate] = useState(() => new Date().toISOString().split('T')[0]);
@@ -1032,13 +1058,15 @@ function GrantMembershipDialog({ open, onClose, user, plans, onSuccess, onError 
               fullWidth
               required
               size="small"
+              sx={{ minWidth: 400 }}
+              InputLabelProps={{ shrink: true }}
             >
               {plans.length === 0 && (
                 <MenuItem value="" disabled>Không có gói nào (tạo gói trước)</MenuItem>
               )}
-              {plans.map(p => (
+               {plans.map(p => (
                 <MenuItem key={p.membership_id || p._id} value={p.membership_id || p._id}>
-                  {p.name} — {p.stat?.duration} tháng — {Number(String(p.stat?.price || 0)).toLocaleString('vi-VN')} ₫
+                  {p.name} — {p.stat?.duration} tháng — {parseDecimal(p.stat?.price).toLocaleString('vi-VN')} ₫
                 </MenuItem>
               ))}
             </TextField>
