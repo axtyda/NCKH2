@@ -36,6 +36,7 @@ const {
   loadCachedUserWithMembership,
   persistMembershipPlansCache,
   persistUserWithMembershipCache,
+  verifySepayMembershipPayment,
 } = require('./memberships');
 
 describe('memberships api', () => {
@@ -173,6 +174,39 @@ describe('memberships api', () => {
       expect(authorizedFetch).toHaveBeenCalledWith('/users/U1', { method: 'GET' });
       expect(user.user_id).toBe('U1');
       expect((user as any).membership_plan?.status).toBe('yes');
+    });
+  });
+
+  describe('verifySepayMembershipPayment', () => {
+    it('returns normalized verification payload', async () => {
+      (authorizedFetch as jest.Mock).mockResolvedValue({
+        success: true,
+        data: {
+          transactionRef: 'PAY-abc',
+          paymentStatus: 'success',
+          membershipStatus: 'active',
+          activatedAt: '2026-01-01T00:00:00.000Z',
+          message: 'Membership activated successfully',
+        },
+      });
+
+      const result = await verifySepayMembershipPayment('PAY-abc');
+
+      expect(authorizedFetch).toHaveBeenCalledWith(
+        '/api/memberships/payments/PAY-abc/verify-sepay',
+        expect.objectContaining({ method: 'POST' })
+      );
+      expect(result.paymentStatus).toBe('success');
+      expect(result.membershipStatus).toBe('active');
+    });
+
+    it('throws on unsuccessful verify response', async () => {
+      (authorizedFetch as jest.Mock).mockResolvedValue({
+        success: false,
+        message: 'Payment not found',
+      });
+
+      await expect(verifySepayMembershipPayment('PAY-missing')).rejects.toThrow('Payment not found');
     });
   });
 

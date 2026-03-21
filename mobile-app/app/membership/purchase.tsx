@@ -5,6 +5,7 @@ import {
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
+import * as Linking from 'expo-linking';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/ui/ThemedText';
@@ -37,16 +38,52 @@ export default function MembershipPurchaseScreen() {
     setIsSubmitting(true);
     setError(null);
     try {
-      const { payment_url } = await initiateSepayMembershipPurchase(membershipId, {
+      const deepLinkReturnUrl = Linking.createURL('/membership/payment-return');
+      const { payment_id, payment_url } = await initiateSepayMembershipPurchase(membershipId, {
         savePaymentMethod: saveForAutoRenew,
       });
-      await WebBrowser.openBrowserAsync(payment_url);
-      await refreshUser();
+
+      const result = await WebBrowser.openAuthSessionAsync(payment_url, deepLinkReturnUrl);
+      console.info('payment_redirect_received', {
+        payment_id,
+        auth_session_type: result.type,
+      });
+
+      if (result.type === 'success' && result.url) {
+        const parsed = Linking.parse(result.url);
+        const query = (parsed.queryParams || {}) as Record<string, string | string[] | undefined>;
+        const first = (value: string | string[] | undefined) =>
+          Array.isArray(value) ? value[0] : value;
+        const redirectPaymentRef =
+          first(query.payment_id) ||
+          first(query.paymentId) ||
+          first(query.transactionRef) ||
+          first(query.order_invoice_number) ||
+          first(query.session_id) ||
+          payment_id;
+
+        router.replace({
+          pathname: '/membership/payment-return',
+          params: {
+            payment_id: redirectPaymentRef,
+            provider_status: first(query.status) || first(query.payment_status) || '',
+            gateway_status: first(query.gateway_status) || '',
+          },
+        });
+        return;
+      }
+
+      if (result.type === 'cancel') {
+        Alert.alert('Payment not completed', 'You cancelled the payment flow.');
+        return;
+      }
+
+      // Dismissed/unknown: keep user in flow with clear guidance.
       Alert.alert(
-        'Payment started',
-        'We opened the payment page. After successful payment, your membership will be activated automatically.',
-        [{ text: 'OK', onPress: () => router.replace('/(tabs)/account') }],
+        'Payment in progress',
+        'If you already completed payment, please wait for redirect or open your membership screen to check status.',
       );
+      await refreshUser();
     } catch (err: any) {
       console.warn('Membership payment error', err);
       setError(

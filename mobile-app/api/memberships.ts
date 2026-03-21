@@ -183,4 +183,38 @@ export async function initiateSepayMembershipPurchase(
   return { ...res.data, payment_url: url };
 }
 
+type VerifySepayMembershipPaymentResponse = {
+  success: boolean;
+  data?: {
+    transactionRef: string;
+    paymentStatus: 'success' | 'pending' | 'failed' | 'cancelled';
+    membershipStatus: 'active' | 'inactive';
+    activatedAt?: string | null;
+    message?: string;
+  };
+  message?: string;
+};
+
+export async function verifySepayMembershipPayment(paymentId: string): Promise<{
+  transactionRef: string;
+  paymentStatus: 'success' | 'pending' | 'failed' | 'cancelled';
+  membershipStatus: 'active' | 'inactive';
+  activatedAt?: string | null;
+  message?: string;
+}> {
+  const res = await authorizedFetch<VerifySepayMembershipPaymentResponse>(
+    `/api/memberships/payments/${encodeURIComponent(paymentId)}/verify-sepay`,
+    {
+      method: 'POST',
+      body: JSON.stringify({}),
+    },
+  );
+
+  if (!res.success || !res.data) {
+    throw new Error(res.message || 'Failed to verify membership payment');
+  }
+
+  return res.data;
+}
+
 
