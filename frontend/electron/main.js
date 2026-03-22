@@ -41,6 +41,17 @@ function createWindow() {
   } else {
     mainWindow.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
   }
+
+  // Handle media permissions (Camera/Microphone)
+  const { session } = require('electron');
+  session.defaultSession.setPermissionRequestHandler((webContents, permission, callback) => {
+    const allowedPermissions = ['media'];
+    if (allowedPermissions.includes(permission)) {
+      callback(true); // Grant permission
+    } else {
+      callback(false); // Deny other permissions
+    }
+  });
 }
 
 app.whenReady().then(createWindow);
