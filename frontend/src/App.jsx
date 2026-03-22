@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import TitleBar from './components/layout/TitleBar';
 import AdminSidebar from './components/layout/AdminSidebar';
 import { Button } from './components/ui/Button';
@@ -9,16 +9,35 @@ import CardManagementPage from './pages/admin/cards/CardManagementPage';
 import DeviceManagementPage from './pages/admin/devices/DeviceManagementPage';
 import SessionPage from './pages/admin/sessions/SessionPage';
 import AuditLogPage from './pages/admin/auditlog/AuditLogPage';
+import GateControlPage from './pages/GateControlPage';
 import logoSvg from './assets/Logo_Dai_hoc_Can_Tho.svg';
 import { Box } from '@mui/material';
 
 const apiBaseUrl = import.meta.env.VITE_API_URL || 'http://localhost:3000';
+const SELECTED_LOT_STORAGE_KEY = 'parking.selectedLotId';
 
 function App() {
   const [health, setHealth] = useState({ status: null, error: null });
   const [loading, setLoading] = useState(false);
   const [currentPage, setCurrentPage] = useState('home'); // 'home', 'zones', 'checkbox', 'radio'
   const [menuExpanded, setMenuExpanded] = useState(true);
+  const [selectedLotId, setSelectedLotId] = useState(() => {
+    if (typeof window === 'undefined') {
+      return '';
+    }
+    return window.localStorage.getItem(SELECTED_LOT_STORAGE_KEY) || '';
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined') {
+      return;
+    }
+    if (selectedLotId) {
+      window.localStorage.setItem(SELECTED_LOT_STORAGE_KEY, selectedLotId);
+      return;
+    }
+    window.localStorage.removeItem(SELECTED_LOT_STORAGE_KEY);
+  }, [selectedLotId]);
 
   async function checkHealth() {
     setLoading(true);
@@ -51,9 +70,21 @@ function App() {
       case 'devices':
         return <DeviceManagementPage />;
       case 'sessions':
-        return <SessionPage />;
+        return (
+          <SessionPage
+            selectedLotId={selectedLotId}
+            onSelectedLotChange={setSelectedLotId}
+          />
+        );
       case 'auditlog':
         return <AuditLogPage />;
+      case 'gate-control':
+        return (
+          <GateControlPage
+            selectedLotId={selectedLotId}
+            onSelectedLotChange={setSelectedLotId}
+          />
+        );
       case 'home':
       default:
         return (

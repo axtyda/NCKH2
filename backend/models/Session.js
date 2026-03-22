@@ -80,13 +80,16 @@ const billSchema = new Schema({
 const anprSchema = new Schema({
     plate: { type: String, uppercase: true, trim: true },
     confidence: { type: Number, min: 0, max: 1 },
-    candidates: { type: [String], default: [] }
+    candidates: { type: [String], default: [] },
+    crop_image: { type: String }
 }, { _id: false });
 
 const mediaSchema = new Schema({
     entry_image_url: { type: String },
     entry_image_hash: { type: String },
     entry_image_taken_at: { type: Date },
+    // Array of entry images (e.g. 4 photos captured at gate)
+    entry_images: { type: [String], default: [] },
     exit_image_url: { type: String },
     exit_image_hash: { type: String },
     exit_image_taken_at: { type: Date }

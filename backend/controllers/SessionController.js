@@ -138,10 +138,39 @@ function canAccessSession(req, session) {
   return !!req.user && req.user.id != null && String(sessionUserId) === String(req.user.id);
 }
 
+function isOperatorRole(req) {
+  const role = req.user && req.user.role;
+  return role === 'admin' || role === 'kiosk';
+}
+
 // Helper: append event to session (mutates session.events)
 function pushSessionEvent(session, type, payload = {}) {
   if (!session.events) session.events = [];
   session.events.push({ type, timestamp: new Date(), payload });
+}
+
+function normalizeSessionMedia(media = {}) {
+  if (!media || typeof media !== 'object') {
+    return undefined;
+  }
+
+  const normalized = { ...media };
+  const entryImages = Array.isArray(normalized.entry_images)
+    ? normalized.entry_images.filter((value) => typeof value === 'string' && value.trim())
+    : [];
+
+  if (entryImages.length > 0) {
+    normalized.entry_images = entryImages.slice(0, 4);
+    if (!normalized.entry_image_url) {
+      normalized.entry_image_url = normalized.entry_images[0];
+    }
+  }
+
+  if (!normalized.entry_images || normalized.entry_images.length === 0) {
+    delete normalized.entry_images;
+  }
+
+  return Object.keys(normalized).length > 0 ? normalized : undefined;
 }
 
 // Helper: atomically decrement lot ongoing_count (call when completing a session). Optional mongoose session for transactions.
@@ -219,6 +248,12 @@ const createSession = async (req, res, next) => {
     logger.info('Create session', { requestId: req.id, method: req.method, path: req.originalUrl });
     const sessionData = req.body || {};
     const entryMode = sessionData.entry_mode || 'auto';
+    const normalizedMedia = normalizeSessionMedia(sessionData.media);
+    if (normalizedMedia) {
+      sessionData.media = normalizedMedia;
+    } else {
+      delete sessionData.media;
+    }
 
     // Validate required fields common to all modes
     if (!sessionData.lot_id) {
@@ -440,12 +475,14 @@ const getAllSessions = async (req, res, next) => {
     ]);
 
     const populated = await attachUserAndLotToSessions(sessions);
-    const mobileSummaries = populated.map(mapSessionToMobileSummary);
+    const responseData = isOperatorRole(req)
+      ? populated
+      : populated.map(mapSessionToMobileSummary);
 
     logger.info('Get all sessions success', {
       requestId: req.id,
       total_items: total,
-      returned_items: mobileSummaries.length,
+      returned_items: responseData.length,
       page: pageNum,
       limit: limitNum,
       duration_ms: Date.now() - startedAt
@@ -453,7 +490,7 @@ const getAllSessions = async (req, res, next) => {
 
     return res.status(200).json({
       message: 'Sessions retrieved successfully',
-      data: mobileSummaries,
+      data: responseData,
       pagination: {
         current_page: pageNum,
         total_pages: limitNum > 0 ? Math.ceil(total / limitNum) : 0,
@@ -476,7 +513,9 @@ const getSessionBySessionId = async (req, res, next) => {
     const sidErr = validateSessionId(session_id);
     if (sidErr) return res.status(400).json({ message: sidErr });
 
-    const session = await Session.findOne({ session_id }).select('-events');
+    const session = isOperatorRole(req)
+      ? await Session.findOne({ session_id })
+      : await Session.findOne({ session_id }).select('-events');
     if (!session) {
       return res.status(404).json({ message: 'Session not found' });
     }
@@ -494,7 +533,7 @@ const getSessionBySessionId = async (req, res, next) => {
     resp.user = user || null;
     resp.lot = lot || null;
 
-    const mobileDetail = mapSessionToMobileDetail(resp);
+    const responseData = isOperatorRole(req) ? resp : mapSessionToMobileDetail(resp);
 
     logger.info('Get session by id success', {
       requestId: req.id,
@@ -506,7 +545,7 @@ const getSessionBySessionId = async (req, res, next) => {
 
     return res.status(200).json({
       message: 'Session retrieved successfully',
-      data: mobileDetail
+      data: responseData
     });
   } catch (error) {
     logger.error('Get session by session_id error', { requestId: req.id, error: error.message, stack: error.stack });

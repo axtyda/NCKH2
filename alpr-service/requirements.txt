@@ -1,0 +1,16 @@
+opencv-python
+matplotlib
+numpy
+Pillow
+torch
+torchvision
+tqdm
+pyyaml
+requests
+pandas
+seaborn
+fastapi
+uvicorn[standard]
+python-multipart
+gdown
+setuptools

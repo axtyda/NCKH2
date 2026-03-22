@@ -52,8 +52,16 @@ export default function ActiveSessionsPanel({ lotId, onSessionChange }) {
   useEffect(() => {
     fetchSessions();
     const interval = setInterval(fetchSessions, 30000); // Poll every 30s
-    return () => clearInterval(interval);
-  }, [fetchSessions]);
+    const handleSessionCreated = () => {
+      fetchSessions();
+      if (onSessionChange) onSessionChange();
+    };
+    window.addEventListener('session-created', handleSessionCreated);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('session-created', handleSessionCreated);
+    };
+  }, [fetchSessions, onSessionChange]);
 
   function isMembershipExpired(session) {
     if (!session.user?.membership_plan) return false;
