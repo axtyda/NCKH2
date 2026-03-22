@@ -74,6 +74,7 @@ describe('SepayMembershipService.createMembershipPayment', () => {
         sessionId: expect.any(String),
         amount: 200000,
         method: 'qr',
+        returnUrl: expect.stringMatching(/[?&]sepay_rt=[a-f0-9]{32}/),
         orderDescription: 'Membership: Basic Plan',
         customData: expect.objectContaining({
           payment_type: 'membership',
@@ -83,6 +84,21 @@ describe('SepayMembershipService.createMembershipPayment', () => {
     );
     expect(result.payment).toBeDefined();
     expect(result.payment_url).toBe('https://sepay.example/checkout/xyz');
+  });
+
+  test('persists mobile_deep_link_base when provided and allowed', async () => {
+    await createMembershipPayment({
+      userId: 'U1',
+      membershipId: 'MEM1',
+      amount: 200000,
+      currency: 'VND',
+      type: 'one_time',
+      mobileDeepLinkBase: 'exp://10.10.13.243:8081/--',
+    });
+
+    const instance = MockPayment.mock.results[0].value;
+    expect(instance.mobile_deep_link_base).toBe('exp://10.10.13.243:8081/--');
+    expect(instance.sepay_return_token).toMatch(/^[a-f0-9]{32}$/);
   });
 
   test('throws when SePay is not configured', async () => {

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 
@@ -18,6 +18,15 @@ export default function MembershipPaymentReturnScreen() {
   const params = useLocalSearchParams<RouteParams>();
   const router = useRouter();
   const { refreshUser } = useAuth();
+
+  /** Pop plans/purchase/payment-return so hardware back does not return to checkout. */
+  const exitToMembershipOverview = useCallback(() => {
+    if (router.canDismiss()) {
+      router.dismissTo('/membership/overview');
+    } else {
+      router.replace('/membership/overview');
+    }
+  }, [router]);
 
   const paymentRef = useMemo(
     () =>
@@ -68,15 +77,20 @@ export default function MembershipPaymentReturnScreen() {
           membership_status: result.membershipStatus,
         });
 
+        // Always sync user from API after a successful payment so tabs (e.g. History) update
+        // even if verify response lags membership activation.
+        if (result.paymentStatus === 'success') {
+          await refreshUser();
+        }
+
         if (
           result.paymentStatus === 'success' &&
           result.membershipStatus === 'active' &&
           !successHandledRef.current
         ) {
           successHandledRef.current = true;
-          await refreshUser();
           Alert.alert('Membership activated', 'Your membership purchase was successful.', [
-            { text: 'OK', onPress: () => router.replace('/membership/overview') },
+            { text: 'OK', onPress: exitToMembershipOverview },
           ]);
         }
       } catch (err: any) {
@@ -91,7 +105,7 @@ export default function MembershipPaymentReturnScreen() {
     return () => {
       mounted = false;
     };
-  }, [paymentRef, refreshUser, router]);
+  }, [paymentRef, refreshUser, exitToMembershipOverview]);
 
   const title =
     status === 'success'
@@ -120,7 +134,7 @@ export default function MembershipPaymentReturnScreen() {
         ) : null}
 
         {status !== 'success' && !loading ? (
-          <TouchableOpacity style={styles.secondaryButton} onPress={() => router.replace('/membership/overview')}>
+          <TouchableOpacity style={styles.secondaryButton} onPress={exitToMembershipOverview}>
             <ThemedText style={styles.secondaryButtonText}>Go to membership</ThemedText>
           </TouchableOpacity>
         ) : null}

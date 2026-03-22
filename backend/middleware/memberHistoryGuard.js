@@ -5,9 +5,9 @@ const SessionService = require('../services/SessionService');
  * Membership/history access guard for /api/sessions.
  *
  * - Admin and kiosk roles are always allowed (they operate staff tools).
- * - Other roles (e.g. mobile "user") must have:
- *   - An active membership (per SessionService.isMembershipActive), and
- *   - At least one personal RFID card issued (user.rfid_cards.length > 0).
+ * - Other roles (e.g. mobile "user") may access session history if either:
+ *   - Active membership (SessionService.isMembershipActive), or
+ *   - At least one RFID card (only issued with membership — retained after expiry).
  *
  * If the user does not meet these conditions, the middleware returns 403 with a
  * clear, feature-specific error code so the mobile app can show the right UX.
@@ -39,12 +39,13 @@ async function memberHistoryGuard(req, res, next) {
     const hasActiveMembership = SessionService.isMembershipActive(user);
     const hasRfidCard = Array.isArray(user.rfid_cards) && user.rfid_cards.length > 0;
 
-    if (hasActiveMembership && hasRfidCard) {
+    if (hasActiveMembership || hasRfidCard) {
       return next();
     }
 
     return res.status(403).json({
-      message: 'History and receipts are available only after your first membership purchase and RFID card issuance.',
+      message:
+        'History and receipts are available after you purchase membership (or if you still have your member RFID from a past plan).',
       code: 'MEMBERSHIP_REQUIRED_FOR_HISTORY'
     });
   } catch (err) {

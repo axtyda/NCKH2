@@ -58,6 +58,12 @@ const PaymentSchema = new Schema(
     // Optional error details for failed payments
     error_code: { type: String, trim: true },
     error_message: { type: String, trim: true },
+
+    /** Expo / dev-client linking prefix from app at checkout (e.g. exp://192.168.x.x:8081/--). Used by GET /sepay/result. */
+    mobile_deep_link_base: { type: String, trim: true },
+
+    /** One-time token embedded in SePay success_url (?sepay_rt=) so /sepay/result can load this row even if invoice query params differ. */
+    sepay_return_token: { type: String, trim: true, sparse: true, unique: true },
   },
   {
     timestamps: { createdAt: "created_at", updatedAt: "updated_at" },

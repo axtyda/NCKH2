@@ -39,8 +39,10 @@ export default function MembershipPurchaseScreen() {
     setError(null);
     try {
       const deepLinkReturnUrl = Linking.createURL('/membership/payment-return');
+      const mobileDeepLinkBase = Linking.createURL('/').replace(/\/+$/, '');
       const { payment_id, payment_url } = await initiateSepayMembershipPurchase(membershipId, {
         savePaymentMethod: saveForAutoRenew,
+        mobileDeepLinkBase,
       });
 
       const result = await WebBrowser.openAuthSessionAsync(payment_url, deepLinkReturnUrl);

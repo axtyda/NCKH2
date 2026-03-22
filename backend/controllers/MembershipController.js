@@ -307,7 +307,13 @@ exports.initiateSepayMembershipPurchase = async (req, res) => {
       });
     }
 
-    const { returnUrl, notifyUrl, walletPaymentMethodId, save_payment_method } = req.body || {};
+    const {
+      returnUrl,
+      notifyUrl,
+      walletPaymentMethodId,
+      save_payment_method,
+      mobile_deep_link_base,
+    } = req.body || {};
 
     const { payment, payment_url } = await createMembershipPayment({
       userId: user.user_id,
@@ -319,6 +325,7 @@ exports.initiateSepayMembershipPurchase = async (req, res) => {
       savePaymentMethod: Boolean(save_payment_method),
       returnUrl,
       notifyUrl,
+      mobileDeepLinkBase: mobile_deep_link_base,
     });
 
     return res.status(201).json({

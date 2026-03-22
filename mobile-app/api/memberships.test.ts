@@ -97,6 +97,34 @@ describe('memberships api', () => {
       );
     });
 
+    it('sends mobile_deep_link_base when options.mobileDeepLinkBase is set', async () => {
+      (authorizedFetch as jest.Mock).mockResolvedValue({
+        success: true,
+        data: {
+          payment_id: 'PAY-z',
+          payment_url: 'https://sepay.example/pay',
+          provider: 'sepay',
+          amount: 100000,
+          currency: 'VND',
+        },
+      });
+
+      await initiateSepayMembershipPurchase('MEM3', {
+        savePaymentMethod: false,
+        mobileDeepLinkBase: 'exp://10.0.0.1:8081/--',
+      });
+
+      expect(authorizedFetch).toHaveBeenCalledWith(
+        '/api/memberships/MEM3/purchase-sepay',
+        expect.objectContaining({
+          body: JSON.stringify({
+            save_payment_method: false,
+            mobile_deep_link_base: 'exp://10.0.0.1:8081/--',
+          }),
+        })
+      );
+    });
+
     it('throws when backend returns success: false', async () => {
       (authorizedFetch as jest.Mock).mockResolvedValue({
         success: false,

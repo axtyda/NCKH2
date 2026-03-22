@@ -11,12 +11,19 @@ export default function TabLayout() {
   const colorScheme = useColorScheme();
   const { user, initializing } = useAuth();
 
-  const hasMembership =
+  /**
+   * History (session receipts): for users who have bought membership at least once.
+   * Active members match via membership_plan.status === 'yes'. After expiry, status may
+   * no longer be "yes" but the user keeps their RFID (RFID is only issued with membership).
+   * Non-empty rfid_cards then still means "was a member" so History stays available.
+   */
+  const hasActiveMembership =
     !!user &&
     !!user.membership_plan &&
-    (user.membership_plan as any).status === 'yes' &&
-    Array.isArray(user.rfid_cards) &&
-    user.rfid_cards.length > 0;
+    (user.membership_plan as any).status === 'yes';
+  const hasRfidCard =
+    !!user && Array.isArray(user.rfid_cards) && user.rfid_cards.length > 0;
+  const showHistoryTab = hasActiveMembership || hasRfidCard;
 
   // if (initializing) {
   //   return null;
@@ -58,8 +65,7 @@ export default function TabLayout() {
               color={color}
             />
           ),
-          // Hide tab for users without active membership
-          href: hasMembership ? undefined : null,
+          href: showHistoryTab ? undefined : null,
         }}
       />
       <Tabs.Screen
