@@ -50,13 +50,23 @@ async function fetchJson(path, options = {}, timeoutMs = DEFAULT_TIMEOUT_MS) {
 /**
  * POST /detect — send a base64 image and get detected license plates.
  * @param {string} imageBase64 - Base64-encoded image (with or without data-url prefix)
- * @returns {Promise<{plates: Array<{plate: string, confidence: number, bbox: number[], crop_image: string}>, processing_time_ms: number}>}
+ * @param {{ model?: 'nano' | 'full', includeCropImage?: boolean }} options
+ * @returns {Promise<{plates: Array<{plate: string, confidence: number, bbox: number[], crop_image: string | null}>, processing_time_ms: number, model: string}>}
  */
-export async function detectPlate(imageBase64) {
+export async function detectPlate(imageBase64, options = {}) {
+  const {
+    model = 'nano',
+    includeCropImage = true,
+  } = options;
+
   return fetchJson('/detect', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ image: imageBase64 }),
+    body: JSON.stringify({
+      image: imageBase64,
+      model,
+      include_crop_image: includeCropImage,
+    }),
   });
 }
 

@@ -30,9 +30,22 @@ import {
 import { detectPlate, checkAlprHealth } from '../services/api/alprService';
 import { unifiedEntry } from '../services/api/sessionService';
 import { getAllLots } from '../services/api/lotService';
+import {
+  computeDetectionRoi,
+  DEFAULT_DETECTION_ROI,
+  DETECTION_MODE,
+  extractPlateCandidates,
+  getDetectionModeAfterManualDelete,
+  pickAcceptedPlate,
+  updateDetectionVotes,
+} from './gateControlDetection';
 
 const MIN_PLATE_CONFIDENCE = 0.8;
-const DETECT_INTERVAL_MS = 1500;
+const DETECT_INTERVAL_MS = 650;
+const DETECTION_CAPTURE_MAX_WIDTH = 1200;
+const DETECTION_CAPTURE_JPEG_QUALITY = 0.82;
+const DETECTION_VOTE_WINDOW = 3;
+const DETECTION_VOTE_THRESHOLD = 2;
 const PHOTO_CAPTURE_DELAY_MS = 450;
 const PHOTO_COUNT = 4;
 const SESSION_CAPTURE_MAX_WIDTH = 720;
@@ -48,6 +61,7 @@ export default function GateControlPage({ selectedLotId: controlledLotId = '', o
   const lastRfidInputAtRef = useRef(0);
   const previousRfidLengthRef = useRef(0);
   const unmountedRef = useRef(false);
+  const detectionVotesRef = useRef([]);
 
   useEffect(() => {
     unmountedRef.current = false;
@@ -63,8 +77,10 @@ export default function GateControlPage({ selectedLotId: controlledLotId = '', o
   const [detectedPlate, setDetectedPlate] = useState('');
   const [plateConfidence, setPlateConfidence] = useState(0);
   const [plateCropImage, setPlateCropImage] = useState(null);
+  const [plateCandidates, setPlateCandidates] = useState([]);
   const [detecting, setDetecting] = useState(false);
   const [recognitionPaused, setRecognitionPaused] = useState(false);
+  const [detectionModel, setDetectionModel] = useState(DETECTION_MODE.NANO);
 
   const [rfidInput, setRfidInput] = useState('');
   const [rfidScanned, setRfidScanned] = useState(false);
@@ -178,6 +194,7 @@ export default function GateControlPage({ selectedLotId: controlledLotId = '', o
     setDetectedPlate('');
     setPlateConfidence(0);
     setPlateCropImage(null);
+    setPlateCandidates([]);
     setRfidInput('');
     setRfidScanned(false);
     setRfidInputMode('manual');
@@ -188,9 +205,11 @@ export default function GateControlPage({ selectedLotId: controlledLotId = '', o
     setSessionError(null);
     setWorkflowTriggered(false);
     setRecognitionPaused(false);
+    setDetectionModel(DETECTION_MODE.NANO);
     lastRfidInputAtRef.current = 0;
     previousRfidLengthRef.current = 0;
     workflowLockRef.current = false;
+    detectionVotesRef.current = [];
   }, []);
 
   const startCamera = useCallback(async () => {
@@ -215,6 +234,9 @@ export default function GateControlPage({ selectedLotId: controlledLotId = '', o
       setCreatedSessionId('');
       setWorkflowTriggered(false);
       setRfidInputMode('manual');
+      setDetectionModel(DETECTION_MODE.NANO);
+      setPlateCandidates([]);
+      detectionVotesRef.current = [];
       lastRfidInputAtRef.current = 0;
       previousRfidLengthRef.current = 0;
       workflowLockRef.current = false;
@@ -237,7 +259,7 @@ export default function GateControlPage({ selectedLotId: controlledLotId = '', o
     setDetecting(false);
   }, []);
 
-  const captureFrame = useCallback(({ quality = 0.9, maxWidth = null } = {}) => {
+  const captureFrame = useCallback(({ quality = 0.9, maxWidth = null, roi = null } = {}) => {
     const video = videoRef.current;
     const canvas = canvasRef.current;
     if (!video || !canvas || video.readyState < 2 || !video.videoWidth || !video.videoHeight) {
@@ -246,60 +268,121 @@ export default function GateControlPage({ selectedLotId: controlledLotId = '', o
 
     const sourceWidth = video.videoWidth;
     const sourceHeight = video.videoHeight;
-    const scale = maxWidth && sourceWidth > maxWidth ? maxWidth / sourceWidth : 1;
-    const targetWidth = Math.max(1, Math.round(sourceWidth * scale));
-    const targetHeight = Math.max(1, Math.round(sourceHeight * scale));
+    const sourceRect = roi
+      ? {
+          x: roi.x,
+          y: roi.y,
+          width: roi.width,
+          height: roi.height,
+        }
+      : {
+          x: 0,
+          y: 0,
+          width: sourceWidth,
+          height: sourceHeight,
+        };
+    const scale = maxWidth && sourceRect.width > maxWidth ? maxWidth / sourceRect.width : 1;
+    const targetWidth = Math.max(1, Math.round(sourceRect.width * scale));
+    const targetHeight = Math.max(1, Math.round(sourceRect.height * scale));
 
     canvas.width = targetWidth;
     canvas.height = targetHeight;
 
     const ctx = canvas.getContext('2d', { alpha: false });
-    ctx.drawImage(video, 0, 0, targetWidth, targetHeight);
+    ctx.drawImage(
+      video,
+      sourceRect.x,
+      sourceRect.y,
+      sourceRect.width,
+      sourceRect.height,
+      0,
+      0,
+      targetWidth,
+      targetHeight
+    );
     return canvas.toDataURL('image/jpeg', quality);
   }, []);
 
   const resetDetection = useCallback(() => {
+    const nextMode = getDetectionModeAfterManualDelete(Boolean(detectedPlate), detectionModel);
     setDetectedPlate('');
     setPlateConfidence(0);
     setPlateCropImage(null);
+    setPlateCandidates([]);
     setRecognitionPaused(false);
     setWorkflowTriggered(false);
     setCreatedSessionId('');
+    setDetectionModel(nextMode);
     setRfidInputMode('manual');
     lastRfidInputAtRef.current = 0;
     previousRfidLengthRef.current = 0;
     workflowLockRef.current = false;
-  }, []);
+    detectionVotesRef.current = [];
+
+    if (nextMode === DETECTION_MODE.FULL && detectionModel !== DETECTION_MODE.FULL) {
+      showSnackbar('Da chuyen sang model full de nhan dien lai bien so.', 'info');
+    }
+  }, [detectedPlate, detectionModel, showSnackbar]);
 
   const detectOnce = useCallback(async () => {
     if (detecting || !cameraActive || recognitionPaused || createdSessionId) {
       return;
     }
 
-    const frame = captureFrame({ quality: 0.9, maxWidth: 1400 });
+    const video = videoRef.current;
+    const detectionRoi = video && video.videoWidth && video.videoHeight
+      ? computeDetectionRoi(video.videoWidth, video.videoHeight, DEFAULT_DETECTION_ROI)
+      : null;
+    const frame = captureFrame({
+      quality: DETECTION_CAPTURE_JPEG_QUALITY,
+      maxWidth: DETECTION_CAPTURE_MAX_WIDTH,
+      roi: detectionRoi,
+    });
     if (!frame) {
       return;
     }
 
     setDetecting(true);
     try {
-      const result = await detectPlate(frame);
-      const acceptedPlate = (result.plates || []).find(
-        (plate) => typeof plate.confidence === 'number' && plate.confidence >= MIN_PLATE_CONFIDENCE
-      );
+      const result = await detectPlate(frame, {
+        model: detectionModel,
+        includeCropImage: true,
+      });
+      const candidatePlates = extractPlateCandidates(result.plates || []);
+      const acceptedPlate = pickAcceptedPlate(result.plates || [], MIN_PLATE_CONFIDENCE);
 
       if (acceptedPlate) {
-        setDetectedPlate(acceptedPlate.plate);
-        setPlateConfidence(acceptedPlate.confidence);
-        setPlateCropImage(acceptedPlate.crop_image || null);
-        setRecognitionPaused(true);
+        const voteResult = updateDetectionVotes(
+          detectionVotesRef.current,
+          {
+            ...acceptedPlate,
+            candidates: candidatePlates,
+          },
+          {
+            windowSize: DETECTION_VOTE_WINDOW,
+            threshold: DETECTION_VOTE_THRESHOLD,
+          }
+        );
+        detectionVotesRef.current = voteResult.history;
+        setPlateCandidates(candidatePlates);
+
+        if (voteResult.confirmedCandidate) {
+          setDetectedPlate(voteResult.confirmedCandidate.plate);
+          setPlateConfidence(voteResult.confirmedCandidate.confidence);
+          setPlateCropImage(voteResult.confirmedCandidate.crop_image || null);
+          setPlateCandidates(voteResult.confirmedCandidate.candidates || candidatePlates);
+          setRecognitionPaused(true);
+        }
+      } else {
+        detectionVotesRef.current = [];
+        setPlateCandidates([]);
       }
     } catch (err) {
       console.error('ALPR detect error:', err);
     } finally {
       setDetecting(false);
     }
-  }, [cameraActive, captureFrame, createdSessionId, detecting, recognitionPaused]);
+  }, [cameraActive, captureFrame, createdSessionId, detecting, detectionModel, recognitionPaused]);
 
   useEffect(() => {
     if (
@@ -351,8 +434,10 @@ export default function GateControlPage({ selectedLotId: controlledLotId = '', o
     setDetectedPlate('');
     setPlateConfidence(0);
     setPlateCropImage(null);
+    setPlateCandidates([]);
     setRecognitionPaused(false);
     setWorkflowTriggered(false);
+    detectionVotesRef.current = [];
   }, [createdSessionId]);
 
   const handleRfidScan = useCallback(() => {
@@ -442,6 +527,7 @@ export default function GateControlPage({ selectedLotId: controlledLotId = '', o
         anpr: {
           plate: detectedPlate,
           confidence: plateConfidence,
+          candidates: plateCandidates,
           crop_image: plateCropImage || undefined,
         },
         media: {
@@ -467,7 +553,7 @@ export default function GateControlPage({ selectedLotId: controlledLotId = '', o
     } finally {
       setCreating(false);
     }
-  }, [detectedPlate, plateConfidence, rfidInput, selectedGateId, selectedLotId, showSnackbar]);
+  }, [detectedPlate, plateCandidates, plateConfidence, plateCropImage, rfidInput, selectedGateId, selectedLotId, showSnackbar]);
 
   const handleSaveSession = useCallback(async () => {
     try {
@@ -538,16 +624,15 @@ export default function GateControlPage({ selectedLotId: controlledLotId = '', o
     workflowTriggered,
   ]);
 
-
-
+  const detectionModeLabel = detectionModel === DETECTION_MODE.FULL ? 'ALPR Full' : 'ALPR Nano';
   const recognitionStatus = createdSessionId
     ? 'Da tao session'
     : detectedPlate
-    ? 'Da khoa bien so, cho RFID'
+    ? `Da khoa bien so bang ${detectionModeLabel}, cho RFID`
     : recognitionPaused
     ? 'Tam dung nhan dien'
     : cameraActive
-    ? 'Dang tu dong nhan dien'
+    ? `Dang tu dong nhan dien bang ${detectionModeLabel}`
     : 'Camera chua bat';
 
   const workflowStatus = createdSessionId
@@ -580,6 +665,12 @@ export default function GateControlPage({ selectedLotId: controlledLotId = '', o
             icon={alprConnected ? <CheckCircle size={16} /> : <WarningCircle size={16} />}
             label={alprConnected ? 'ALPR Online' : 'ALPR Offline'}
             color={alprConnected ? 'success' : 'error'}
+            size="small"
+            variant="outlined"
+          />
+          <Chip
+            label={detectionModeLabel}
+            color={detectionModel === DETECTION_MODE.FULL ? 'warning' : 'default'}
             size="small"
             variant="outlined"
           />
@@ -654,6 +745,21 @@ export default function GateControlPage({ selectedLotId: controlledLotId = '', o
                   objectFit: 'cover',
                 }}
               />
+              {cameraActive && (
+                <Box
+                  sx={{
+                    position: 'absolute',
+                    left: `${((1 - DEFAULT_DETECTION_ROI.widthRatio) / 2) * 100}%`,
+                    top: `${(DEFAULT_DETECTION_ROI.centerYRatio - DEFAULT_DETECTION_ROI.heightRatio / 2) * 100}%`,
+                    width: `${DEFAULT_DETECTION_ROI.widthRatio * 100}%`,
+                    height: `${DEFAULT_DETECTION_ROI.heightRatio * 100}%`,
+                    border: '2px dashed rgba(255,255,255,0.7)',
+                    borderRadius: 2,
+                    boxShadow: '0 0 0 9999px rgba(0, 0, 0, 0.12)',
+                    pointerEvents: 'none',
+                  }}
+                />
+              )}
               {!cameraActive && (
                 <Box
                   sx={{
@@ -731,6 +837,11 @@ export default function GateControlPage({ selectedLotId: controlledLotId = '', o
                   >
                     {detectedPlate}
                   </Typography>
+                  {plateCandidates.filter((plate) => plate !== detectedPlate).length > 0 && (
+                    <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+                      Goi y khac: {plateCandidates.filter((plate) => plate !== detectedPlate).join(', ')}
+                    </Typography>
+                  )}
                 </Box>
                 <IconButton
                   size="small"
@@ -743,7 +854,7 @@ export default function GateControlPage({ selectedLotId: controlledLotId = '', o
               </Box>
             ) : (
               <Alert severity="info" variant="outlined">
-                Camera dang tu dong nhan dien. He thong chi khoa ket qua khi do tin cay dat tu 80% tro len.
+                Camera dang tu dong nhan dien va doi vote xac nhan qua nhieu frame. Neu ket qua nano sai, bam xoa de chuyen sang model full.
               </Alert>
             )}
           </Paper>

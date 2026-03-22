@@ -41,6 +41,14 @@ class DummyDetector:
 
 
 class AlprHelperTests(unittest.TestCase):
+    def test_resolve_model_variant_accepts_known_values(self):
+        self.assertEqual(app.resolve_model_variant("nano"), "nano")
+        self.assertEqual(app.resolve_model_variant("FULL"), "full")
+
+    def test_resolve_model_variant_rejects_unknown_value(self):
+        with self.assertRaises(ValueError):
+            app.resolve_model_variant("xl")
+
     def test_normalize_plate_text_accepts_compact_vn_plate(self):
         self.assertEqual(app.normalize_plate_text("51a12345"), "51A-12345")
         self.assertEqual(app.normalize_plate_text("29ld12345"), "29LD-12345")
@@ -65,6 +73,31 @@ class AlprHelperTests(unittest.TestCase):
         self.assertEqual(results[0]["plate"], "51A-12345")
         self.assertAlmostEqual(results[0]["confidence"], 0.88)
         self.assertEqual(len(results[0]["bbox"]), 4)
+
+    def test_read_plate_candidates_returns_fast_path_result_without_exhaustive_fallback(self):
+        crop = np.full((80, 220, 3), 255, dtype=np.uint8)
+        with patch("app.create_crop_variants", return_value=[crop, crop, crop, crop, crop]), \
+             patch("app.try_read_and_normalize_plate", side_effect=["51A-12345", None, None, None, None]) as mocked_read:
+            results = app.read_plate_candidates(object(), crop)
+
+        self.assertEqual(results, ["51A-12345"])
+        self.assertEqual(mocked_read.call_count, 5)
+
+    def test_detect_plate_candidates_encodes_crop_only_for_top_result(self):
+        frame = np.full((400, 600, 3), 255, dtype=np.uint8)
+        detector = DummyDetector(
+            [
+                [90, 95, 285, 185, 0.88, 0, "plate"],
+                [300, 100, 470, 180, 0.79, 0, "plate"],
+            ]
+        )
+
+        with patch("app.read_plate_candidates", side_effect=[["51A-12345"], ["30F-67890"]]):
+            results = app.detect_plate_candidates(frame, detector, object())
+
+        self.assertEqual(len(results), 2)
+        self.assertTrue(results[0]["crop_image"].startswith("data:image/jpeg;base64,"))
+        self.assertIsNone(results[1]["crop_image"])
 
 
 if __name__ == "__main__":

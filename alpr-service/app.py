@@ -40,7 +40,7 @@ torch.load = _patched_load
 async def lifespan(application: FastAPI):
     """Pre-load models at startup for faster first request."""
     try:
-        get_models()
+        get_models(DEFAULT_MODEL_VARIANT)
     except Exception as e:
         print(f"Warning: Could not pre-load models: {e}")
     yield
@@ -63,16 +63,52 @@ app.add_middleware(
 # Model loading (lazy singleton)
 # ---------------------------------------------------------------------------
 _models = {}
+MODEL_VARIANTS = {
+    "nano": {
+        "detect": "LP_detector_nano_61.pt",
+        "ocr": "LP_ocr_nano_62.pt",
+    },
+    "full": {
+        "detect": "LP_detector.pt",
+        "ocr": "LP_ocr.pt",
+    },
+}
+DEFAULT_MODEL_VARIANT = "nano"
 DETECTION_SIZE = 960
 FRAME_VARIANT_RATIOS = (1.0, 0.82, 0.66)
 MAX_DETECTIONS_PER_VARIANT = 6
 MIN_CROP_EDGE = 20
 VN_PLATE_COMPACT_RE = re.compile(r"^\d{2}[A-Z]{1,2}\d{4,5}$")
+FAST_OCR_ATTEMPTS = (
+    (0, None),
+    (1, None),
+    (0, (0, 0)),
+    (1, (1, 0)),
+    (2, None),
+)
+EXHAUSTIVE_DESKEW_ATTEMPTS = (
+    (0, 0),
+    (0, 1),
+    (1, 0),
+    (1, 1),
+)
 
 
-def get_models():
+def resolve_model_variant(model_variant: Optional[str]) -> str:
+    normalized = str(model_variant or DEFAULT_MODEL_VARIANT).strip().lower()
+    if normalized not in MODEL_VARIANTS:
+        allowed = ", ".join(sorted(MODEL_VARIANTS))
+        raise ValueError(f"Unsupported model variant '{model_variant}'. Use one of: {allowed}")
+    return normalized
+
+
+def get_models(model_variant: str = DEFAULT_MODEL_VARIANT):
     """Load YOLOv5 models once and cache."""
-    if "lp_detect" not in _models:
+    variant = resolve_model_variant(model_variant)
+    detect_key = f"{variant}_lp_detect"
+    ocr_key = f"{variant}_lp_ocr"
+
+    if detect_key not in _models:
         base_dir = os.path.dirname(os.path.abspath(__file__))
         yolov5_path = os.path.join(base_dir, "yolov5")
 
@@ -82,33 +118,34 @@ def get_models():
                 "Please run setup to download YOLOv5."
             )
 
-        detect_model_path = os.path.join(base_dir, "model", "LP_detector_nano_61.pt")
-        ocr_model_path = os.path.join(base_dir, "model", "LP_ocr_nano_62.pt")
+        variant_paths = MODEL_VARIANTS[variant]
+        detect_model_path = os.path.join(base_dir, "model", variant_paths["detect"])
+        ocr_model_path = os.path.join(base_dir, "model", variant_paths["ocr"])
 
-        print(f"Loading LP detection model from {detect_model_path} ...")
-        _models["lp_detect"] = torch.hub.load(
+        print(f"Loading {variant} LP detection model from {detect_model_path} ...")
+        _models[detect_key] = torch.hub.load(
             yolov5_path,
             "custom",
             path=detect_model_path,
             force_reload=False,
             source="local",
         )
-        _models["lp_detect"].conf = 0.20
-        _models["lp_detect"].iou = 0.45
-        _models["lp_detect"].agnostic = True
+        _models[detect_key].conf = 0.20
+        _models[detect_key].iou = 0.45
+        _models[detect_key].agnostic = True
 
-        print(f"Loading LP OCR model from {ocr_model_path} ...")
-        _models["lp_ocr"] = torch.hub.load(
+        print(f"Loading {variant} LP OCR model from {ocr_model_path} ...")
+        _models[ocr_key] = torch.hub.load(
             yolov5_path,
             "custom",
             path=ocr_model_path,
             force_reload=False,
             source="local",
         )
-        _models["lp_ocr"].conf = 0.60
-        print("Models loaded successfully!")
+        _models[ocr_key].conf = 0.60
+        print(f"{variant} models loaded successfully!")
 
-    return _models["lp_detect"], _models["lp_ocr"]
+    return _models[detect_key], _models[ocr_key]
 
 
 # ---------------------------------------------------------------------------
@@ -116,6 +153,8 @@ def get_models():
 # ---------------------------------------------------------------------------
 class DetectRequest(BaseModel):
     image: str  # base64-encoded image (JPEG/PNG)
+    model: str = DEFAULT_MODEL_VARIANT
+    include_crop_image: bool = True
 
 
 class PlateResult(BaseModel):
@@ -128,6 +167,7 @@ class PlateResult(BaseModel):
 class DetectResponse(BaseModel):
     plates: List[PlateResult]
     processing_time_ms: float
+    model: str
 
 
 def resize_if_needed(frame: np.ndarray, max_edge: int = 1600) -> np.ndarray:
@@ -205,6 +245,13 @@ def create_crop_variants(crop: np.ndarray):
     ]
 
 
+def try_read_and_normalize_plate(yolo_license_plate, variant_img: np.ndarray, deskew_options=None) -> Optional[str]:
+    if deskew_options is not None:
+        variant_img = utils_rotate.deskew(variant_img, deskew_options[0], deskew_options[1])
+    lp_text = helper.read_plate(yolo_license_plate, variant_img)
+    return normalize_plate_text(lp_text)
+
+
 def normalize_plate_text(raw_plate: str) -> Optional[str]:
     if not raw_plate:
         return None
@@ -279,30 +326,64 @@ def score_plate_candidate(normalized_plate: str, det_conf: float, crop_shape) ->
     return float(det_conf) + format_bonus + area_score * 0.1
 
 
+def encode_crop_image(crop_img: np.ndarray) -> Optional[str]:
+    if crop_img is None or crop_img.size == 0:
+        return None
+
+    success, buffer = cv2.imencode(".jpg", crop_img)
+    if not success:
+        return None
+
+    crop_b64 = base64.b64encode(buffer).decode("utf-8")
+    return f"data:image/jpeg;base64,{crop_b64}"
+
+
 def read_plate_candidates(yolo_license_plate, crop_img: np.ndarray):
     candidates = []
     seen = set()
+    crop_variants = create_crop_variants(crop_img)
 
-    for variant in create_crop_variants(crop_img):
-        for change_contrast in range(0, 2):
-            for center_threshold in range(0, 2):
-                deskewed = utils_rotate.deskew(variant, change_contrast, center_threshold)
-                lp_text = helper.read_plate(yolo_license_plate, deskewed)
-                normalized = normalize_plate_text(lp_text)
-                if normalized and normalized not in seen:
-                    seen.add(normalized)
-                    candidates.append(normalized)
+    # Fast path: try a handful of cheap OCR passes before falling back to the exhaustive sweep.
+    for variant_index, deskew_options in FAST_OCR_ATTEMPTS:
+        if variant_index >= len(crop_variants):
+            continue
+        normalized = try_read_and_normalize_plate(
+            yolo_license_plate,
+            crop_variants[variant_index],
+            deskew_options=deskew_options,
+        )
+        if normalized and normalized not in seen:
+            seen.add(normalized)
+            candidates.append(normalized)
+
+    if candidates:
+        return candidates
+
+    for variant in crop_variants:
+        for change_contrast, center_threshold in EXHAUSTIVE_DESKEW_ATTEMPTS:
+            normalized = try_read_and_normalize_plate(
+                yolo_license_plate,
+                variant,
+                deskew_options=(change_contrast, center_threshold),
+            )
+            if normalized and normalized not in seen:
+                seen.add(normalized)
+                candidates.append(normalized)
 
     return candidates
 
 
-def detect_plate_candidates(frame: np.ndarray, yolo_lp_detect, yolo_license_plate):
+def detect_plate_candidates(frame: np.ndarray, yolo_lp_detect, yolo_license_plate, include_crop_image: bool = True):
     frame_height, frame_width = frame.shape[:2]
     best_by_plate = {}
 
     for variant in generate_frame_variants(frame):
         plates_result = yolo_lp_detect(variant["frame"], size=DETECTION_SIZE)
-        list_plates = plates_result.pandas().xyxy[0].values.tolist()
+        list_plates = sorted(
+            plates_result.pandas().xyxy[0].values.tolist(),
+            key=lambda plate: float(plate[4]),
+            reverse=True,
+        )
 
         if not list_plates:
             continue
@@ -335,17 +416,18 @@ def detect_plate_candidates(frame: np.ndarray, yolo_lp_detect, yolo_license_plat
                 if existing and existing["score"] >= score:
                     continue
 
-                _, buffer = cv2.imencode(".jpg", crop_img)
-                crop_b64 = base64.b64encode(buffer).decode("utf-8")
                 best_by_plate[normalized_plate] = {
                     "plate": normalized_plate,
                     "confidence": det_conf,
                     "bbox": [original_x1, original_y1, original_x2, original_y2],
-                    "crop_image": f"data:image/jpeg;base64,{crop_b64}",
+                    "_crop_img": crop_img.copy(),
                     "score": score,
                 }
 
     ordered = sorted(best_by_plate.values(), key=lambda item: (item["score"], item["confidence"]), reverse=True)
+    for idx, item in enumerate(ordered):
+        crop_img = item.pop("_crop_img", None)
+        item["crop_image"] = encode_crop_image(crop_img) if include_crop_image and idx == 0 else None
     return ordered
 
 
@@ -365,9 +447,13 @@ async def detect_plate(req: DetectRequest):
     and cropped plate image.
     """
     start_time = time.time()
+    try:
+        model_variant = resolve_model_variant(req.model)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
     try:
-        yolo_lp_detect, yolo_license_plate = get_models()
+        yolo_lp_detect, yolo_license_plate = get_models(model_variant)
     except RuntimeError as e:
         raise HTTPException(status_code=503, detail=str(e))
 
@@ -388,7 +474,12 @@ async def detect_plate(req: DetectRequest):
         raise HTTPException(status_code=400, detail=f"Invalid image data: {str(e)}")
 
     frame = resize_if_needed(frame)
-    candidates = detect_plate_candidates(frame, yolo_lp_detect, yolo_license_plate)
+    candidates = detect_plate_candidates(
+        frame,
+        yolo_lp_detect,
+        yolo_license_plate,
+        include_crop_image=req.include_crop_image,
+    )
     results = [
         PlateResult(
             plate=item["plate"],
@@ -401,7 +492,11 @@ async def detect_plate(req: DetectRequest):
 
     processing_time = (time.time() - start_time) * 1000
 
-    return DetectResponse(plates=results, processing_time_ms=round(processing_time, 2))
+    return DetectResponse(
+        plates=results,
+        processing_time_ms=round(processing_time, 2),
+        model=model_variant,
+    )
 
 
 if __name__ == "__main__":
