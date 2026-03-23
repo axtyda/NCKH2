@@ -18,7 +18,7 @@ import {
   MenuItem
 } from '@mui/material';
 import { DataGrid } from '@mui/x-data-grid';
-import { Users, Plus, WarningCircle } from '@phosphor-icons/react';
+import { Users, Plus, WarningCircle, ArrowsCounterClockwise } from '@phosphor-icons/react';
 import {
   Edit as EditIcon,
   Delete as DeleteIcon,
@@ -329,7 +329,7 @@ export default function UserManagement() {
     {
       field: 'rfid_cards', headerName: 'Thẻ RFID', width: 250,
       renderCell: (params) => (
-        <Box>
+        <Box sx={{ display: 'flex', alignItems: 'center', height: '100%', flexWrap: 'wrap', gap: 0.5 }}>
           {params.value && params.value.map((card, index) => (
             <Chip key={index} label={card} size="small" sx={{ mr: 0.5 }} />
           ))}
@@ -345,7 +345,7 @@ export default function UserManagement() {
         const endDate = mp.end_date ? new Date(mp.end_date) : null;
         const isExpired = endDate && endDate < new Date();
         return (
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, height: '100%' }}>
             <Typography variant="body2" sx={{ fontWeight: 600 }}>
               {planObj?.name || 'Gói ẩn danh'}
             </Typography>
@@ -376,7 +376,7 @@ export default function UserManagement() {
     {
       field: 'actions', headerName: 'Hành động', width: 180,
       renderCell: (params) => (
-        <Box>
+        <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
           <IconButton size="small" onClick={() => handleOpenView('user', params.row)} title="Xem chi tiết" color="info">
             <VisibilityIcon />
           </IconButton>
@@ -411,13 +411,17 @@ export default function UserManagement() {
 
   const adminColumns = [
     {
-      field: 'profile_full_name', headerName: 'Họ và tên', width: 250,
+      field: 'profile_full_name', headerName: 'Họ và tên', width: 220,
       renderCell: (params) => params.row.profile?.full_name || ''
+    },
+    {
+      field: 'profile_email', headerName: 'Email', width: 250,
+      renderCell: (params) => params.row.profile?.email || ''
     },
     {
       field: 'actions', headerName: 'Hành động', width: 150,
       renderCell: (params) => (
-        <Box>
+        <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
           <IconButton size="small" onClick={() => handleOpenView('admin', params.row)} title="Xem chi tiết" color="info">
             <VisibilityIcon />
           </IconButton>
@@ -445,6 +449,12 @@ export default function UserManagement() {
     }
   };
 
+  const handleRefresh = () => {
+    fetchUsers();
+    if (adminUser?.super_admin) fetchAdmins();
+    setSnackbar({ open: true, message: 'Đã cập nhật dữ liệu mới nhất', severity: 'info' });
+  };
+
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
       {/* Header */}
@@ -456,6 +466,16 @@ export default function UserManagement() {
           </Typography>
         </Box>
         <Box sx={{ flex: 1 }} />
+        <IconButton
+          onClick={handleRefresh}
+          title="Làm mới dữ liệu"
+          sx={{
+            color: 'grey.600',
+            '&:hover': { color: 'primary.main', backgroundColor: 'primary.lighter' }
+          }}
+        >
+          <ArrowsCounterClockwise size={22} weight="bold" />
+        </IconButton>
         {tabValue === 0 && (
           <Button
             variant="contained"

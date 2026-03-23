@@ -127,7 +127,9 @@ export default function MembershipManagementPage() {
     {
       field: 'duration', headerName: 'Thời hạn', width: 130,
       renderCell: (params) => (
-        <Chip label={`${params.row.stat?.duration || 0} tháng`} size="small" color="primary" variant="outlined" />
+        <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
+          <Chip label={`${params.row.stat?.duration || 0} tháng`} size="small" color="primary" variant="outlined" />
+        </Box>
       )
     },
     {
@@ -136,16 +138,18 @@ export default function MembershipManagementPage() {
         const p = params.row.stat?.price;
         const num = parseDecimal(p);
         return (
-          <Typography variant="body2" fontWeight={600} color="success.main">
-            {num.toLocaleString('vi-VN')} ₫
-          </Typography>
+          <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
+            <Typography variant="body2" fontWeight={600} color="success.main">
+              {num.toLocaleString('vi-VN')} ₫
+            </Typography>
+          </Box>
         );
       }
     },
     {
       field: 'actions', headerName: 'Hành động', width: 130,
       renderCell: (params) => (
-        <Box>
+        <Box sx={{ display: 'flex', alignItems: 'center', height: '100%' }}>
           <IconButton size="small" onClick={() => handleEdit(params.row)} title="Chỉnh sửa">
             <EditIcon fontSize="small" />
           </IconButton>
