@@ -47,15 +47,36 @@ function StatCard({ icon: Icon, label, value, color, bgColor }) {
   );
 }
 
-export default function SessionPage() {
+export default function SessionPage({ selectedLotId = '', onSelectedLotChange }) {
   const [tab, setTab] = useState(0);
   const [lots, setLots] = useState([]);
-  const [selectedLot, setSelectedLot] = useState('');
+  const [localSelectedLot, setLocalSelectedLot] = useState(selectedLotId);
   const [stats, setStats] = useState({ ongoing: 0, entryToday: 0, exitToday: 0, warnings: 0 });
+  const selectedLot = onSelectedLotChange ? selectedLotId : localSelectedLot;
+  const setSelectedLot = useCallback((nextLotId) => {
+    if (onSelectedLotChange) {
+      onSelectedLotChange(nextLotId);
+      return;
+    }
+    setLocalSelectedLot(nextLotId);
+  }, [onSelectedLotChange]);
 
   useEffect(() => {
     loadLots();
   }, []);
+
+  useEffect(() => {
+    if (lots.length === 0) {
+      return;
+    }
+
+    const selectedLotExists = lots.some((lot) => lot.lot_id === selectedLot);
+    if (selectedLot && selectedLotExists) {
+      return;
+    }
+
+    setSelectedLot(lots[0].lot_id);
+  }, [lots, selectedLot, setSelectedLot]);
 
   const loadStats = useCallback(async () => {
     if (!selectedLot) {
@@ -104,19 +125,33 @@ export default function SessionPage() {
   }, [selectedLot]);
 
   useEffect(() => {
-    if (selectedLot || lots.length === 0) {
-      loadStats();
-      const interval = setInterval(loadStats, 30000);
-      return () => clearInterval(interval);
+    if (!selectedLot) {
+      setStats({ ongoing: 0, entryToday: 0, exitToday: 0, warnings: 0 });
+      return;
     }
-  }, [loadStats, selectedLot, lots.length]);
+
+    loadStats();
+    const interval = setInterval(loadStats, 30000);
+    const handleSessionCreated = (event) => {
+      const createdLotId = event.detail?.lotId;
+      if (createdLotId && createdLotId !== selectedLot) {
+        setSelectedLot(createdLotId);
+        return;
+      }
+      loadStats();
+    };
+    window.addEventListener('session-created', handleSessionCreated);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('session-created', handleSessionCreated);
+    };
+  }, [loadStats, selectedLot, setSelectedLot]);
 
   async function loadLots() {
     try {
       const res = await getAllLots({ limit: 50, status: 'active' });
       const list = res.data || [];
       setLots(list);
-      if (list.length > 0) setSelectedLot(list[0].lot_id);
     } catch (err) {
       console.error('Failed to load lots:', err);
     }

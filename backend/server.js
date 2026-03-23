@@ -15,6 +15,8 @@ const { errorHandler } = require("./middleware/errorHandler");
 const sessionRateLimiter = require("./middleware/rateLimitSession");
 
 const app = express();
+const sessionPayloadParser = express.json({ limit: "20mb" });
+const sessionFormParser = express.urlencoded({ extended: true, limit: "20mb" });
 
 async function bootstrap() {
   await connectDB();
@@ -49,6 +51,7 @@ app.use(
     allowedHeaders: ["Content-Type", "Authorization"],
   })
 );
+app.use("/api/sessions", sessionPayloadParser, sessionFormParser);
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
@@ -118,7 +121,7 @@ mqttService.setIo(io);
 bootstrap()
   .then(() => {
     mqttService.connect();
-    const PORT = configService.get('port');
+    const PORT = configService.get('port') || 3000;
     server.listen(PORT, () => {
       console.log(`Server running at http://localhost:${PORT}`);
     });

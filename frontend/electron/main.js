@@ -1,18 +1,15 @@
 const electron = require('electron');
-
-
 const app = electron.app;
 const BrowserWindow = electron.BrowserWindow;
 const ipcMain = electron.ipcMain;
-
-
 const path = require('path');
 
-function createWindow() {
+const isDev = process.env.NODE_ENV === 'development' || !app.isPackaged;
 
+function createWindow() {
   const mainWindow = new BrowserWindow({
-    width: 900,
-    height: 700,
+    width: 1200,
+    height: 800,
     frame: false,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -35,10 +32,24 @@ function createWindow() {
   ipcMain.handle('window:isMaximized', () => mainWindow.isMaximized());
 
   // Load the app
-  mainWindow.loadURL('http://localhost:5173');
-  
-  // Open DevTools in development
-  mainWindow.webContents.openDevTools();
+  if (isDev) {
+    mainWindow.loadURL('http://localhost:5173');
+    // Open DevTools in development
+    mainWindow.webContents.openDevTools();
+  } else {
+    mainWindow.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
+  }
+
+  // Handle media permissions (Camera/Microphone) - Essential for AI Camera
+  const { session } = require('electron');
+  session.defaultSession.setPermissionRequestHandler((webContents, permission, callback) => {
+    const allowedPermissions = ['media'];
+    if (allowedPermissions.includes(permission)) {
+      callback(true); // Grant permission
+    } else {
+      callback(false); // Deny other permissions
+    }
+  });
 
   return mainWindow;
 }
@@ -47,8 +58,19 @@ if (app && app.whenReady) {
   app.whenReady().then(createWindow);
 } else {
   console.error('app.whenReady not available!');
-  // Try alternative
   if (app && app.on) {
     app.on('ready', createWindow);
   }
 }
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') {
+    app.quit();
+  }
+});
+
+app.on('activate', () => {
+  if (BrowserWindow.getAllWindows().length === 0) {
+    createWindow();
+  }
+});

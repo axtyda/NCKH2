@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-// Auth temporarily removed
+const { authenticate } = require('../middleware/auth');
 const {
   getAllSessions,
   getSessionBySessionId,
@@ -21,6 +21,8 @@ const {
   updatePlate,
   getStaleUnpaid
 } = require('../controllers/SessionController');
+
+router.use(authenticate);
 
 router.get('/', getAllSessions);
 router.get('/lookup-by-plate', lookupByPlate);

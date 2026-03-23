@@ -9,7 +9,7 @@ import {
   Box,
   Tooltip,
 } from '@mui/material';
-import { House, MapTrifold, IdentificationCard, WifiHigh, Car, ClipboardText, Users, CreditCard } from '@phosphor-icons/react';
+import { House, Warehouse, MapTrifold, IdentificationCard, WifiHigh, Car, ClipboardText, Users, CreditCard, DoorOpen } from '@phosphor-icons/react';
 
 const DRAWER_WIDTH = 240;
 const DRAWER_COLLAPSED_WIDTH = 56;
@@ -18,10 +18,12 @@ const menuItems = [
   { key: 'home', label: 'Trang chủ', icon: House },
   { key: 'users', label: 'Quản lý người dùng', icon: Users },
   { key: 'memberships', label: 'Quản lý gói thành viên', icon: CreditCard },
+  { key: 'lots', label: 'Quản lý bãi giữ xe', icon: Warehouse },
   { key: 'zones', label: 'Quản lý khu vực đỗ xe', icon: MapTrifold },
   { key: 'cards', label: 'Quản lý thẻ RFID', icon: IdentificationCard },
   { key: 'devices', label: 'Quản lý thiết bị IoT', icon: WifiHigh },
   { key: 'sessions', label: 'Quản lý phiên đỗ xe', icon: Car },
+  { key: 'gate-control', label: 'Cổng ra/vào', icon: DoorOpen },
   { key: 'auditlog', label: 'Nhật ký hệ thống', icon: ClipboardText },
 ];
 

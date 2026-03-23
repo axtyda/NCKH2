@@ -13,6 +13,28 @@ async function handleResponse(res) {
   return data;
 }
 
+async function fetchWithTimeout(url, options = {}, { timeoutMs = 0, timeoutMessage } = {}) {
+  if (!timeoutMs || typeof AbortController === 'undefined') {
+    return fetch(url, options);
+  }
+
+  const controller = new AbortController();
+  const timeoutId = globalThis.setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } catch (error) {
+    if (error?.name === 'AbortError') {
+      const timeoutError = new Error(timeoutMessage || 'Request timed out');
+      timeoutError.name = 'TimeoutError';
+      throw timeoutError;
+    }
+    throw error;
+  } finally {
+    globalThis.clearTimeout(timeoutId);
+  }
+}
+
 /** GET /api/sessions — list sessions with filters */
 export async function getAllSessions(params = {}) {
   const query = new URLSearchParams();
@@ -43,12 +65,15 @@ export async function lookupByRfid(rfid, lotId) {
 }
 
 /** POST /api/sessions/entry — unified entry (auto detect guest/member) */
-export async function unifiedEntry(data) {
-  const res = await fetch(`${API_BASE}/api/sessions/entry`, {
+export async function unifiedEntry(data, options = {}) {
+  const res = await fetchWithTimeout(`${API_BASE}/api/sessions/entry`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     credentials: 'include',
     body: JSON.stringify(data),
+  }, {
+    timeoutMs: options.timeoutMs || 0,
+    timeoutMessage: options.timeoutMessage || 'Session creation timed out',
   });
   return handleResponse(res);
 }

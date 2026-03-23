@@ -12,10 +12,13 @@ import AuditLogPage from './pages/admin/auditlog/AuditLogPage';
 import UserManagement from './pages/admin/user-management/UserManagement';
 import Dashboard from './pages/admin/dashboard/Dashboard';
 import MembershipManagementPage from './pages/admin/memberships/MembershipManagementPage';
+import LotManagementPage from './pages/admin/lots/LotManagementPage';
+import GateControlPage from './pages/GateControlPage';
 import logoSvg from './assets/Logo_Dai_hoc_Can_Tho.svg';
 import { Box } from '@mui/material';
 
 const apiBaseUrl = import.meta.env.VITE_API_URL || 'http://localhost:3000';
+const SELECTED_LOT_STORAGE_KEY = 'parking.selectedLotId';
 
 function App() {
   const [health, setHealth] = useState({ status: null, error: null });
@@ -23,6 +26,21 @@ function App() {
   const [currentPage, setCurrentPage] = useState('home');
   const [menuExpanded, setMenuExpanded] = useState(true);
   const [authReady, setAuthReady] = useState(false);
+  const [selectedLotId, setSelectedLotId] = useState(() => {
+    if (typeof window === 'undefined') {
+      return '';
+    }
+    return window.localStorage.getItem(SELECTED_LOT_STORAGE_KEY) || '';
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (selectedLotId) {
+      window.localStorage.setItem(SELECTED_LOT_STORAGE_KEY, selectedLotId);
+    } else {
+      window.localStorage.removeItem(SELECTED_LOT_STORAGE_KEY);
+    }
+  }, [selectedLotId]);
 
   // Auto-login to backend for development using seedAdmin credentials
   useEffect(() => {
@@ -81,6 +99,8 @@ function App() {
         return <CheckboxDemo onBack={() => setCurrentPage('home')} />;
       case 'radio':
         return <RadioDemo onBack={() => setCurrentPage('home')} />;
+      case 'lots':
+        return <LotManagementPage />;
       case 'zones':
         return <ZoneManagementPage />;
       case 'cards':
@@ -88,13 +108,25 @@ function App() {
       case 'devices':
         return <DeviceManagementPage />;
       case 'sessions':
-        return <SessionPage />;
+        return (
+          <SessionPage
+            selectedLotId={selectedLotId}
+            onSelectedLotChange={setSelectedLotId}
+          />
+        );
       case 'auditlog':
         return <AuditLogPage />;
       case 'memberships':
         return <MembershipManagementPage />;
       case 'users':
         return <UserManagement />;
+      case 'gate-control':
+        return (
+          <GateControlPage
+            selectedLotId={selectedLotId}
+            onSelectedLotChange={setSelectedLotId}
+          />
+        );
       case 'home':
       default:
         return <Dashboard />;
