@@ -350,7 +350,6 @@ const createSession = async (req, res, next) => {
 // Get All Sessions
 const getAllSessions = async (req, res, next) => {
   try {
-    const startedAt = Date.now();
     logger.info('Get all sessions', { requestId: req.id, method: req.method, path: req.originalUrl });
     const {
       status,
@@ -411,7 +410,6 @@ const getAllSessions = async (req, res, next) => {
 // Get Session By Session ID
 const getSessionBySessionId = async (req, res, next) => {
   try {
-    const startedAt = Date.now();
     const { session_id } = req.params;
     const sidErr = validateSessionId(session_id);
     if (sidErr) return res.status(400).json({ message: sidErr });
@@ -680,6 +678,10 @@ const unifiedEntry = async (req, res, next) => {
     const user = await SessionService.resolveUserFromRfid(RFID);
     const membershipActive = SessionService.isMembershipActive(user);
 
+    // BUG-04 fix: Check for existing ongoing session before creating a new one
+    const existingSession = await Session.findOne({ user_id: user.user_id, lot_id: lot.lot_id, status: 'ongoing' });
+    if (existingSession) return res.status(409).json({ message: 'User already has an active session in this lot', data: { existing_session_id: existingSession.session_id } });
+
     const lotAfter = await incrementLotOngoingCountIfUnderCapacity(lot_id);
     if (!lotAfter) return res.status(409).json({ message: 'Lot is full' });
 
@@ -691,7 +693,9 @@ const unifiedEntry = async (req, res, next) => {
     });
 
     await session.save();
-    mqttService.publish(`gates/${gate_id}/control`, { command: 'open_gate', params: { duration_ms: 3000 } });
+    // BUG-09 fix: Use config value instead of hardcoded 3000ms
+    const durationMs = configService.get('gate_open_duration_ms');
+    mqttService.publish(`gates/${gate_id}/control`, { command: 'open_gate', params: { duration_ms: durationMs } });
 
     return res.status(201).json({ message: 'Entry successful', data: session, user_type: user.user_id === configService.get('default_guest_user_id') ? 'guest' : 'member' });
   } catch (error) { next(error); }
@@ -832,8 +836,13 @@ const estimateBill = async (req, res, next) => {
 const updatePlate = async (req, res, next) => {
   try {
     const { session_id } = req.params;
-    const { license_plate } = req.body;
+    const { license_plate } = req.body || {};
+    // BUG-03 fix: Validate license_plate before calling toUpperCase()
+    if (!license_plate || typeof license_plate !== 'string') {
+      return res.status(400).json({ message: 'license_plate is required' });
+    }
     const session = await Session.findOneAndUpdate({ session_id }, { license_plate: license_plate.toUpperCase() }, { new: true });
+    if (!session) return res.status(404).json({ message: 'Session not found' });
     return res.status(200).json({ data: session });
   } catch (error) { next(error); }
 };
