@@ -36,7 +36,7 @@ function isMembershipActive(user, now = new Date()) {
 async function resolveUserFromRfid(rfid, options = {}) {
   if (options.user_id) {
     const user = await User.findOne({ user_id: options.user_id });
-    if (!user) throw new ApiError(404, 'User not found');
+    if (!user) throw new ApiError(404, 'Không tìm thấy người dùng');
     return user;
   }
 
@@ -44,17 +44,17 @@ async function resolveUserFromRfid(rfid, options = {}) {
   if (gc) {
     const guestUserId = configService.get('default_guest_user_id');
     if (!guestUserId) {
-      throw new ApiError(400, 'Guest card used but DEFAULT_GUEST_USER_ID is not configured');
+      throw new ApiError(400, 'Lỗi hệ thống: Chưa cấu hình DEFAULT_GUEST_USER_ID');
     }
     const user = await User.findOne({ user_id: guestUserId });
-    if (!user) throw new ApiError(500, 'Configured DEFAULT_GUEST_USER_ID not found');
+    if (!user) throw new ApiError(500, 'Lỗi hệ thống: Không tìm thấy tài khoản khách mặc định');
     return user;
   }
 
   const user = await User.findOne({ rfid_cards: rfid });
-  if (!user) throw new ApiError(400, 'Unknown RFID card');
+  if (!user) throw new ApiError(400, 'Thẻ chưa được đăng ký trên hệ thống');
   if (!isMembershipActive(user)) {
-    throw new ApiError(400, 'RFID belongs to a non-active member; use GuestCard instead');
+    throw new ApiError(400, 'Thẻ thành viên đã hết hạn hoặc không hoạt động. Vui lòng sử dụng thẻ khách.');
   }
   return user;
 }

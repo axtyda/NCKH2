@@ -60,7 +60,11 @@ export default function ExitPanel({ lotId }) {
         setBill({ amount: 0, covered_by_membership: true });
       }
     } catch (err) {
-      showToast(`Lỗi tra cứu: ${err.message}`, 'error');
+      if (err.status === 404) {
+        showToast('Không tìm thấy phiên đỗ xe cho thẻ này', 'warning');
+      } else {
+        showToast(`Lỗi tra cứu: ${err.message}`, 'error');
+      }
     } finally {
       setScanning(false);
     }

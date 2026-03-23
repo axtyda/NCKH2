@@ -42,7 +42,14 @@ export default function EntryPanel({ lotId }) {
         });
       }
     } catch (err) {
-      showToast(`Lỗi tra cứu: ${err.message}`, 'error');
+      if (err.status === 404) {
+        setLookupResult({
+          type: 'ready',
+          rfid: rfid.trim(),
+        });
+      } else {
+        showToast(`Lỗi tra cứu: ${err.message}`, 'error');
+      }
     } finally {
       setScanning(false);
     }

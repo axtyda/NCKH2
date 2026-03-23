@@ -523,7 +523,8 @@ const guestEntry = async (req, res, next) => {
 
 const unifiedEntry = async (req, res, next) => {
   try {
-    const { lot_id, rfid: RFID, license_plate, gate_id, device_id, media = {} } = req.body || {};
+    const { lot_id, license_plate, gate_id, device_id, media = {} } = req.body || {};
+    const RFID = req.body.RFID || req.body.rfid;
     const lot = await Lot.findOne({ lot_id });
     if (!lot) return res.status(404).json({ message: 'Lot not found' });
 

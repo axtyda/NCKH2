@@ -460,8 +460,12 @@ export default function GateControlPage({ selectedLotId: controlledLotId = '', o
         return;
       }
     } catch (err) {
-      showSnackbar(`Lỗi kiểm tra thẻ: ${err.message}`, 'error');
-      return;
+      if (err.status === 404) {
+        // Active session not found (good for entry)
+      } else {
+        showSnackbar(`Lỗi kiểm tra thẻ: ${err.message}`, 'error');
+        return;
+      }
     }
     setRfidScanned(true);
     setWorkflowTriggered(false);
@@ -502,7 +506,12 @@ export default function GateControlPage({ selectedLotId: controlledLotId = '', o
         setRfidScanned(true);
         setWorkflowTriggered(false);
       } catch (err) {
-        showSnackbar(`Lỗi kiểm tra thẻ: ${err.message}`, 'error');
+        if (err.status === 404) {
+          setRfidScanned(true);
+          setWorkflowTriggered(false);
+        } else {
+          showSnackbar(`Lỗi kiểm tra thẻ: ${err.message}`, 'error');
+        }
       }
     }, 150);
 
