@@ -245,6 +245,10 @@ export default function GateControlPage({ selectedLotId: controlledLotId = '', o
     }
   }, []);
 
+  useEffect(() => {
+    startCamera();
+  }, [startCamera]);
+
   const stopCamera = useCallback(() => {
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((track) => track.stop());
@@ -721,20 +725,17 @@ export default function GateControlPage({ selectedLotId: controlledLotId = '', o
         </Stack>
       </Box>
 
-      <Grid container spacing={3}>
-        <Grid item xs={12} md={7}>
-          <Paper sx={{ p: 2, mb: 3, borderRadius: 2 }}>
+      <Grid container spacing={2} alignItems="stretch">
+        {/* Row 1: Camera (left) | RFID + Lot/Gate (right, stacked) */}
+        <Grid item xs={12} md={6}>
+          <Paper sx={{ p: 1.5, borderRadius: 2, height: '100%', display: 'flex', flexDirection: 'column' }}>
             <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2 }}>
               <Typography variant="subtitle1" fontWeight={600}>
                 <Camera size={20} style={{ verticalAlign: 'middle', marginRight: 8 }} />
                 Camera truc tiep
               </Typography>
               <Stack direction="row" spacing={1}>
-                {!cameraActive ? (
-                  <Button variant="contained" size="small" onClick={startCamera} startIcon={<Camera size={16} />}>
-                    Bat Camera
-                  </Button>
-                ) : (
+                {cameraActive && (
                   <>
                     <Button
                       variant="outlined"
@@ -759,6 +760,11 @@ export default function GateControlPage({ selectedLotId: controlledLotId = '', o
                       Tat Camera
                     </Button>
                   </>
+                )}
+                {!cameraActive && !cameraError && (
+                  <Button variant="outlined" size="small" onClick={startCamera}>
+                    Thu lai Camera
+                  </Button>
                 )}
               </Stack>
             </Box>
@@ -840,188 +846,24 @@ export default function GateControlPage({ selectedLotId: controlledLotId = '', o
             <Alert
               severity={detectedPlate ? 'success' : recognitionPaused ? 'warning' : 'info'}
               variant="outlined"
-              sx={{ mt: 2 }}
+              sx={{ 
+                mt: 'auto', 
+                minHeight: 60, 
+                display: 'flex', 
+                alignItems: 'center' 
+              }}
             >
-              {recognitionStatus}
+              {recognitionStatus || 'Duy tri camera de nhan dien bien so'}
             </Alert>
-          </Paper>
-
-          <Paper sx={{ p: 2, mb: 3, borderRadius: 2 }}>
-            <Typography variant="subtitle1" fontWeight={600} sx={{ mb: 2 }}>
-              <CarSimple size={20} style={{ verticalAlign: 'middle', marginRight: 8 }} />
-              Bien so nhan dien
-            </Typography>
-
-            {detectedPlate ? (
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-                {plateCropImage && (
-                  <Card sx={{ width: 160, height: 80, flexShrink: 0 }}>
-                    <CardMedia
-                      component="img"
-                      image={plateCropImage}
-                      alt="Bien so"
-                      sx={{ width: '100%', height: '100%', objectFit: 'contain' }}
-                    />
-                  </Card>
-                )}
-                <Box>
-                  <Typography
-                    variant="h4"
-                    fontWeight={800}
-                    sx={{
-                      fontFamily: 'monospace',
-                      letterSpacing: 2,
-                      backgroundColor: '#fffde7',
-                      border: '2px solid #f9a825',
-                      borderRadius: 1,
-                      px: 2,
-                      py: 0.5,
-                      display: 'inline-block',
-                    }}
-                  >
-                    {detectedPlate}
-                  </Typography>
-                  {plateCandidates.filter((plate) => plate !== detectedPlate).length > 0 && (
-                    <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-                      Goi y khac: {plateCandidates.filter((plate) => plate !== detectedPlate).join(', ')}
-                    </Typography>
-                  )}
-                </Box>
-                <IconButton
-                  size="small"
-                  color="error"
-                  onClick={resetDetection}
-                  disabled={captureInProgress || creating || !!createdSessionId}
-                >
-                  <Trash size={18} />
-                </IconButton>
-              </Box>
-            ) : (
-              <Alert severity="info" variant="outlined">
-                Camera dang tu dong nhan dien va doi vote xac nhan qua nhieu frame. Neu ket qua nano sai, bam xoa de chuyen sang model full.
-              </Alert>
-            )}
-          </Paper>
-
-          <Paper sx={{ p: 2, borderRadius: 2 }}>
-            <Typography variant="subtitle1" fontWeight={600} sx={{ mb: 2 }}>
-              <Camera size={20} style={{ verticalAlign: 'middle', marginRight: 8 }} />
-              Anh da chup ({capturedPhotos.length}/{PHOTO_COUNT})
-            </Typography>
-
-            <Stack direction="row" spacing={1} sx={{ mt: 1 }}>
-              {Array.from({ length: PHOTO_COUNT }, (_, idx) => (
-                <Box
-                  key={idx}
-                  sx={{
-                    flex: 1,
-                    aspectRatio: '4 / 3',
-                    position: 'relative',
-                    backgroundColor: '#f5f5f5',
-                    borderRadius: 1,
-                    border: capturedPhotos[idx] ? '2px solid #4caf50' : '2px dashed #ccc',
-                    overflow: 'hidden',
-                  }}
-                >
-                  {capturedPhotos[idx] ? (
-                    <img
-                      src={capturedPhotos[idx]}
-                      alt={`Anh ${idx + 1}`}
-                      style={{
-                        position: 'absolute',
-                        top: 0,
-                        left: 0,
-                        width: '100%',
-                        height: '100%',
-                        objectFit: 'cover',
-                      }}
-                    />
-                  ) : (
-                    <Box
-                      sx={{
-                        position: 'absolute',
-                        top: 0,
-                        left: 0,
-                        right: 0,
-                        bottom: 0,
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                      }}
-                    >
-                      <Typography variant="caption" color="text.disabled">
-                        Anh {idx + 1}
-                      </Typography>
-                    </Box>
-                  )}
-                </Box>
-              ))}
-            </Stack>
           </Paper>
         </Grid>
 
-        <Grid item xs={12} md={5}>
-          <Paper sx={{ p: 2, mb: 3, borderRadius: 2 }}>
-            <Typography variant="subtitle1" fontWeight={600} sx={{ mb: 2 }}>
-              Chon bai xe va cong
-            </Typography>
-            <TextField
-              select
-              fullWidth
-              size="small"
-              label="Bai xe"
-              value={selectedLotId}
-              onChange={(event) => setSelectedLotId(event.target.value)}
-              SelectProps={{ native: true }}
-              sx={{ mb: 2 }}
-            >
-              <option value="">-- Chon bai xe --</option>
-              {lots.map((lot) => (
-                <option key={lot.lot_id} value={lot.lot_id}>
-                  {lot.lotName || lot.lot_id}
-                </option>
-              ))}
-            </TextField>
-            <Autocomplete
-              fullWidth
-              size="small"
-              freeSolo
-              options={entryGates.map(gate => gate.gateName || (gate.gateID ? String(gate.gateID) : ''))}
-              value={selectedGateId}
-              onInputChange={(event, newValue) => {
-                setSelectedGateId(newValue || '');
-              }}
-              onChange={(event, newValue) => {
-                setSelectedGateId(newValue || '');
-              }}
-              disabled={!selectedLotId || captureInProgress || creating}
-              renderInput={(params) => (
-                <TextField
-                  {...params}
-                  label="Cong vao"
-                  helperText={
-                    !selectedLotId
-                      ? 'Chon bai xe truoc khi chon cong'
-                      : entryGates.length === 0
-                      ? 'Bai xe nay chua co cong. Nhap ma thu cong de tiep tuc'
-                      : 'Chon hoac nhap ma cong thuoc bai xe dang thao tac'
-                  }
-                />
-              )}
-              sx={{ mb: 2 }}
-            />
-            {selectedLotId && entryGates.length === 0 && (
-              <Alert severity="info" variant="outlined" sx={{ mt: 2 }}>
-                Bai xe dang chon chua duoc cau hinh cong vao. Ban co the nhap ma thu cong.
-              </Alert>
-            )}
-          </Paper>
-
-          <Paper sx={{ p: 2, mb: 3, borderRadius: 2 }}>
-            <Typography variant="subtitle1" fontWeight={600} sx={{ mb: 2 }}>
-              <IdentificationCard size={20} style={{ verticalAlign: 'middle', marginRight: 8 }} />
-              Quet the RFID
-            </Typography>
+        <Grid item xs={12} md={6} sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <Paper sx={{ p: 1.5, borderRadius: 2, flex: 1, display: 'flex', flexDirection: 'column' }}>
+                <Typography variant="subtitle1" fontWeight={600} sx={{ mb: 2 }}>
+                  <IdentificationCard size={20} style={{ verticalAlign: 'middle', marginRight: 8 }} />
+                  Quet the RFID
+                </Typography>
 
             <TextField
               fullWidth
@@ -1082,7 +924,12 @@ export default function GateControlPage({ selectedLotId: controlledLotId = '', o
 
             <Alert
               severity={rfidScanned ? 'success' : rfidInput.trim() ? 'info' : 'warning'}
-              sx={{ mt: 2 }}
+              sx={{ 
+                mt: 'auto', 
+                minHeight: 60, 
+                display: 'flex', 
+                alignItems: 'center' 
+              }}
             >
               {rfidScanned ? (
                 <span>
@@ -1096,7 +943,181 @@ export default function GateControlPage({ selectedLotId: controlledLotId = '', o
             </Alert>
           </Paper>
 
-          <Paper sx={{ p: 2, mb: 3, borderRadius: 2, backgroundColor: '#f8f9fa' }}>
+          <Paper sx={{ p: 1.5, borderRadius: 2, flex: 1, display: 'flex', flexDirection: 'column' }}>
+                <Typography variant="subtitle1" fontWeight={600} sx={{ mb: 2 }}>
+                  Chon bai xe va cong
+                </Typography>
+            <TextField
+              select
+              fullWidth
+              size="small"
+              label="Bai xe"
+              value={selectedLotId}
+              onChange={(event) => setSelectedLotId(event.target.value)}
+              SelectProps={{ native: true }}
+              sx={{ mb: 2 }}
+            >
+              <option value="">-- Chon bai xe --</option>
+              {lots.map((lot) => (
+                <option key={lot.lot_id} value={lot.lot_id}>
+                  {lot.lotName || lot.lot_id}
+                </option>
+              ))}
+            </TextField>
+            <Autocomplete
+              fullWidth
+              size="small"
+              freeSolo
+              options={entryGates.map(gate => gate.gateName || (gate.gateID ? String(gate.gateID) : ''))}
+              value={selectedGateId}
+              onInputChange={(event, newValue) => {
+                setSelectedGateId(newValue || '');
+              }}
+              onChange={(event, newValue) => {
+                setSelectedGateId(newValue || '');
+              }}
+              disabled={!selectedLotId || captureInProgress || creating}
+              renderInput={(params) => (
+                <TextField
+                  {...params}
+                  label="Cong vao"
+                  helperText={
+                    !selectedLotId
+                      ? 'Chon bai xe truoc khi chon cong'
+                      : entryGates.length === 0
+                      ? 'Bai xe nay chua co cong. Nhap ma thu cong de tiep tuc'
+                      : 'Chon hoac nhap ma cong thuoc bai xe dang thao tac'
+                  }
+                />
+              )}
+              sx={{ mb: 2 }}
+            />
+            {selectedLotId && entryGates.length === 0 && (
+              <Alert severity="info" variant="outlined" sx={{ mt: 2 }}>
+                Bai xe dang chon chua duoc cau hinh cong vao. Ban co the nhap ma thu cong.
+              </Alert>
+            )}
+          </Paper>
+        </Grid>
+
+        {/* Row 2: Plate detection + Photos (left) | Status + Alerts + Reset (right) */}
+        <Grid item xs={12} md={6} sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <Paper sx={{ p: 1.5, borderRadius: 2 }}>
+            <Typography variant="subtitle1" fontWeight={600} sx={{ mb: 2 }}>
+              <CarSimple size={20} style={{ verticalAlign: 'middle', marginRight: 8 }} />
+              Bien so nhan dien
+            </Typography>
+
+            {detectedPlate ? (
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+                {plateCropImage && (
+                  <Card sx={{ width: 160, height: 80, flexShrink: 0 }}>
+                    <CardMedia
+                      component="img"
+                      image={plateCropImage}
+                      alt="Bien so"
+                      sx={{ width: '100%', height: '100%', objectFit: 'contain' }}
+                    />
+                  </Card>
+                )}
+                <Box>
+                  <Typography
+                    variant="h4"
+                    fontWeight={800}
+                    sx={{
+                      fontFamily: 'monospace',
+                      letterSpacing: 2,
+                      backgroundColor: '#fffde7',
+                      border: '2px solid #f9a825',
+                      borderRadius: 1,
+                      px: 2,
+                      py: 0.5,
+                      display: 'inline-block',
+                    }}
+                  >
+                    {detectedPlate}
+                  </Typography>
+                  {plateCandidates.filter((plate) => plate !== detectedPlate).length > 0 && (
+                    <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+                      Goi y khac: {plateCandidates.filter((plate) => plate !== detectedPlate).join(', ')}
+                    </Typography>
+                  )}
+                </Box>
+                <IconButton
+                  size="small"
+                  color="error"
+                  onClick={resetDetection}
+                  disabled={captureInProgress || creating || !!createdSessionId}
+                >
+                  <Trash size={18} />
+                </IconButton>
+              </Box>
+            ) : (
+              <Alert severity="info" variant="outlined">
+                Camera dang tu dong nhan dien va doi vote xac nhan qua nhieu frame. Neu ket qua nano sai, bam xoa de chuyen sang model full.
+              </Alert>
+            )}
+          </Paper>
+
+          <Paper sx={{ p: 1.5, borderRadius: 2 }}>
+            <Typography variant="subtitle1" fontWeight={600} sx={{ mb: 2 }}>
+              <Camera size={20} style={{ verticalAlign: 'middle', marginRight: 8 }} />
+              Anh da chup ({capturedPhotos.length}/{PHOTO_COUNT})
+            </Typography>
+
+            <Stack direction="row" spacing={1} sx={{ mt: 1 }}>
+              {Array.from({ length: PHOTO_COUNT }, (_, idx) => (
+                <Box
+                  key={idx}
+                  sx={{
+                    flex: 1,
+                    aspectRatio: '4 / 3',
+                    position: 'relative',
+                    backgroundColor: '#f5f5f5',
+                    borderRadius: 1,
+                    border: capturedPhotos[idx] ? '2px solid #4caf50' : '2px dashed #ccc',
+                    overflow: 'hidden',
+                  }}
+                >
+                  {capturedPhotos[idx] ? (
+                    <img
+                      src={capturedPhotos[idx]}
+                      alt={`Anh ${idx + 1}`}
+                      style={{
+                        position: 'absolute',
+                        top: 0,
+                        left: 0,
+                        width: '100%',
+                        height: '100%',
+                        objectFit: 'cover',
+                      }}
+                    />
+                  ) : (
+                    <Box
+                      sx={{
+                        position: 'absolute',
+                        top: 0,
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      <Typography variant="caption" color="text.disabled">
+                        Anh {idx + 1}
+                      </Typography>
+                    </Box>
+                  )}
+                </Box>
+              ))}
+            </Stack>
+          </Paper>
+        </Grid>
+
+        <Grid item xs={12} md={6}>
+          <Paper sx={{ p: 1.5, mb: 2, borderRadius: 2, backgroundColor: '#f8f9fa' }}>
             <Typography variant="subtitle1" fontWeight={600} sx={{ mb: 2 }}>
               Trang thai
             </Typography>
@@ -1124,7 +1145,7 @@ export default function GateControlPage({ selectedLotId: controlledLotId = '', o
             </Stack>
           </Paper>
 
-          <Box sx={{ minHeight: 70, mb: 1 }}>
+          <Box sx={{ minHeight: 56, mb: 1 }}>
             {createdSessionId ? (
               <Alert severity="success">
                 Session da tao thanh cong: <strong>{createdSessionId}</strong>
