@@ -19,7 +19,8 @@ export default function RootLayout() {
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="settings" />
           <Stack.Screen name="membership" />
-          <Stack.Screen name="parking" />
+          <Stack.Screen name="parking/[id]" options={{ headerShown: false }} />
+          <Stack.Screen name="parking/[id]/zone/[zoneId]" options={{ headerShown: false }} />
           <Stack.Screen name="modal" options={{ presentation: 'modal' }} />
         </Stack>
         <StatusBar style="auto" />
