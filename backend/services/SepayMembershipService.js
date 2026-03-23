@@ -1,9 +1,15 @@
+const crypto = require("crypto");
 const Payment = require("../models/Payment");
 const Wallet = require("../models/Wallet");
 const WalletPaymentMethod = require("../models/WalletPaymentMethod");
 const Membership = require("../models/Membership");
 const SepayAdapter = require("./payments/SepayAdapter");
 const configService = require("../services/configService");
+const { appendUrlQueryParam } = require("../lib/appendUrlQueryParam");
+const {
+  isAllowedMobileDeepLinkBase,
+  normalizeMobileDeepLinkBase,
+} = require("../lib/safeMobileDeepLinkBase");
 const { GATEWAY_METHODS } = require("./payments/paymentServiceInterface");
 
 /**
@@ -33,6 +39,7 @@ const { GATEWAY_METHODS } = require("./payments/paymentServiceInterface");
  * @param {boolean} [params.savePaymentMethod]
  * @param {string} [params.returnUrl]
  * @param {string} [params.notifyUrl]
+ * @param {string} [params.mobileDeepLinkBase] - Client linking prefix for /sepay/result (Expo dev URL)
  * @returns {Promise<{ payment: import("mongoose").Document, payment_url: string }>}
  */
 async function createMembershipPayment({
@@ -45,6 +52,7 @@ async function createMembershipPayment({
   savePaymentMethod = false,
   returnUrl,
   notifyUrl,
+  mobileDeepLinkBase,
 }) {
   if (!SepayAdapter.isConfigured()) {
     throw new Error("SePay gateway is not configured");
@@ -83,11 +91,31 @@ async function createMembershipPayment({
     save_payment_method: Boolean(savePaymentMethod),
   });
 
+  if (mobileDeepLinkBase && isAllowedMobileDeepLinkBase(mobileDeepLinkBase)) {
+    payment.mobile_deep_link_base = normalizeMobileDeepLinkBase(mobileDeepLinkBase);
+  }
+
+  payment.sepay_return_token = crypto.randomBytes(16).toString("hex");
+
   await payment.save();
 
   // Payment method for membership checkout: config (membership_payment_method) or default qr.
   const configuredMethod = (configService.get("membership_payment_method") || "qr").toLowerCase();
   const method = GATEWAY_METHODS.includes(configuredMethod) ? configuredMethod : "qr";
+
+  // Mirror SepayAdapter.buildCheckoutFormFields baseReturn, then attach sepay_rt so /sepay/result
+  // can load this payment even when SePay omits order_invoice_number on the redirect.
+  const baseReturn =
+    returnUrl ||
+    configService.get("sepay_return_url") ||
+    (process.env.BASE_URL
+      ? `${process.env.BASE_URL.replace(/\/+$/, "")}/sepay/result`
+      : "https://example.com");
+  const returnUrlForSepay = appendUrlQueryParam(
+    baseReturn,
+    "sepay_rt",
+    payment.sepay_return_token
+  );
 
   // Resolve SePay payment page URL server-side so the app can open it directly
   // (avoids in-app browser not following redirect after form POST).
@@ -96,7 +124,7 @@ async function createMembershipPayment({
     sessionId: payment.payment_id,
     amount,
     method,
-    returnUrl,
+    returnUrl: returnUrlForSepay,
     notifyUrl,
     orderDescription: `Membership: ${membership.name || 'Plan'}`,
     customData: {

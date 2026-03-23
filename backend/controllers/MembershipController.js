@@ -1,8 +1,71 @@
 const Membership = require("../models/Membership");
 const User = require("../models/User");
+const Payment = require("../models/Payment");
 const auditLog = require("../lib/auditLog");
+const logger = require("../lib/logger");
 const { grantMembership } = require("../controllers/UserController");
 const { createMembershipPayment } = require("../services/SepayMembershipService");
+
+function mapPaymentStatus(status) {
+  if (status === "succeeded") return "success";
+  if (status === "failed") return "failed";
+  if (status === "cancelled") return "cancelled";
+  return "pending";
+}
+
+function isMembershipActiveForPlan(user, membershipId) {
+  const plan = user?.membership_plan;
+  if (!plan || plan.status !== "yes" || !plan.plan) return false;
+  if (String(plan.plan) !== String(membershipId)) return false;
+  if (!plan.end_date) return true;
+  return new Date(plan.end_date) > new Date();
+}
+
+async function ensureMembershipFromSucceededPayment(payment, user, membership) {
+  if (!payment || !user || !membership) {
+    return { applied: false, activatedAt: null, reason: "missing_user_or_membership" };
+  }
+
+  if (isMembershipActiveForPlan(user, membership._id)) {
+    return {
+      applied: false,
+      activatedAt: user.membership_plan?.start_date || null,
+      reason: "already_active",
+    };
+  }
+
+  const currentPlan = user.membership_plan || {};
+  const now = new Date();
+  let startDate = now;
+
+  // Extend from existing active same-plan membership.
+  if (
+    currentPlan.status === "yes" &&
+    currentPlan.plan &&
+    String(currentPlan.plan) === String(membership._id) &&
+    currentPlan.end_date &&
+    new Date(currentPlan.end_date) > now
+  ) {
+    startDate = new Date(currentPlan.end_date);
+  }
+
+  let endDate;
+  if (membership.stat && typeof membership.stat.duration === "number") {
+    const d = new Date(startDate);
+    d.setMonth(d.getMonth() + membership.stat.duration);
+    endDate = d;
+  }
+
+  user.membership_plan = {
+    status: "yes",
+    plan: membership._id,
+    start_date: startDate,
+    end_date: endDate,
+  };
+  await user.save();
+
+  return { applied: true, activatedAt: startDate, reason: "activated" };
+}
 
 // Lấy tất cả gói thành viên
 exports.getAllMemberships = async (req, res) => {
@@ -244,7 +307,13 @@ exports.initiateSepayMembershipPurchase = async (req, res) => {
       });
     }
 
-    const { returnUrl, notifyUrl, walletPaymentMethodId, save_payment_method } = req.body || {};
+    const {
+      returnUrl,
+      notifyUrl,
+      walletPaymentMethodId,
+      save_payment_method,
+      mobile_deep_link_base,
+    } = req.body || {};
 
     const { payment, payment_url } = await createMembershipPayment({
       userId: user.user_id,
@@ -256,6 +325,7 @@ exports.initiateSepayMembershipPurchase = async (req, res) => {
       savePaymentMethod: Boolean(save_payment_method),
       returnUrl,
       notifyUrl,
+      mobileDeepLinkBase: mobile_deep_link_base,
     });
 
     return res.status(201).json({
@@ -266,6 +336,96 @@ exports.initiateSepayMembershipPurchase = async (req, res) => {
         provider: payment.provider,
         amount: amountNumber,
         currency: "VND",
+      },
+    });
+  } catch (error) {
+    return res
+      .status(500)
+      .json({ success: false, message: "Lỗi server", error: error.message });
+  }
+};
+
+// Verify membership payment status for post-payment deep-link flow.
+// POST /api/memberships/payments/:paymentId/verify-sepay
+exports.verifySepayMembershipPayment = async (req, res) => {
+  try {
+    if (!req.user || !req.user.id) {
+      return res
+        .status(401)
+        .json({ success: false, message: "Thiếu thông tin người dùng đã xác thực" });
+    }
+
+    const paymentId = String(req.params.paymentId || "").trim();
+    if (!paymentId) {
+      return res.status(400).json({ success: false, message: "Missing payment id" });
+    }
+
+    const payment = await Payment.findOne({ payment_id: paymentId });
+    if (!payment) {
+      logger.warn("Membership payment verify: payment not found", {
+        request_id: req.id,
+        payment_id: paymentId,
+        user_id: req.user.id,
+      });
+      return res.status(404).json({ success: false, message: "Payment not found" });
+    }
+
+    if (String(payment.user_id) !== String(req.user.id)) {
+      logger.warn("Membership payment verify: ownership mismatch", {
+        request_id: req.id,
+        payment_id: payment.payment_id,
+        auth_user_id: req.user.id,
+        payment_user_id: payment.user_id,
+      });
+      return res.status(403).json({ success: false, message: "Access denied for this payment" });
+    }
+
+    const paymentStatus = mapPaymentStatus(payment.status);
+    let user = await User.findOne({ user_id: payment.user_id });
+    const membership = payment.membership_plan
+      ? await Membership.findById(payment.membership_plan)
+      : null;
+
+    let activation = { applied: false, activatedAt: null, reason: "not_succeeded" };
+    if (paymentStatus === "success") {
+      activation = await ensureMembershipFromSucceededPayment(payment, user, membership);
+      // Refresh user snapshot after potential updates to return accurate membership state.
+      user = await User.findOne({ user_id: payment.user_id });
+    }
+
+    const membershipActive = isMembershipActiveForPlan(user, membership?._id);
+    const membershipStatus = membershipActive ? "active" : "inactive";
+    const activatedAt =
+      (user?.membership_plan?.start_date && new Date(user.membership_plan.start_date).toISOString()) ||
+      (activation.activatedAt ? new Date(activation.activatedAt).toISOString() : null);
+
+    let message = "Payment is pending verification";
+    if (paymentStatus === "success" && membershipStatus === "active") {
+      message = activation.applied ? "Membership activated successfully" : "Membership already active";
+    } else if (paymentStatus === "failed") {
+      message = payment.error_message || "Payment failed";
+    } else if (paymentStatus === "cancelled") {
+      message = "Payment was cancelled";
+    }
+
+    logger.info("Membership payment verify completed", {
+      request_id: req.id,
+      payment_id: payment.payment_id,
+      user_id: payment.user_id,
+      payment_status: paymentStatus,
+      membership_status: membershipStatus,
+      activation_reason: activation.reason,
+      activation_applied: Boolean(activation.applied),
+    });
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        transactionRef: payment.payment_id,
+        paymentStatus,
+        membershipStatus,
+        activatedAt,
+        message,
       },
     });
   } catch (error) {

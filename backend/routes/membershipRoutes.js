@@ -22,4 +22,11 @@ router.post(
   MembershipController.initiateSepayMembershipPurchase
 );
 
+// Verify a SePay membership payment after deep-link return (mobile).
+router.post(
+  "/payments/:paymentId/verify-sepay",
+  requireRole(["user"]),
+  MembershipController.verifySepayMembershipPayment
+);
+
 module.exports = router;

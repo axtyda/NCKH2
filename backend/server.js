@@ -8,6 +8,11 @@ const helmet = require("helmet");
 const http = require("http");
 
 const connectDB = require("./mongodb");
+const Payment = require("./models/Payment");
+const {
+  isAllowedMobileDeepLinkBase,
+  normalizeMobileDeepLinkBase,
+} = require("./lib/safeMobileDeepLinkBase");
 const configService = require("./services/configService");
 const { authenticate, requireAdmin, authUnlessAdminLogin } = require("./middleware/auth");
 const requestId = require("./middleware/requestId");
@@ -55,6 +60,120 @@ app.use(express.urlencoded({ extended: true }));
 // Health check (public)
 app.get("/", (req, res) => {
   res.json({ status: "ok" });
+});
+
+// SePay browser return page. This page is loaded inside the in-app browser and
+// immediately redirects users back into the mobile app deep-link route.
+app.get("/sepay/result", async (req, res) => {
+  const first = (value) => (Array.isArray(value) ? value[0] : value);
+  const decQuery = (value) => {
+    const s = first(value);
+    if (s == null || s === "") return "";
+    const t = String(s).trim();
+    try {
+      return decodeURIComponent(t);
+    } catch {
+      return t;
+    }
+  };
+  const q = req.query || {};
+  const paymentId =
+    decQuery(q.payment_id) ||
+    decQuery(q.paymentId) ||
+    decQuery(q.order_invoice_number) ||
+    decQuery(q.order_invoice_no) ||
+    decQuery(q.order_no) ||
+    decQuery(q.session_id) ||
+    decQuery(q.invoice_number) ||
+    "";
+
+  const params = new URLSearchParams();
+  if (paymentId) params.set("payment_id", String(paymentId));
+  if (first(q.status)) params.set("provider_status", String(first(q.status)));
+  if (first(q.gateway_status)) params.set("gateway_status", String(first(q.gateway_status)));
+  if (first(q.transaction_id)) params.set("transaction_id", String(first(q.transaction_id)));
+  if (first(q.order_status)) params.set("order_status", String(first(q.order_status)));
+
+  const fallbackBase =
+    configService.get("mobile_app_deep_link_base") ||
+    configService.get("expo_deep_link_base") ||
+    process.env.MOBILE_APP_DEEP_LINK_BASE ||
+    process.env.EXPO_DEEP_LINK_BASE ||
+    "exp://127.0.0.1:8081/--";
+
+  let mobileDeepLinkBase = fallbackBase;
+
+  const returnTokenRaw = first(q.sepay_rt);
+  const returnToken =
+    returnTokenRaw != null && String(returnTokenRaw).trim() !== ""
+      ? String(returnTokenRaw).trim()
+      : "";
+  if (returnToken && /^[a-f0-9]{32}$/i.test(returnToken)) {
+    try {
+      const row = await Payment.findOne({ sepay_return_token: returnToken })
+        .select("mobile_deep_link_base")
+        .lean()
+        .exec();
+      const fromPayment = row && row.mobile_deep_link_base;
+      if (fromPayment && isAllowedMobileDeepLinkBase(fromPayment)) {
+        mobileDeepLinkBase = normalizeMobileDeepLinkBase(fromPayment);
+      }
+    } catch {
+      // ignore; try payment id or fallback
+    }
+  }
+
+  if (paymentId) {
+    try {
+      const row = await Payment.findOne({ payment_id: String(paymentId) })
+        .select("mobile_deep_link_base")
+        .lean()
+        .exec();
+      const fromPayment = row && row.mobile_deep_link_base;
+      if (fromPayment && isAllowedMobileDeepLinkBase(fromPayment)) {
+        mobileDeepLinkBase = normalizeMobileDeepLinkBase(fromPayment);
+      }
+    } catch {
+      // ignore; use fallbackBase
+    }
+  }
+
+  const deepLinkTarget = `${mobileDeepLinkBase.replace(/\/+$/, "")}/membership/payment-return${
+    params.toString() ? `?${params.toString()}` : ""
+  }`;
+
+  const safeHref = String(deepLinkTarget)
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;");
+
+  const html = `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Redirecting to app...</title>
+  </head>
+  <body style="font-family: system-ui, sans-serif; padding: 24px; text-align: center;">
+    <p>Redirecting back to app...</p>
+    <p>If you are not redirected, tap the button below.</p>
+    <a href="${safeHref}" style="display:inline-block;padding:12px 20px;border-radius:8px;background:#2563EB;color:#fff;text-decoration:none;">Open app</a>
+    <script>
+      (function () {
+        var redirected = false;
+        function openApp() {
+          if (redirected) return;
+          redirected = true;
+          window.location.replace(${JSON.stringify(deepLinkTarget)});
+        }
+        // Single automatic redirect attempt to avoid multiple app openings.
+        setTimeout(openApp, 200);
+      })();
+    </script>
+  </body>
+</html>`;
+
+  res.set("Content-Type", "text/html; charset=utf-8");
+  res.status(200).send(html);
 });
 
 

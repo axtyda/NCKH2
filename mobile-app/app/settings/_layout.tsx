@@ -8,7 +8,7 @@ export default function SettingsLayout() {
       }}
     >
       <Stack.Screen name="index" options={{ title: 'Settings' }} />
-      <Stack.Screen name="profile" options={{ title: 'Edit profile' }} />
+      <Stack.Screen name="profile" options={{ headerShown: false }} />
       <Stack.Screen name="app" options={{ title: 'App settings' }} />
     </Stack>
   );

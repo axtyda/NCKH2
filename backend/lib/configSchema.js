@@ -161,6 +161,16 @@ const SCHEMA = {
     effect: EFFECT.RESTART_REQUIRED,
     default: ''
   },
+  mobile_app_deep_link_base: {
+    type: 'string',
+    effect: EFFECT.RESTART_REQUIRED,
+    default: ''
+  },
+  expo_deep_link_base: {
+    type: 'string',
+    effect: EFFECT.RESTART_REQUIRED,
+    default: ''
+  },
 
   // --- Auth re-confirm required (also restart) ---
   jwt_secret: {
@@ -237,6 +247,8 @@ const KEY_TO_ENV = {
   device_telemetry_sample_interval_ms: 'DEVICE_TELEMETRY_SAMPLE_INTERVAL_MS',
   sepay_base_url: 'SEPAY_BASE_URL',
   sepay_return_url: 'SEPAY_RETURN_URL',
+  mobile_app_deep_link_base: 'MOBILE_APP_DEEP_LINK_BASE',
+  expo_deep_link_base: 'EXPO_DEEP_LINK_BASE',
   jwt_secret: 'JWT_SECRET',
   sepay_merchant_id: 'SEPAY_MERCHANT_ID',
   sepay_secret_key: 'SEPAY_SECRET_KEY',

@@ -35,7 +35,8 @@ import { clearUserProfileCache } from '@/api/user';
  * - Inactivity: if last_activity_at (SecureStore) is older than INACTIVITY_DAYS (7), we clear
  *   auth on load and require re-login. last_activity_at is set on login, register, and whenever
  *   tokens are refreshed (via tokenRefreshedCallback).
- * - User data is the single source of truth for UI (e.g. History tab, membership status). It is
+ * - User data is the single source of truth for UI (e.g. History for past members: active
+ *   membership or retained RFID after expiry; plus other membership UI). It is
  *   requested: (1) on app start via refreshSession() response (backend returns user); (2) when
  *   app returns to foreground (AppState 'active' → refreshUser() → GET /users/:id). We do not
  *   refresh on every tab/screen focus; the app loads based on the response from those two moments.
