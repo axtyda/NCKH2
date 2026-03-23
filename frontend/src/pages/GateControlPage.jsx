@@ -28,7 +28,7 @@ import {
   ArrowClockwise,
 } from '@phosphor-icons/react';
 import { detectPlate, checkAlprHealth } from '../services/api/alprService';
-import { unifiedEntry } from '../services/api/sessionService';
+import { unifiedEntry, lookupByRfid } from '../services/api/sessionService';
 import { getAllLots } from '../services/api/lotService';
 import {
   computeDetectionRoi,
@@ -392,7 +392,8 @@ export default function GateControlPage({ selectedLotId: controlledLotId = '', o
       detectedPlate ||
       createdSessionId ||
       captureInProgress ||
-      creating
+      creating ||
+      !rfidScanned
     ) {
       if (detectIntervalRef.current) {
         clearInterval(detectIntervalRef.current);
@@ -421,6 +422,7 @@ export default function GateControlPage({ selectedLotId: controlledLotId = '', o
     detectOnce,
     detectedPlate,
     recognitionPaused,
+    rfidScanned,
   ]);
 
   const pauseRecognition = useCallback(() => {
@@ -440,13 +442,30 @@ export default function GateControlPage({ selectedLotId: controlledLotId = '', o
     detectionVotesRef.current = [];
   }, [createdSessionId]);
 
-  const handleRfidScan = useCallback(() => {
+  const handleRfidScan = useCallback(async () => {
     if (!rfidInput.trim()) {
+      return;
+    }
+    if (!selectedLotId) {
+      showSnackbar('Vui lòng chọn bãi xe trước', 'warning');
+      return;
+    }
+    try {
+      const res = await lookupByRfid(rfidInput.trim(), selectedLotId);
+      const sessions = res.data || [];
+      if (sessions.length > 0) {
+        showSnackbar('Thẻ này đang có phiên đỗ xe hoạt động. Không thể vào.', 'error');
+        setRfidInput('');
+        setRfidInputMode('manual');
+        return;
+      }
+    } catch (err) {
+      showSnackbar(`Lỗi kiểm tra thẻ: ${err.message}`, 'error');
       return;
     }
     setRfidScanned(true);
     setWorkflowTriggered(false);
-  }, [rfidInput]);
+  }, [rfidInput, selectedLotId, showSnackbar]);
 
   const handleRfidKeyDown = useCallback((event) => {
     if (event.key === 'Enter') {
@@ -466,13 +485,29 @@ export default function GateControlPage({ selectedLotId: controlledLotId = '', o
       return undefined;
     }
 
-    const timeout = window.setTimeout(() => {
-      setRfidScanned(true);
-      setWorkflowTriggered(false);
+    const timeout = window.setTimeout(async () => {
+      if (!selectedLotId) {
+        showSnackbar('Vui lòng chọn bãi xe trước', 'warning');
+        return;
+      }
+      try {
+        const res = await lookupByRfid(rfidInput.trim(), selectedLotId);
+        const sessions = res.data || [];
+        if (sessions.length > 0) {
+          showSnackbar('Thẻ này đang có phiên đỗ xe hoạt động. Không thể vào.', 'error');
+          setRfidInput('');
+          setRfidInputMode('manual');
+          return;
+        }
+        setRfidScanned(true);
+        setWorkflowTriggered(false);
+      } catch (err) {
+        showSnackbar(`Lỗi kiểm tra thẻ: ${err.message}`, 'error');
+      }
     }, 150);
 
     return () => window.clearTimeout(timeout);
-  }, [captureInProgress, createdSessionId, creating, rfidInput, rfidInputMode, rfidScanned]);
+  }, [captureInProgress, createdSessionId, creating, rfidInput, rfidInputMode, rfidScanned, selectedLotId, showSnackbar]);
 
   const capturePhotosAutomatically = useCallback(async () => {
     const photos = [];
@@ -628,11 +663,11 @@ export default function GateControlPage({ selectedLotId: controlledLotId = '', o
   const recognitionStatus = createdSessionId
     ? 'Da tao session'
     : detectedPlate
-    ? `Da khoa bien so bang ${detectionModeLabel}, cho RFID`
+    ? `Da khoa bien so bang ${detectionModeLabel}`
     : recognitionPaused
     ? 'Tam dung nhan dien'
     : cameraActive
-    ? `Dang tu dong nhan dien bang ${detectionModeLabel}`
+    ? (rfidScanned ? `Dang tu dong nhan dien bang ${detectionModeLabel}` : 'Cho quet RFID de bat dau nhan dien')
     : 'Camera chua bat';
 
   const workflowStatus = createdSessionId
@@ -657,7 +692,7 @@ export default function GateControlPage({ selectedLotId: controlledLotId = '', o
             Kiem soat Cong ra vao
           </Typography>
           <Typography variant="body2" color="text.secondary">
-            Camera tu dong nhan dien bien so, cho RFID, chup 4 anh va tao session.
+            Quet hoac nhap the RFID truoc, sau do camera se nhan dien bien so, chup 4 anh va tao session.
           </Typography>
         </Box>
         <Stack direction="row" spacing={1}>

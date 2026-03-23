@@ -41,3 +41,45 @@ export async function getLotById(lotId) {
   });
   return handleResponse(res);
 }
+
+/**
+ * POST /api/lots — create a new lot.
+ * @param {{ lotName: string, address: string, capacity: number }} data
+ */
+export async function createLot(data) {
+  const res = await fetch(`${API_BASE}/api/lots`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify(data),
+  });
+  return handleResponse(res);
+}
+
+/**
+ * PUT /api/lots/:lot_id — update an existing lot.
+ * @param {string} lotId
+ * @param {{ lotName?: string, address?: string, capacity?: number }} data
+ */
+export async function updateLot(lotId, data) {
+  const res = await fetch(`${API_BASE}/api/lots/${encodeURIComponent(lotId)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify(data),
+  });
+  return handleResponse(res);
+}
+
+/**
+ * DELETE /api/lots/:lot_id — archive (soft-delete) a lot.
+ * @param {string} lotId
+ */
+export async function deleteLot(lotId) {
+  const res = await fetch(`${API_BASE}/api/lots/${encodeURIComponent(lotId)}`, {
+    method: 'DELETE',
+    headers: {},
+    credentials: 'include',
+  });
+  return handleResponse(res);
+}

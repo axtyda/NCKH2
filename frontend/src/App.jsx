@@ -9,6 +9,7 @@ import CardManagementPage from './pages/admin/cards/CardManagementPage';
 import DeviceManagementPage from './pages/admin/devices/DeviceManagementPage';
 import SessionPage from './pages/admin/sessions/SessionPage';
 import AuditLogPage from './pages/admin/auditlog/AuditLogPage';
+import LotManagementPage from './pages/admin/lots/LotManagementPage';
 import GateControlPage from './pages/GateControlPage';
 import logoSvg from './assets/Logo_Dai_hoc_Can_Tho.svg';
 import { Box } from '@mui/material';
@@ -63,6 +64,8 @@ function App() {
         return <CheckboxDemo onBack={() => setCurrentPage('home')} />;
       case 'radio':
         return <RadioDemo onBack={() => setCurrentPage('home')} />;
+      case 'lots':
+        return <LotManagementPage />;
       case 'zones':
         return <ZoneManagementPage />;
       case 'cards':
