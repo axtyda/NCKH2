@@ -1,7 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   StyleSheet, View, ScrollView, TouchableOpacity,
-  ActivityIndicator, StatusBar, Image,
+  ActivityIndicator, StatusBar, Image, RefreshControl,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -37,8 +37,11 @@ export default function HomeScreen() {
 
   const [lots, setLots] = useState<Lot[]>([]);
   const [recentSession, setRecentSession] = useState<MobileSessionSummary | null>(null);
+  const [activeSession, setActiveSession] = useState<MobileSessionSummary | null>(null);
   const [loadingLots, setLoadingLots] = useState(true);
   const [loadingSessions, setLoadingSessions] = useState(true);
+  const [loadingActiveSession, setLoadingActiveSession] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
 
   const membershipPlan = (user?.membership_plan as any) ?? null;
   const now = new Date();
@@ -51,38 +54,84 @@ export default function HomeScreen() {
   const firstName = user?.profile?.full_name?.split(' ')[0] ?? user?.profile?.email?.split('@')[0] ?? 'there';
   const uid = user?.user_id ?? 'anon';
 
-  // Load lots
-  useEffect(() => {
-    let mounted = true;
-    (async () => {
+  const fetchLots = useCallback(async (mode: 'initial' | 'silent' = 'initial') => {
+    if (mode === 'initial') setLoadingLots(true);
+    if (mode === 'initial') {
       const cached = await loadCachedLots();
-      if (cached?.data && mounted) setLots((cached.data as Lot[]).slice(0, 3));
-      try {
-        const data = await getLots();
-        if (mounted) setLots(data.slice(0, 3));
-      } catch { /* silent */ } finally {
-        if (mounted) setLoadingLots(false);
-      }
-    })();
-    return () => { mounted = false; };
+      if (cached?.data) setLots((cached.data as Lot[]).slice(0, 3));
+    }
+    try {
+      const data = await getLots();
+      setLots(data.slice(0, 3));
+    } catch {
+      // silent
+    } finally {
+      if (mode === 'initial') setLoadingLots(false);
+    }
   }, []);
 
-  // Load recent session (members only)
-  useEffect(() => {
-    if (!hasMembership) { setLoadingSessions(false); return; }
-    let mounted = true;
-    (async () => {
+  const fetchRecentSession = useCallback(async (mode: 'initial' | 'silent' = 'initial') => {
+    if (!hasMembership) {
+      setRecentSession(null);
+      if (mode === 'initial') setLoadingSessions(false);
+      return;
+    }
+    if (mode === 'initial') setLoadingSessions(true);
+    if (mode === 'initial') {
       const cached = await loadCachedSessions();
-      if (cached?.data?.data?.[0] && mounted) setRecentSession(cached.data.data[0]);
-      try {
-        const res = await getUserSessions({ status: 'complete', limit: 1 });
-        if (mounted) setRecentSession(res.data?.[0] ?? null);
-      } catch { /* silent */ } finally {
-        if (mounted) setLoadingSessions(false);
-      }
-    })();
-    return () => { mounted = false; };
+      if (cached?.data?.data?.[0]) setRecentSession(cached.data.data[0]);
+    }
+    try {
+      const res = await getUserSessions({ status: 'complete', limit: 1 });
+      setRecentSession(res.data?.[0] ?? null);
+    } catch {
+      // silent
+    } finally {
+      if (mode === 'initial') setLoadingSessions(false);
+    }
   }, [hasMembership]);
+
+  const fetchActiveSession = useCallback(async (mode: 'initial' | 'silent' = 'initial') => {
+    if (mode === 'initial') setLoadingActiveSession(true);
+    try {
+      const res = await getUserSessions({ status: 'ongoing', limit: 1 });
+      setActiveSession(res.data?.[0] ?? null);
+    } catch {
+      // silent
+    } finally {
+      if (mode === 'initial') setLoadingActiveSession(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchLots('initial');
+  }, [fetchLots]);
+
+  useEffect(() => {
+    fetchRecentSession('initial');
+  }, [fetchRecentSession]);
+
+  useEffect(() => {
+    fetchActiveSession('initial');
+  }, [fetchActiveSession]);
+
+  useEffect(() => {
+    const intervalId = setInterval(() => {
+      fetchLots('silent');
+      fetchRecentSession('silent');
+      fetchActiveSession('silent');
+    }, 30000);
+    return () => clearInterval(intervalId);
+  }, [fetchLots, fetchRecentSession, fetchActiveSession]);
+
+  const handleRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await Promise.all([fetchLots('silent'), fetchRecentSession('silent'), fetchActiveSession('silent')]);
+    } finally {
+      setRefreshing(false);
+    }
+  }, [fetchLots, fetchRecentSession, fetchActiveSession]);
 
   const availabilityColor = (lot: Lot) => {
     const ratio = lot.capacity > 0 ? lot.ongoing_count / lot.capacity : 0;
@@ -107,42 +156,76 @@ export default function HomeScreen() {
           <ThemedText style={styles.greeting}>{getGreeting()},</ThemedText>
           <ThemedText style={styles.heroName}>{firstName} 👋</ThemedText>
         </View>
-        <TouchableOpacity onPress={() => router.push('/settings/profile')}>
-          <Image
-            source={{ uri: `https://robohash.org/${uid}?set=set4&size=80x80` }}
-            style={styles.avatar}
-          />
-        </TouchableOpacity>
-      </View>
-
-      <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-
-        {/* ─── Membership Card ─── */}
-        <View style={[styles.membershipCard, !hasMembership && styles.membershipCardNone]}>
-          <View style={styles.membershipCardLeft}>
-            <View style={styles.membershipBadge}>
-              <IconSymbol name="star.fill" size={14} color={hasMembership ? '#F59E0B' : '#475569'} />
-              <ThemedText style={styles.membershipBadgeText}>
-                {hasMembership ? 'MEMBER' : 'NO MEMBERSHIP'}
-              </ThemedText>
-            </View>
-            <ThemedText style={styles.membershipTitle}>
-              {hasMembership ? 'Membership Active' : 'Get Premium Access'}
-            </ThemedText>
-            <ThemedText style={styles.membershipSub}>
-              {hasMembership
-                ? daysLeft !== null ? `${daysLeft} days remaining` : 'Valid membership'
-                : 'Unlock History & member benefits'}
-            </ThemedText>
-          </View>
-          <TouchableOpacity
-            style={[styles.membershipBtn, !hasMembership && styles.membershipBtnCTA]}
-            onPress={() => router.push('/membership/overview')}>
-            <ThemedText style={[styles.membershipBtnText, !hasMembership && styles.membershipBtnCTAText]}>
-              {hasMembership ? 'View' : 'Explore Plans'}
-            </ThemedText>
+        <View style={styles.heroActions}>
+          <TouchableOpacity onPress={() => router.push('/settings/profile')}>
+            <Image
+              source={{ uri: `https://robohash.org/${uid}?set=set4&size=80x80` }}
+              style={styles.avatar}
+            />
           </TouchableOpacity>
         </View>
+      </View>
+
+      <ScrollView
+        contentContainerStyle={styles.scroll}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={handleRefresh}
+            tintColor="#3B82F6"
+            colors={['#3B82F6']}
+          />
+        }>
+
+        {/* ─── Current Active Session / Membership Fallback ─── */}
+        {loadingActiveSession ? (
+          <ActivityIndicator color="#3B82F6" style={{ marginVertical: 8 }} />
+        ) : activeSession ? (
+          <View style={styles.activeSessionCard}>
+            <View style={styles.membershipCardLeft}>
+              <View style={styles.activeSessionBadge}>
+                <IconSymbol name="clock.fill" size={14} color="#22C55E" />
+                <ThemedText style={styles.activeSessionBadgeText}>LIVE SESSION</ThemedText>
+              </View>
+              <ThemedText style={styles.membershipTitle}>Current Active Session</ThemedText>
+              <ThemedText style={styles.membershipSub}>
+                {activeSession.lotName ?? 'Parking lot'} • Started {timeAgo(activeSession.startTime)}
+              </ThemedText>
+            </View>
+            <TouchableOpacity
+              style={styles.membershipBtn}
+              onPress={() => router.push(`/parking/${activeSession.lotId}` as any)}>
+              <ThemedText style={styles.membershipBtnText}>Open</ThemedText>
+            </TouchableOpacity>
+          </View>
+        ) : (
+          <View style={[styles.membershipCard, !hasMembership && styles.membershipCardNone]}>
+            <View style={styles.membershipCardLeft}>
+              <View style={styles.membershipBadge}>
+                <IconSymbol name="star.fill" size={14} color={hasMembership ? '#F59E0B' : '#475569'} />
+                <ThemedText style={styles.membershipBadgeText}>
+                  {hasMembership ? 'MEMBER' : 'NO MEMBERSHIP'}
+                </ThemedText>
+              </View>
+              <ThemedText style={styles.membershipTitle}>
+                {hasMembership ? 'Membership Active' : 'Get Premium Access'}
+              </ThemedText>
+              <ThemedText style={styles.membershipSub}>
+                {hasMembership
+                  ? daysLeft !== null ? `${daysLeft} days remaining` : 'Valid membership'
+                  : 'Unlock History & member benefits'}
+              </ThemedText>
+            </View>
+            <TouchableOpacity
+              style={[styles.membershipBtn, !hasMembership && styles.membershipBtnCTA]}
+              onPress={() => router.push('/membership/overview')}>
+              <ThemedText style={[styles.membershipBtnText, !hasMembership && styles.membershipBtnCTAText]}>
+                {hasMembership ? 'View' : 'Explore Plans'}
+              </ThemedText>
+            </TouchableOpacity>
+          </View>
+        )}
 
         {/* ─── Quick Actions ─── */}
         <ThemedText style={styles.sectionTitle}>Quick Actions</ThemedText>
@@ -239,7 +322,7 @@ export default function HomeScreen() {
                       : `${recentSession.currency}${(recentSession.totalAmount ?? 0).toFixed(0)}`}
                   </ThemedText>
                   <View style={[styles.sessionBadge, recentSession.membershipCovered && styles.sessionBadgeMember]}>
-                    <ThemedText style={styles.sessionBadgeText}>
+                    <ThemedText style={[styles.sessionBadgeText, recentSession.membershipCovered && styles.sessionBadgeTextMember]}>
                       {recentSession.membershipCovered ? 'MEMBER' : 'PAID'}
                     </ThemedText>
                   </View>
@@ -274,6 +357,7 @@ const styles = StyleSheet.create({
   },
   greeting: { fontSize: 14, color: '#64748B', fontWeight: '500' },
   heroName: { fontSize: 24, fontWeight: '800', color: '#F8FAFC', marginTop: 2 },
+  heroActions: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   avatar: { width: 48, height: 48, borderRadius: 24, borderWidth: 2, borderColor: '#334155' },
 
   scroll: { padding: 20, gap: 8 },
@@ -293,10 +377,26 @@ const styles = StyleSheet.create({
     shadowRadius: 12,
     elevation: 6,
   },
+  activeSessionCard: {
+    backgroundColor: '#0B1220',
+    borderRadius: 20,
+    padding: 18,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2,
+    shadowRadius: 12,
+    elevation: 6,
+  },
   membershipCardNone: { backgroundColor: '#334155' },
   membershipCardLeft: { flex: 1, gap: 4 },
   membershipBadge: { flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 2 },
   membershipBadgeText: { fontSize: 10, fontWeight: '700', color: '#64748B', letterSpacing: 1 },
+  activeSessionBadge: { flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 2 },
+  activeSessionBadgeText: { fontSize: 10, fontWeight: '700', color: '#86EFAC', letterSpacing: 1 },
   membershipTitle: { fontSize: 17, fontWeight: '800', color: '#F8FAFC' },
   membershipSub: { fontSize: 12, color: '#94A3B8' },
   membershipBtn: {
@@ -350,6 +450,7 @@ const styles = StyleSheet.create({
   sessionBadge: { backgroundColor: '#E2E8F0', borderRadius: 20, paddingHorizontal: 8, paddingVertical: 2 },
   sessionBadgeMember: { backgroundColor: '#D1FAE5' },
   sessionBadgeText: { fontSize: 10, fontWeight: '700', color: '#475569' },
+  sessionBadgeTextMember: { color: '#065F46' },
 
   // Empty
   noSession: { backgroundColor: '#FFF', borderRadius: 16, padding: 20, alignItems: 'center' },

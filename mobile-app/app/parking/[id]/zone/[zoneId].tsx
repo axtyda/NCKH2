@@ -1,14 +1,14 @@
 import React, { useState, useEffect } from 'react';
-import { StyleSheet, View, ScrollView, TouchableOpacity, Dimensions, ActivityIndicator } from 'react-native';
+import { StyleSheet, View, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { useLocalSearchParams, useRouter, Stack } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 
 import { ThemedText } from '@/components/ui/ThemedText';
 import { ThemedView } from '@/components/ui/ThemedView';
 import { IconSymbol } from '@/components/ui/IconSymbol';
 import { getLotZones, Zone, isSlotAvailable, Slot } from '@/api/parking';
-
-const { width } = Dimensions.get('window');
 
 const COLORS = {
   background: '#FFFFFF',
@@ -38,6 +38,7 @@ export default function ZoneDetailScreen() {
 
   const [zone, setZone] = useState<Zone | null>(null);
   const [loading, setLoading] = useState(true);
+  const [mapViewport, setMapViewport] = useState({ width: 1, height: 1 });
 
   useEffect(() => {
     let mounted = true;
@@ -57,6 +58,111 @@ export default function ZoneDetailScreen() {
       });
     return () => { mounted = false; };
   }, [id, zoneId]);
+
+  const mapLayout = zone?.mapLayout;
+  const slots = mapLayout?.slots || [];
+  const totalSlots = slots.length;
+  const availableSlots = slots.filter(isSlotAvailable).length;
+  const filled = totalSlots - availableSlots;
+
+  const totalRows = mapLayout?.row || 1;
+  const totalCols = mapLayout?.column || 1;
+  const SLOT_WIDTH = 80;
+  const SLOT_HEIGHT = 56;
+  const COLUMN_GAP = 16;
+  const ROW_GAP = 8;
+
+  const gridBaseWidth = totalCols * SLOT_WIDTH + Math.max(0, totalCols - 1) * COLUMN_GAP;
+  const gridBaseHeight = totalRows * SLOT_HEIGHT + Math.max(0, totalRows - 1) * ROW_GAP;
+  const viewportPadding = 24;
+  const availableWidth = Math.max(1, mapViewport.width - viewportPadding * 2);
+  const availableHeight = Math.max(1, mapViewport.height - viewportPadding * 2);
+  const baseScale = Math.min(availableWidth / gridBaseWidth, availableHeight / gridBaseHeight, 1);
+
+  const zoom = useSharedValue(1);
+  const savedZoom = useSharedValue(1);
+  const translateX = useSharedValue(0);
+  const translateY = useSharedValue(0);
+  const savedTranslateX = useSharedValue(0);
+  const savedTranslateY = useSharedValue(0);
+
+  const clamp = (value: number, min: number, max: number) => {
+    'worklet';
+    return Math.max(min, Math.min(value, max));
+  };
+
+  const getMaxPanX = (currentZoom: number) => {
+    'worklet';
+    const scaledWidth = gridBaseWidth * baseScale * currentZoom;
+    const overflow = Math.max(0, (scaledWidth - availableWidth) / 2);
+    // Add extra roam room that scales with zoom, so panning isn't center-locked.
+    const zoomFreedom = 64 + (currentZoom - 1) * (availableWidth * 0.75);
+    return overflow + Math.max(0, zoomFreedom);
+  };
+
+  const getMaxPanY = (currentZoom: number) => {
+    'worklet';
+    const scaledHeight = gridBaseHeight * baseScale * currentZoom;
+    const overflow = Math.max(0, (scaledHeight - availableHeight) / 2);
+    // Add extra roam room that scales with zoom, so panning isn't center-locked.
+    const zoomFreedom = 64 + (currentZoom - 1) * (availableHeight * 0.75);
+    return overflow + Math.max(0, zoomFreedom);
+  };
+
+  const pinchGesture = Gesture.Pinch()
+    .onUpdate((event) => {
+      const nextZoom = clamp(savedZoom.value * event.scale, 1, 3);
+      zoom.value = nextZoom;
+
+      const maxX = getMaxPanX(nextZoom);
+      const maxY = getMaxPanY(nextZoom);
+      translateX.value = clamp(translateX.value, -maxX, maxX);
+      translateY.value = clamp(translateY.value, -maxY, maxY);
+    })
+    .onEnd(() => {
+      savedZoom.value = zoom.value;
+
+      const maxX = getMaxPanX(zoom.value);
+      const maxY = getMaxPanY(zoom.value);
+      translateX.value = clamp(translateX.value, -maxX, maxX);
+      translateY.value = clamp(translateY.value, -maxY, maxY);
+      savedTranslateX.value = translateX.value;
+      savedTranslateY.value = translateY.value;
+    });
+
+  const panGesture = Gesture.Pan()
+    .onUpdate((event) => {
+      const maxX = getMaxPanX(zoom.value);
+      const maxY = getMaxPanY(zoom.value);
+      translateX.value = clamp(savedTranslateX.value + event.translationX, -maxX, maxX);
+      translateY.value = clamp(savedTranslateY.value + event.translationY, -maxY, maxY);
+    })
+    .onEnd(() => {
+      savedTranslateX.value = translateX.value;
+      savedTranslateY.value = translateY.value;
+    });
+
+  const composedGesture = Gesture.Simultaneous(pinchGesture, panGesture);
+
+  const mapAnimatedStyle = useAnimatedStyle(() => ({
+    transform: [
+      { translateX: translateX.value },
+      { translateY: translateY.value },
+      { scale: baseScale * zoom.value },
+    ],
+  }));
+
+  // Build grid
+  const grid: (Slot | null)[][] = Array.from({ length: totalRows }, () => Array(totalCols).fill(null));
+  
+  slots.forEach(slot => {
+     const r = slot.position?.row;
+     const c = slot.position?.column;
+     if (r != null && c != null && r >= 1 && r <= totalRows && c >= 1 && c <= totalCols) {
+        // Backend position is 1-based, we use 0-based for array
+        grid[r - 1][c - 1] = slot;
+     }
+  });
 
   if (loading) {
     return (
@@ -83,27 +189,6 @@ export default function ZoneDetailScreen() {
     );
   }
 
-  const mapLayout = zone.mapLayout;
-  const slots = mapLayout?.slots || [];
-  const totalSlots = slots.length;
-  const availableSlots = slots.filter(isSlotAvailable).length;
-  const filled = totalSlots - availableSlots;
-
-  const totalRows = mapLayout?.row || 1;
-  const totalCols = mapLayout?.column || 1;
-
-  // Build grid
-  const grid: (Slot | null)[][] = Array.from({ length: totalRows }, () => Array(totalCols).fill(null));
-  
-  slots.forEach(slot => {
-     const r = slot.position?.row;
-     const c = slot.position?.column;
-     if (r != null && c != null && r >= 1 && r <= totalRows && c >= 1 && c <= totalCols) {
-        // Backend position is 1-based, we use 0-based for array
-        grid[r - 1][c - 1] = slot;
-     }
-  });
-
   return (
     <SafeAreaView style={styles.safeArea}>
       <Stack.Screen options={{ headerShown: false }} />
@@ -129,40 +214,47 @@ export default function ZoneDetailScreen() {
           </TouchableOpacity>
         </View>
 
-        {/* Zoomable Map Area */}
-        <ScrollView horizontal bounces={false} style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }}>
-          <ScrollView bounces={false} style={{ flex: 1 }} contentContainerStyle={styles.mapCanvas}>
-            
-            {/* Grid Rendering */}
-            <View style={styles.gridLaneLayout}>
-              {Array.from({ length: totalCols }).map((_, colIndex) => (
-                 <View key={`col-${colIndex}`} style={styles.slotsCol}>
+        <View style={styles.mapViewport} onLayout={(e) => setMapViewport(e.nativeEvent.layout)}>
+          <GestureDetector gesture={composedGesture}>
+            <Animated.View
+              style={[
+                styles.gridScaleWrapper,
+                mapAnimatedStyle,
+                {
+                  width: gridBaseWidth,
+                  height: gridBaseHeight,
+                },
+              ]}>
+              {/* Grid Rendering */}
+              <View style={styles.gridLaneLayout}>
+                {Array.from({ length: totalCols }).map((_, colIndex) => (
+                  <View key={`col-${colIndex}`} style={styles.slotsCol}>
                     {Array.from({ length: totalRows }).map((_, rowIndex) => {
-                       const slot = grid[rowIndex][colIndex];
-                       if (!slot) {
-                          // Render empty driving lane space
-                          return <View key={`empty-${rowIndex}-${colIndex}`} style={[styles.slot, { borderWidth: 0 }]} />
-                       }
+                      const slot = grid[rowIndex][colIndex];
+                      if (!slot) {
+                        // Render empty driving lane space
+                        return <View key={`empty-${rowIndex}-${colIndex}`} style={[styles.slot, { borderWidth: 0 }]} />;
+                      }
 
-                       const occupied = !isSlotAvailable(slot);
-                       return (
-                          <View key={slot.slot_id || slot.slotID || `${rowIndex}-${colIndex}`} style={styles.slot}>
-                            {occupied ? (
-                               <View style={[styles.carWrapper, { transform: [{ rotate: '90deg' }] }]}>
-                                 <TopDownCar color={slot.status === 'reserved' ? '#FBBF24' : '#EF4444'} />
-                               </View>
-                            ) : (
-                               <ThemedText style={styles.slotId}>{slot.slotNumber}</ThemedText>
-                            )}
-                          </View>
-                       );
+                      const occupied = !isSlotAvailable(slot);
+                      return (
+                        <View key={slot.slot_id || slot.slotID || `${rowIndex}-${colIndex}`} style={styles.slot}>
+                          {occupied ? (
+                            <View style={[styles.carWrapper, { transform: [{ rotate: '90deg' }] }]}>
+                              <TopDownCar color={slot.status === 'reserved' ? '#FBBF24' : '#EF4444'} />
+                            </View>
+                          ) : (
+                            <ThemedText style={styles.slotId}>{slot.slotNumber}</ThemedText>
+                          )}
+                        </View>
+                      );
                     })}
-                 </View>
-              ))}
-            </View>
-
-          </ScrollView>
-        </ScrollView>
+                  </View>
+                ))}
+              </View>
+            </Animated.View>
+          </GestureDetector>
+        </View>
       </ThemedView>
     </SafeAreaView>
   );
@@ -190,7 +282,17 @@ const styles = StyleSheet.create({
   reportButtonText: { color: '#FFF', fontWeight: '600', fontSize: 12 },
 
   // Map area
-  mapCanvas: { padding: 40, minWidth: width * 1.5, alignItems: 'center' },
+  mapViewport: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+    overflow: 'hidden',
+  },
+  gridScaleWrapper: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   
   gridLaneLayout: { flexDirection: 'row', gap: 16, alignItems: 'center' },
   

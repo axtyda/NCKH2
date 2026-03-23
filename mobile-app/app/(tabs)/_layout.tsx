@@ -21,6 +21,7 @@ export default function TabLayout() {
     !!user &&
     !!user.membership_plan &&
     (user.membership_plan as any).status === 'yes';
+  const showHistoryTab = hasActiveMembership || ((user as any)?.rfid_cards?.length ?? 0) > 0;
 
   // if (initializing) {
   //   return null;

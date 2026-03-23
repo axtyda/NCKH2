@@ -1,10 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   FlatList,
   StyleSheet,
   TouchableOpacity,
   View,
   ActivityIndicator,
+  RefreshControl,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -27,29 +28,78 @@ const COLORS = {
 export default function HistoryListScreen() {
   const [sessions, setSessions] = useState<MobileSessionSummary[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
 
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
   const [sessionDetail, setSessionDetail] = useState<MobileSessionDetail | null>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [detailError, setDetailError] = useState(false);
 
-  useEffect(() => {
-    let mounted = true;
+  const fetchSessions = useCallback((mode: 'initial' | 'manual' | 'silent' = 'initial') => {
+    if (mode === 'manual') {
+      setRefreshing(true);
+    } else if (mode === 'initial') {
+      setLoading(true);
+    }
+
     getUserSessions()
       .then(res => {
-        if (mounted) {
-          setSessions(res.data || []);
-          setLoading(false);
-        }
+        setSessions(res.data || []);
       })
       .catch(err => {
-        if (mounted) {
+        console.warn('Failed to fetch sessions:', err);
+      })
+      .finally(() => {
+        if (mode === 'manual') {
+          setRefreshing(false);
+        } else if (mode === 'initial') {
           setLoading(false);
-          console.warn('Failed to fetch sessions:', err);
         }
       });
-    return () => { mounted = false; };
   }, []);
+
+  useEffect(() => {
+    fetchSessions();
+  }, [fetchSessions]);
+
+  useEffect(() => {
+    const intervalId = setInterval(() => {
+      fetchSessions('silent');
+    }, 30000);
+
+    return () => clearInterval(intervalId);
+  }, [fetchSessions]);
+
+  const handleRefresh = useCallback(() => {
+    fetchSessions('manual');
+  }, [fetchSessions]);
+
+  const handleReloadButton = useCallback(() => {
+    fetchSessions('manual');
+  }, [fetchSessions]);
+
+  useEffect(() => {
+    if (!selectedSessionId) return;
+    const stillExists = sessions.some(session => session.id === selectedSessionId);
+    if (!stillExists) {
+      setSelectedSessionId(null);
+    }
+  }, [sessions, selectedSessionId]);
+
+  useEffect(() => {
+    if (!selectedSessionId) return;
+    const intervalId = setInterval(() => {
+      getSessionById(selectedSessionId)
+        .then(res => {
+          setSessionDetail(res);
+        })
+        .catch(err => {
+          console.warn('Failed to auto-refresh session detail:', err);
+        });
+    }, 30000);
+
+    return () => clearInterval(intervalId);
+  }, [selectedSessionId]);
 
   useEffect(() => {
     if (!selectedSessionId) {
@@ -82,8 +132,14 @@ export default function HistoryListScreen() {
     <SafeAreaView style={styles.safeArea}>
       <ThemedView style={styles.container}>
         <View style={styles.header}>
-          <ThemedText type="title" style={styles.title}>History</ThemedText>
-          <ThemedText style={styles.subtitle}>Past completed sessions & receipts.</ThemedText>
+          <View style={styles.headerTopRow}>
+            <ThemedText type="title" style={styles.title}>History</ThemedText>
+            <TouchableOpacity style={styles.refreshButton} onPress={handleReloadButton}>
+              <IconSymbol size={18} name="arrow.clockwise" color={COLORS.primary} />
+              <ThemedText style={styles.refreshButtonText}>Reload</ThemedText>
+            </TouchableOpacity>
+          </View>
+          <ThemedText style={styles.subtitle}>Past completed sessions & receipts. Auto-refreshes every 30s.</ThemedText>
         </View>
 
         <View style={styles.content}>
@@ -96,6 +152,14 @@ export default function HistoryListScreen() {
                 keyExtractor={(item) => item.id}
                 contentContainerStyle={styles.listContent}
                 showsVerticalScrollIndicator={false}
+                refreshControl={
+                  <RefreshControl
+                    refreshing={refreshing}
+                    onRefresh={handleRefresh}
+                    tintColor={COLORS.primary}
+                    colors={[COLORS.primary]}
+                  />
+                }
                 ListEmptyComponent={
                   <ThemedText style={{ textAlign: 'center', marginTop: 24, color: COLORS.textBody }}>No past sessions found.</ThemedText>
                 }
@@ -222,8 +286,27 @@ const styles = StyleSheet.create({
     gap: 4,
     marginTop: 8,
   },
+  headerTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
   title: {
     color: COLORS.textTitle,
+  },
+  refreshButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#EFF6FF',
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  refreshButtonText: {
+    color: COLORS.primary,
+    fontSize: 13,
+    fontWeight: '600',
   },
   subtitle: {
     color: COLORS.textBody,
@@ -280,13 +363,13 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   membershipBadge: {
-    backgroundColor: '#FEF08A',
+    backgroundColor: '#D1FAE5',
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 8,
   },
   membershipText: {
-    color: '#854D0E',
+    color: '#065F46',
     fontSize: 10,
     fontWeight: '800',
   },
