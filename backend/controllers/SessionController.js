@@ -11,6 +11,7 @@ const auditLog = require('../lib/auditLog');
 const SessionService = require('../services/SessionService');
 const PaymentService = require('../services/PaymentService');
 const { isValidMethod, isGatewayMethod, isCashMethod } = require('../services/payments/paymentServiceInterface');
+const Transaction = require('../models/Transaction');
 
 /** Allowed sort fields for getAllSessions (user-controlled sort_by is validated against this). */
 const ALLOWED_SORT_FIELDS = ['createdAt', 'updatedAt', 'start_time', 'end_time', 'session_id', 'status'];
@@ -895,6 +896,24 @@ const processPayment = async (req, res, next) => {
         }
         pushSessionEvent(session, 'payment_received', { method: 'cash' });
         await session.save();
+
+        // Record transaction for cash payment
+        try {
+          await Transaction.create({
+            type: "parking",
+            amount: session.bill.amount,
+            currency: session.bill.currency || "VND",
+            user_id: session.user_id,
+            reference_id: session.session_id,
+            lot_id: session.lot_id,
+            description: `Thanh toán gửi xe (Tiền mặt) - Session ${session.session_id}`,
+            status: "completed",
+            metadata: { method: 'cash', transaction_id: result.transaction_id }
+          });
+        } catch (txnErr) {
+          logger.error('Failed to create parking transaction (cash)', { session_id: session.session_id, error: txnErr.message });
+        }
+
         return res.status(200).json({
           message: 'Payment processed successfully',
           data: {
@@ -1257,6 +1276,23 @@ const exitFlow = async (req, res, next) => {
             session.payment_idempotency_keys.push(idempotency_key);
           }
           pushSessionEvent(session, 'payment_received', { method: 'cash' });
+
+          // Record transaction for cash payment in exit flow
+          try {
+            await Transaction.create({
+              type: "parking",
+              amount: computedAmount,
+              currency: currency || "VND",
+              user_id: session.user_id,
+              reference_id: session.session_id,
+              lot_id: session.lot_id,
+              description: `Thanh toán gửi xe (Exit Flow - Tiền mặt) - Session ${session.session_id}`,
+              status: "completed",
+              metadata: { method: 'cash', transaction_id: result.transaction_id }
+            });
+          } catch (txnErr) {
+            logger.error('Failed to create parking transaction (exit flow cash)', { session_id: session.session_id, error: txnErr.message });
+          }
         } catch (err) {
           return res.status(400).json({
             message: err.message || 'Cash payment requires cash_drawer_confirmed'
@@ -1266,6 +1302,9 @@ const exitFlow = async (req, res, next) => {
     } else if (membershipActive && !billAlreadyPaid) {
       session.bill.status = 'paid';
       pushSessionEvent(session, 'payment_received', { method: 'membership' });
+      
+      // We could record a 0-amount transaction for membership if needed
+      // but usually we care about cash/gateway for "Revenue".
     }
 
     session.end_time = endTime;

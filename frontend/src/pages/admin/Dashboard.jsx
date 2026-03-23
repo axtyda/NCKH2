@@ -9,7 +9,10 @@ import {
   CircularProgress,
   Divider,
   Chip,
-  Button
+  Button,
+  Select,
+  MenuItem,
+  FormControl
 } from '@mui/material';
 import {
   Users,
@@ -19,7 +22,10 @@ import {
   ArrowRight,
   Clock,
   MapPin,
-  Buildings
+  Buildings,
+  CurrencyCircleDollar,
+  ChartPieSlice,
+  TrendUp
 } from '@phosphor-icons/react';
 import adminService from '../../services/adminService';
 import { getAllSessions } from '../../services/api/sessionService';
@@ -29,6 +35,7 @@ export default function Dashboard() {
   const [recentSessions, setRecentSessions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [revenuePeriod, setRevenuePeriod] = useState('today');
 
   useEffect(() => {
     fetchDashboardData();
@@ -57,6 +64,13 @@ export default function Dashboard() {
       </Box>
     );
   }
+
+  const formatCurrency = (amount) => {
+    return new Intl.NumberFormat('vi-VN', {
+      style: 'currency',
+      currency: 'VND',
+    }).format(amount || 0);
+  };
 
   const StatCard = ({ title, value, icon: Icon, color, subtitle }) => (
     <Card sx={{ height: '100%', boxShadow: '0 0 2px 0 rgba(145, 158, 171, 0.2), 0 12px 24px -4px rgba(145, 158, 171, 0.12)', borderRadius: 4 }}>
@@ -141,8 +155,66 @@ export default function Dashboard() {
           />
         </Grid>
 
-        {/* Charts / Activity Section */}
-        <Grid item xs={12} md={8}>
+        {/* Revenue Section */}
+        <Grid item xs={12} md={6}>
+          <Card sx={{ height: '100%', borderRadius: 4, boxShadow: '0 0 2px 0 rgba(145, 158, 171, 0.2), 0 12px 24px -4px rgba(145, 158, 171, 0.12)' }}>
+            <Box sx={{ p: 3, borderBottom: '1px solid', borderColor: 'grey.100', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <Typography variant="h6" sx={{ fontWeight: 700 }}>Phân tích doanh thu</Typography>
+              <FormControl size="small" sx={{ minWidth: 150 }}>
+                <Select
+                  value={revenuePeriod}
+                  onChange={(e) => setRevenuePeriod(e.target.value)}
+                  sx={{ borderRadius: 2, fontWeight: 600 }}
+                >
+                  <MenuItem value="today">Hôm nay</MenuItem>
+                  <MenuItem value="week">Tuần này</MenuItem>
+                  <MenuItem value="month">Tháng này</MenuItem>
+                  <MenuItem value="year">Năm nay</MenuItem>
+                  <MenuItem value="allTime">Toàn thời gian</MenuItem>
+                </Select>
+              </FormControl>
+            </Box>
+            <CardContent sx={{ p: 3 }}>
+              <Stack spacing={4}>
+                <Box>
+                  <Typography variant="overline" sx={{ color: 'text.secondary', fontWeight: 700 }}>Tổng doanh thu</Typography>
+                  <Typography variant="h3" sx={{ fontWeight: 800, color: 'success.main' }}>
+                    {formatCurrency(stats?.revenue?.[revenuePeriod]?.total)}
+                  </Typography>
+                </Box>
+                
+                <Divider />
+                
+                <Grid container spacing={2}>
+                  <Grid item xs={6}>
+                    <Box sx={{ p: 2, borderRadius: 2, backgroundColor: 'primary.lighter' }}>
+                      <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1, color: 'primary.main' }}>
+                        <IdentificationCard size={20} weight="duotone" />
+                        <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>Hội viên</Typography>
+                      </Stack>
+                      <Typography variant="h6" sx={{ fontWeight: 700 }}>
+                        {formatCurrency(stats?.revenue?.[revenuePeriod]?.membership)}
+                      </Typography>
+                    </Box>
+                  </Grid>
+                  <Grid item xs={6}>
+                    <Box sx={{ p: 2, borderRadius: 2, backgroundColor: 'warning.lighter' }}>
+                      <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1, color: 'warning.main' }}>
+                        <Car size={20} weight="duotone" />
+                        <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>Khách vãng lai</Typography>
+                      </Stack>
+                      <Typography variant="h6" sx={{ fontWeight: 700 }}>
+                        {formatCurrency(stats?.revenue?.[revenuePeriod]?.parking)}
+                      </Typography>
+                    </Box>
+                  </Grid>
+                </Grid>
+              </Stack>
+            </CardContent>
+          </Card>
+        </Grid>
+
+        <Grid item xs={12} md={6}>
           <Card sx={{
             height: '100%',
             borderRadius: 4,

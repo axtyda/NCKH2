@@ -4,6 +4,7 @@
 const User = require("../models/User");
 const Membership = require("../models/Membership");
 const MembershipCard = require("../models/MembershipCard");
+const Transaction = require("../models/Transaction");
 const { checkRfidCardsUniqueness } = require("../lib/rfidUniqueness");
 const auditLog = require("../lib/auditLog");
 
@@ -210,6 +211,23 @@ const grantMembership = async (req, res) => {
     }
 
     await user.save();
+
+    // Create a transaction record for the membership purchase
+    try {
+      await Transaction.create({
+        type: "membership",
+        amount: membership.stat.price,
+        currency: "VND",
+        user_id: uid,
+        reference_id: membership.membership_id,
+        description: `Bán gói: ${membership.name} cho user ${uid}`,
+        status: "completed"
+      });
+    } catch (txnErr) {
+      console.error("Failed to create membership transaction:", txnErr);
+      // We don't fail the whole request if transaction recording fails
+    }
+
     const newPlain = user && typeof user.toObject === "function" ? user.toObject() : { ...user };
     await auditLog.record(req, "update", "user", oldPlain, newPlain);
     res.json(user);

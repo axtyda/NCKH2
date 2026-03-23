@@ -4,6 +4,8 @@ const MembershipCard = require("../models/MembershipCard");
 const GuestCard = require("../models/GuestCard");
 const Session = require("../models/Session");
 const Lot = require("../models/Lot");
+const Transaction = require("../models/Transaction");
+const SessionService = require("../services/SessionService");
 const jwt = require("jsonwebtoken");
 const auditLog = require("../lib/auditLog");
 
@@ -143,7 +145,13 @@ exports.getDashboardStats = async (req, res) => {
       membershipCards,
       guestCardsCount,
       activeSessionsCount,
-      lots
+      lots,
+      activeSessionsDocs,
+      revenueToday,
+      revenueWeek,
+      revenueMonth,
+      revenueYear,
+      revenueAllTime
     ] = await Promise.all([
       User.countDocuments(),
       User.countDocuments({ "membership_plan.status": "yes" }),
@@ -152,8 +160,118 @@ exports.getDashboardStats = async (req, res) => {
       ]),
       GuestCard.countDocuments(),
       Session.countDocuments({ status: "ongoing" }),
-      Lot.find({}, "lot_id lotName capacity ongoing_count").lean()
+      Lot.find({}, "lot_id lotName capacity ongoing_count").lean(),
+      // Today's Revenue Aggregation
+      Transaction.aggregate([
+        {
+          $match: {
+            status: "completed",
+            created_at: { $gte: new Date(new Date().setHours(0, 0, 0, 0)) }
+          }
+        },
+        {
+          $group: {
+            _id: "$type",
+            total: { $sum: "$amount" }
+          }
+        }
+      ]),
+      // Ongoing sessions for estimation
+      Session.find({ status: "ongoing", "membership_covered_at_entry": { $ne: true } }),
+      // Today's Revenue Aggregation
+      Transaction.aggregate([
+        {
+          $match: {
+            status: "completed",
+            created_at: { $gte: new Date(new Date().setHours(0, 0, 0, 0)) }
+          }
+        },
+        {
+          $group: {
+            _id: "$type",
+            total: { $sum: "$amount" }
+          }
+        }
+      ]),
+      // This Week's Revenue (Starting Monday)
+      Transaction.aggregate([
+        {
+          $match: {
+            status: "completed",
+            created_at: { 
+              $gte: (() => {
+                const now = new Date();
+                const day = now.getDay();
+                const diff = now.getDate() - day + (day === 0 ? -6 : 1);
+                return new Date(new Date(now.setDate(diff)).setHours(0, 0, 0, 0));
+              })()
+            }
+          }
+        },
+        {
+          $group: {
+            _id: "$type",
+            total: { $sum: "$amount" }
+          }
+        }
+      ]),
+      // This Month's Revenue
+      Transaction.aggregate([
+        {
+          $match: {
+            status: "completed",
+            created_at: { $gte: new Date(new Date().getFullYear(), new Date().getMonth(), 1) }
+          }
+        },
+        {
+          $group: {
+            _id: "$type",
+            total: { $sum: "$amount" }
+          }
+        }
+      ]),
+      // This Year's Revenue
+      Transaction.aggregate([
+        {
+          $match: {
+            status: "completed",
+            created_at: { $gte: new Date(new Date().getFullYear(), 0, 1) }
+          }
+        },
+        {
+          $group: {
+            _id: "$type",
+            total: { $sum: "$amount" }
+          }
+        }
+      ]),
+      // All-time Revenue
+      Transaction.aggregate([
+        {
+          $match: { status: "completed" }
+        },
+        {
+          $group: {
+            _id: "$type",
+            total: { $sum: "$amount" }
+          }
+        }
+      ])
     ]);
+
+    const formatRevenue = (aggResults) => ({
+      total: aggResults.reduce((acc, curr) => acc + Number(curr.total || 0), 0),
+      membership: Number(aggResults.find(r => r._id === 'membership')?.total || 0),
+      parking: Number(aggResults.find(r => r._id === 'parking')?.total || 0),
+    });
+
+    const revenueStats = {
+      today: formatRevenue(revenueToday),
+      week: formatRevenue(revenueWeek),
+      month: formatRevenue(revenueMonth),
+      year: formatRevenue(revenueYear),
+      allTime: formatRevenue(revenueAllTime)
+    };
 
     // Format card stats into a clean object
     const mTotal = membershipCards.reduce((acc, curr) => acc + curr.count, 0);
@@ -177,6 +295,7 @@ exports.getDashboardStats = async (req, res) => {
         sessions: {
           active: activeSessionsCount,
         },
+        revenue: revenueStats,
         lots: lots.map(l => ({
           ...l,
           occupancyRate: l.capacity > 0 ? (l.ongoing_count / l.capacity) * 100 : 0

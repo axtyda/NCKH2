@@ -349,10 +349,10 @@ export default function UserManagement() {
             <Typography variant="body2" sx={{ fontWeight: 600 }}>
               {planObj?.name || 'Gói ẩn danh'}
             </Typography>
-            <Chip 
-              label={isExpired ? 'Hết hạn' : 'Hoạt động'} 
-              color={isExpired ? 'error' : 'success'} 
-              size="small" 
+            <Chip
+              label={isExpired ? 'Hết hạn' : 'Hoạt động'}
+              color={isExpired ? 'error' : 'success'}
+              size="small"
               sx={{ height: 20, fontSize: '0.65rem' }}
             />
           </Box>
@@ -1064,7 +1064,7 @@ function GrantMembershipDialog({ open, onClose, user, plans, onSuccess, onError 
               {plans.length === 0 && (
                 <MenuItem value="" disabled>Không có gói nào (tạo gói trước)</MenuItem>
               )}
-               {plans.map(p => (
+              {plans.map(p => (
                 <MenuItem key={p.membership_id || p._id} value={p.membership_id || p._id}>
                   {p.name} — {p.stat?.duration} tháng — {parseDecimal(p.stat?.price).toLocaleString('vi-VN')} ₫
                 </MenuItem>
@@ -1084,13 +1084,13 @@ function GrantMembershipDialog({ open, onClose, user, plans, onSuccess, onError 
           </Grid>
           <Grid item xs={12}>
             <TextField
-              label="Mã thẻ RFID (tuỳ chọn)"
+              label="Mã thẻ RFID"
               value={rfidInput}
               onChange={(e) => setRfidInput(e.target.value)}
               fullWidth
               size="small"
               placeholder="Ví dụ: TEST-CARD-001"
-              helperText="Để trống = tự động sinh RFID ảo. Nhập mã thẻ = gán thẻ vật lý từ kho."
+            // helperText="Để trống = tự động sinh RFID ảo. Nhập mã thẻ = gán thẻ vật lý từ kho."
             />
           </Grid>
           {selectedPlan && (
