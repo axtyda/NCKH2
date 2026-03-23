@@ -18,7 +18,7 @@ import {
   MenuItem
 } from '@mui/material';
 import { DataGrid } from '@mui/x-data-grid';
-import { Users, Plus, WarningCircle } from '@phosphor-icons/react';
+import { Users, Plus, WarningCircle, ArrowsCounterClockwise } from '@phosphor-icons/react';
 import {
   Edit as EditIcon,
   Delete as DeleteIcon,
@@ -411,8 +411,12 @@ export default function UserManagement() {
 
   const adminColumns = [
     {
-      field: 'profile_full_name', headerName: 'Họ và tên', width: 250,
+      field: 'profile_full_name', headerName: 'Họ và tên', width: 220,
       renderCell: (params) => params.row.profile?.full_name || ''
+    },
+    {
+      field: 'profile_email', headerName: 'Email', width: 250,
+      renderCell: (params) => params.row.profile?.email || ''
     },
     {
       field: 'actions', headerName: 'Hành động', width: 150,
@@ -445,6 +449,12 @@ export default function UserManagement() {
     }
   };
 
+  const handleRefresh = () => {
+    fetchUsers();
+    if (adminUser?.super_admin) fetchAdmins();
+    setSnackbar({ open: true, message: 'Đã cập nhật dữ liệu mới nhất', severity: 'info' });
+  };
+
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
       {/* Header */}
@@ -456,6 +466,16 @@ export default function UserManagement() {
           </Typography>
         </Box>
         <Box sx={{ flex: 1 }} />
+        <IconButton
+          onClick={handleRefresh}
+          title="Làm mới dữ liệu"
+          sx={{
+            color: 'grey.600',
+            '&:hover': { color: 'primary.main', backgroundColor: 'primary.lighter' }
+          }}
+        >
+          <ArrowsCounterClockwise size={22} weight="bold" />
+        </IconButton>
         {tabValue === 0 && (
           <Button
             variant="contained"
@@ -991,24 +1011,12 @@ function GrantMembershipDialog({ open, onClose, user, plans, onSuccess, onError 
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    if (open && user) {
+    if (open) {
       setSelectedPlanId('');
+      setStartDate(new Date().toISOString().split('T')[0]);
       setRfidInput('');
-      
-      // Mặc định ngày bắt đầu là hôm nay
-      let defaultStart = new Date();
-      
-      // Nếu user đang có gói còn hạn, tự động đề xuất ngày bắt đầu nối tiếp
-      if (user.membership_plan?.status === 'yes' && user.membership_plan.end_date) {
-        const currentEnd = new Date(user.membership_plan.end_date);
-        if (currentEnd > defaultStart) {
-          defaultStart = currentEnd;
-        }
-      }
-      
-      setStartDate(defaultStart.toISOString().split('T')[0]);
     }
-  }, [open, user]);
+  }, [open]);
 
   if (!user) return null;
 
@@ -1056,15 +1064,9 @@ function GrantMembershipDialog({ open, onClose, user, plans, onSuccess, onError 
         <Typography variant="h6" sx={{ mb: 0.5, fontWeight: 700 }}>
           Cấp Gói Thành viên
         </Typography>
-        <Typography variant="body2" sx={{ mb: 2, color: 'text.secondary' }}>
+        <Typography variant="body2" sx={{ mb: 3, color: 'text.secondary' }}>
           Cho khách hàng: <strong>{user.profile?.full_name || user.user_name}</strong>
         </Typography>
-
-        {user.membership_plan?.status === 'yes' && user.membership_plan.end_date && (
-          <Alert severity="info" sx={{ mb: 3, py: 0.5 }}>
-            Hội viên đang có gói đến <strong>{new Date(user.membership_plan.end_date).toLocaleDateString('vi-VN')}</strong>. Ngày bắt đầu đã được tự động dời để gia hạn.
-          </Alert>
-        )}
 
         <Grid container spacing={2}>
           <Grid item xs={12}>
@@ -1107,8 +1109,8 @@ function GrantMembershipDialog({ open, onClose, user, plans, onSuccess, onError 
               onChange={(e) => setRfidInput(e.target.value)}
               fullWidth
               size="small"
-              placeholder={user.rfid_cards?.[0] || "Ví dụ: TEST-CARD-001"}
-              helperText={user.rfid_cards?.length > 0 ? "Để trống để tiếp tục sử dụng thẻ cũ." : "Để trống để tự động sinh RFID ảo."}
+              placeholder="Ví dụ: TEST-CARD-001"
+            // helperText="Để trống = tự động sinh RFID ảo. Nhập mã thẻ = gán thẻ vật lý từ kho."
             />
           </Grid>
           {selectedPlan && (
@@ -1132,4 +1134,3 @@ function GrantMembershipDialog({ open, onClose, user, plans, onSuccess, onError 
     </Dialog>
   );
 }
-

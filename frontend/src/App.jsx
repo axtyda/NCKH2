@@ -9,8 +9,8 @@ import CardManagementPage from './pages/admin/cards/CardManagementPage';
 import DeviceManagementPage from './pages/admin/devices/DeviceManagementPage';
 import SessionPage from './pages/admin/sessions/SessionPage';
 import AuditLogPage from './pages/admin/auditlog/AuditLogPage';
-import UserManagement from './pages/admin/UserManagement';
-import Dashboard from './pages/admin/Dashboard';
+import UserManagement from './pages/admin/user-management/UserManagement';
+import Dashboard from './pages/admin/dashboard/Dashboard';
 import MembershipManagementPage from './pages/admin/memberships/MembershipManagementPage';
 import logoSvg from './assets/Logo_Dai_hoc_Can_Tho.svg';
 import { Box } from '@mui/material';
@@ -103,15 +103,15 @@ function App() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden' }}>
-      <TitleBar 
-        title="Parking Lot — Frontend" 
-        logo={logoSvg} 
+      <TitleBar
+        title="Parking Lot — Frontend"
+        logo={logoSvg}
         menuExpanded={menuExpanded}
         onMenuToggle={setMenuExpanded}
       />
       <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
-        <AdminSidebar 
-          expanded={menuExpanded} 
+        <AdminSidebar
+          expanded={menuExpanded}
           currentPage={currentPage}
           onNavigate={setCurrentPage}
         />
