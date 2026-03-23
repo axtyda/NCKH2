@@ -146,7 +146,6 @@ exports.getDashboardStats = async (req, res) => {
       guestCardsCount,
       activeSessionsCount,
       lots,
-      activeSessionsDocs,
       revenueToday,
       revenueWeek,
       revenueMonth,
@@ -161,23 +160,6 @@ exports.getDashboardStats = async (req, res) => {
       GuestCard.countDocuments(),
       Session.countDocuments({ status: "ongoing" }),
       Lot.find({}, "lot_id lotName capacity ongoing_count").lean(),
-      // Today's Revenue Aggregation
-      Transaction.aggregate([
-        {
-          $match: {
-            status: "completed",
-            created_at: { $gte: new Date(new Date().setHours(0, 0, 0, 0)) }
-          }
-        },
-        {
-          $group: {
-            _id: "$type",
-            total: { $sum: "$amount" }
-          }
-        }
-      ]),
-      // Ongoing sessions for estimation
-      Session.find({ status: "ongoing", "membership_covered_at_entry": { $ne: true } }),
       // Today's Revenue Aggregation
       Transaction.aggregate([
         {
