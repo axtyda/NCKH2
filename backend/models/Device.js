@@ -81,6 +81,11 @@ const DeviceSchema = new Schema(
 
     mqtt: { type: MqttSchema },
 
+    // Grid position when device is assigned to a specific cell on a zone layout
+    grid_position: {
+      type: new Schema({ row: Number, column: Number }, { _id: false }),
+    },
+
     // Arbitrary per-device configuration blob
     config: { type: Schema.Types.Mixed }
   },

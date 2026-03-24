@@ -108,7 +108,7 @@ function resolveZoneFloor(lot, body) {
   const hasFloors = floors.length > 0;
   const maxFloor = hasFloors ? Math.max(...floors) : 0;
   const minFloor = hasFloors ? Math.min(...floors) : 0;
-   const hasNegative = floors.some((f) => f < 0);
+  const hasNegative = floors.some((f) => f < 0);
   const intent = body && body.floorIntent;
 
   if (intent === "auto-next-upper") {

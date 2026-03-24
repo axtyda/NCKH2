@@ -4,8 +4,11 @@
  */
 import { useState } from 'react';
 import { ArrowLeft } from '@phosphor-icons/react';
-import { Radio } from '../components/ui/Radio';
-import { Button } from '../components/ui/Button';
+import { Button, Radio as MuiRadio, FormControlLabel } from '@mui/material';
+
+const Radio = ({ label, ...props }) => (
+  <FormControlLabel control={<MuiRadio {...props} />} label={label} />
+);
 
 export function RadioDemo({ onBack }) {
   const [verticalChoice, setVerticalChoice] = useState('option2');

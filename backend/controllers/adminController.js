@@ -1,4 +1,11 @@
 const Admin = require("../models/Admin");
+const User = require("../models/User");
+const MembershipCard = require("../models/MembershipCard");
+const GuestCard = require("../models/GuestCard");
+const Session = require("../models/Session");
+const Lot = require("../models/Lot");
+const Transaction = require("../models/Transaction");
+const SessionService = require("../services/SessionService");
 const jwt = require("jsonwebtoken");
 const crypto = require("crypto");
 const AdminRefreshToken = require("../models/AdminRefreshToken");
@@ -21,7 +28,7 @@ function createAdminAccessToken(admin) {
   const minutes = configService.get("admin_access_token_ttl_minutes");
   const expiresIn = typeof minutes === "number" && minutes > 0 ? `${minutes}m` : "60m";
 
-  return jwt.sign({ sub: admin.admin_id, role: "admin" }, secret, {
+  return jwt.sign({ sub: admin.admin_id, role: "admin", super_admin: admin.super_admin }, secret, {
     expiresIn,
     algorithm: "HS256",
   });
@@ -247,5 +254,161 @@ exports.refreshAdmin = async (req, res) => {
       success: false,
       message: err.message || "Failed to refresh admin token",
     });
+  }
+};
+
+/**
+ * GET /api/admins/stats
+ * Aggregates key metrics for the dashboard.
+ */
+exports.getDashboardStats = async (req, res) => {
+  try {
+    const [
+      totalUsers,
+      activeMembersCount,
+      membershipCards,
+      guestCardsCount,
+      activeSessionsCount,
+      lots,
+      revenueToday,
+      revenueWeek,
+      revenueMonth,
+      revenueYear,
+      revenueAllTime
+    ] = await Promise.all([
+      User.countDocuments(),
+      User.countDocuments({ "membership_plan.status": "yes" }),
+      MembershipCard.aggregate([
+        { $group: { _id: "$status", count: { $sum: 1 } } }
+      ]),
+      GuestCard.countDocuments(),
+      Session.countDocuments({ status: "ongoing" }),
+      Lot.find({}, "lot_id lotName capacity ongoing_count").lean(),
+      // Today's Revenue Aggregation
+      Transaction.aggregate([
+        {
+          $match: {
+            status: "completed",
+            created_at: { $gte: new Date(new Date().setHours(0, 0, 0, 0)) }
+          }
+        },
+        {
+          $group: {
+            _id: "$type",
+            total: { $sum: "$amount" }
+          }
+        }
+      ]),
+      // This Week's Revenue (Starting Monday)
+      Transaction.aggregate([
+        {
+          $match: {
+            status: "completed",
+            created_at: { 
+              $gte: (() => {
+                const now = new Date();
+                const day = now.getDay();
+                const diff = now.getDate() - day + (day === 0 ? -6 : 1);
+                return new Date(new Date(now.setDate(diff)).setHours(0, 0, 0, 0));
+              })()
+            }
+          }
+        },
+        {
+          $group: {
+            _id: "$type",
+            total: { $sum: "$amount" }
+          }
+        }
+      ]),
+      // This Month's Revenue
+      Transaction.aggregate([
+        {
+          $match: {
+            status: "completed",
+            created_at: { $gte: new Date(new Date().getFullYear(), new Date().getMonth(), 1) }
+          }
+        },
+        {
+          $group: {
+            _id: "$type",
+            total: { $sum: "$amount" }
+          }
+        }
+      ]),
+      // This Year's Revenue
+      Transaction.aggregate([
+        {
+          $match: {
+            status: "completed",
+            created_at: { $gte: new Date(new Date().getFullYear(), 0, 1) }
+          }
+        },
+        {
+          $group: {
+            _id: "$type",
+            total: { $sum: "$amount" }
+          }
+        }
+      ]),
+      // All-time Revenue
+      Transaction.aggregate([
+        {
+          $match: { status: "completed" }
+        },
+        {
+          $group: {
+            _id: "$type",
+            total: { $sum: "$amount" }
+          }
+        }
+      ])
+    ]);
+
+    const formatRevenue = (aggResults) => ({
+      total: aggResults.reduce((acc, curr) => acc + Number(curr.total || 0), 0),
+      membership: Number(aggResults.find(r => r._id === 'membership')?.total || 0),
+      parking: Number(aggResults.find(r => r._id === 'parking')?.total || 0),
+    });
+
+    const revenueStats = {
+      today: formatRevenue(revenueToday),
+      week: formatRevenue(revenueWeek),
+      month: formatRevenue(revenueMonth),
+      year: formatRevenue(revenueYear),
+      allTime: formatRevenue(revenueAllTime)
+    };
+
+    // Format card stats into a clean object
+    const mTotal = membershipCards.reduce((acc, curr) => acc + curr.count, 0);
+    const cardStats = {
+      total: mTotal + guestCardsCount,
+      membership: mTotal,
+      guest: guestCardsCount,
+      available: membershipCards.find(c => c._id === 'available')?.count || 0,
+      assigned: membershipCards.find(c => c._id === 'assigned')?.count || 0,
+      lost: membershipCards.find(c => c._id === 'lost')?.count || 0,
+    };
+
+    res.json({
+      success: true,
+      data: {
+        users: {
+          total: totalUsers,
+          activeMembers: activeMembersCount,
+        },
+        cards: cardStats,
+        sessions: {
+          active: activeSessionsCount,
+        },
+        revenue: revenueStats,
+        lots: lots.map(l => ({
+          ...l,
+          occupancyRate: l.capacity > 0 ? (l.ongoing_count / l.capacity) * 100 : 0
+        }))
+      }
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, message: "Failed to fetch dashboard stats", error: err.message });
   }
 };

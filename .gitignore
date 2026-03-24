@@ -41,4 +41,5 @@ playwright/.cache/
 __pycache__/
 *.py[cod]
 *.class
-
+*$py.class
+*.pyc

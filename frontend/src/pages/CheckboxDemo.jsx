@@ -4,8 +4,11 @@
  */
 import { useState } from 'react';
 import { ArrowLeft } from '@phosphor-icons/react';
-import { Checkbox } from '../components/ui/Checkbox';
-import { Button } from '../components/ui/Button';
+import { Button, Checkbox as MuiCheckbox, FormControlLabel } from '@mui/material';
+
+const Checkbox = ({ label, ...props }) => (
+  <FormControlLabel control={<MuiCheckbox {...props} />} label={label} />
+);
 
 export function CheckboxDemo({ onBack }) {
   const [agreed, setAgreed] = useState(false);

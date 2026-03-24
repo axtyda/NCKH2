@@ -1,0 +1,393 @@
+.layout-grid-container {
+  overflow: auto;
+  flex: 1;
+  padding: 32px;
+  background-color: #F8FAFC;
+  /* Softer, cooler background */
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+}
+
+.layout-grid {
+  display: grid;
+  background-color: #ffffff;
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(145, 158, 171, 0.12);
+  user-select: none;
+  border: 1px solid #DFE3E8;
+  /* Dotted paper background */
+  background-image: radial-gradient(#DFE3E8 1px, transparent 0);
+  background-position: -1px -1px;
+}
+
+.grid-cell {
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s ease-in-out;
+}
+
+/* Hover over empty cells to show where to click */
+.grid-cell:hover::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-color: rgba(99, 102, 241, 0.05);
+  /* very soft indigo highlight */
+  pointer-events: none;
+  z-index: 30;
+  /* overlay above everything */
+  border: 1px dashed rgba(99, 102, 241, 0.4);
+}
+
+.cell-empty {
+  background-color: transparent;
+}
+
+/* Roads: Solid grey color to contrast with the white grid */
+.cell-road {
+  background-color: #E2E8F0;
+  /* A nice light slate gray for asphalt feel */
+  z-index: 1;
+}
+
+/* Previews */
+.preview-valid {
+  background-color: rgba(34, 197, 94, 0.1) !important;
+  box-shadow: inset 0 0 0 2px rgba(34, 197, 94, 0.3) !important;
+  z-index: 20;
+}
+
+.preview-invalid {
+  background-color: rgba(255, 86, 48, 0.1) !important;
+  box-shadow: inset 0 0 0 2px rgba(255, 86, 48, 0.3) !important;
+  z-index: 20;
+}
+
+/* Selection outline applied to cell */
+.cell-selected {
+  outline: 2px solid #8E33FF !important;
+  /* primary indigo */
+  outline-offset: -2px;
+  z-index: 15;
+}
+
+/* Inner wrappers for structural items */
+.cell-content-wrapper {
+  width: calc(100% - 6px);
+  height: calc(100% - 6px);
+  margin: 3px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-primary, 'Public Sans', sans-serif);
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  box-sizing: border-box;
+  transition: all 0.2s ease;
+}
+
+/* Wall: Brick pattern */
+.cell-wall {
+  box-shadow: none !important;
+  border: none !important;
+  outline: none !important;
+}
+
+.cell-wall:hover::after {
+  display: none !important; /* Disable grid hover effect for walls */
+}
+
+.cell-wall.cell-selected {
+  outline: none !important; /* Disable selection outline for walls */
+}
+
+.cell-wall .cell-content-wrapper {
+  background-color: #000000;
+  /* Mortar */
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 100 100' xmlns='http://www.w3.org/2000/svg'%3E%3Crect width='100' height='100' fill='%23000' /%3E%3Crect x='2' y='2' width='21' height='21' fill='%23fff' /%3E%3Crect x='27' y='2' width='46' height='21' fill='%23fff' /%3E%3Crect x='77' y='2' width='21' height='21' fill='%23fff' /%3E%3Crect x='2' y='27' width='46' height='21' fill='%23fff' /%3E%3Crect x='52' y='27' width='46' height='21' fill='%23fff' /%3E%3Crect x='2' y='52' width='21' height='21' fill='%23fff' /%3E%3Crect x='27' y='52' width='46' height='21' fill='%23fff' /%3E%3Crect x='77' y='52' width='21' height='21' fill='%23fff' /%3E%3Crect x='2' y='77' width='46' height='21' fill='%23fff' /%3E%3Crect x='52' y='77' width='46' height='21' fill='%23fff' /%3E%3C/svg%3E");
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  color: transparent;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  border: none !important;
+  outline: none !important;
+}
+
+/* Arrow: Painted direction on road */
+.cell-arrow {
+  background-color: transparent !important;
+  box-shadow: none !important;
+  border: none !important;
+  z-index: 2;
+}
+
+.cell-arrow .cell-content-wrapper {
+  color: #64748B;
+  /* Darker arrow color so it is visible without background */
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  border-radius: 0;
+  border: none !important;
+  background-color: transparent !important;
+  box-shadow: none !important;
+}
+
+/* Slots: Inspired by the image. Painted lines */
+.cell-slot .cell-content-wrapper {
+  background-color: #ffffff;
+  border: 1px solid #E2E8F0;
+  color: #64748B;
+  box-shadow: inset 0 0 10px rgba(0, 0, 0, 0.02), 0 1px 3px rgba(0, 0, 0, 0.06);
+}
+
+.cell-slot:hover .cell-content-wrapper {
+  background-color: #F8FAFC;
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.08);
+  color: #475569;
+}
+
+.cell-slot[data-orientation="horizontal"] .cell-content-wrapper {
+  border-left-color: transparent;
+  /* Open on one side */
+  border-right: 4px solid #CBD5E1;
+  /* Stop bumper */
+}
+
+.cell-slot[data-orientation="vertical"] .cell-content-wrapper {
+  border-bottom-color: transparent;
+  border-top: 4px solid #CBD5E1;
+}
+
+/* Entry/Exit: Beautiful rounded badges with barrier graphics */
+.cell-entry .cell-content-wrapper {
+  background-color: #F8FAFC;
+  border: 2px solid #10B981;
+  color: #059669;
+  font-weight: 800;
+  border-radius: 8px;
+  position: relative;
+  overflow: hidden;
+  box-shadow: none;
+}
+
+.cell-entry .cell-content-wrapper::before {
+  content: "IN";
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  background: #10B981;
+  color: white;
+  padding: 2px 4px;
+  border-radius: 4px;
+  font-size: 10px;
+}
+
+.cell-entry .cell-content-wrapper::after {
+  content: "";
+  position: absolute;
+  bottom: 20%;
+  left: 10%;
+  width: 80%;
+  height: 6px;
+  background: repeating-linear-gradient(45deg, #10B981, #10B981 6px, #FFFFFF 6px, #FFFFFF 12px);
+  border-radius: 2px;
+  box-shadow: none;
+}
+
+.cell-exit .cell-content-wrapper {
+  background-color: #F8FAFC;
+  border: 2px solid #F43F5E;
+  color: #E11D48;
+  font-weight: 800;
+  border-radius: 8px;
+  position: relative;
+  overflow: hidden;
+  box-shadow: none;
+}
+
+.cell-exit .cell-content-wrapper::before {
+  content: "OUT";
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  background: #F43F5E;
+  color: white;
+  padding: 2px 4px;
+  border-radius: 4px;
+  font-size: 10px;
+}
+
+.cell-exit .cell-content-wrapper::after {
+  content: "";
+  position: absolute;
+  bottom: 20%;
+  left: 10%;
+  width: 80%;
+  height: 6px;
+  background: repeating-linear-gradient(45deg, #F43F5E, #F43F5E 6px, #FFFFFF 6px, #FFFFFF 12px);
+  border-radius: 2px;
+  box-shadow: none;
+}
+
+/* --- Top-Down Car Graphics --- */
+.car-graphic {
+  position: relative;
+  border-radius: 8px;
+  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.2), inset 0 2px 4px rgba(255, 255, 255, 0.3);
+  display: flex;
+  border: 1px solid rgba(0, 0, 0, 0.15);
+  transition: all 0.2s ease;
+  box-sizing: border-box;
+}
+
+.grid-cell[data-orientation="vertical"] .car-graphic {
+  width: 65%;
+  height: 85%;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10% 0;
+}
+
+.grid-cell[data-orientation="horizontal"] .car-graphic {
+  width: 85%;
+  height: 65%;
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0 10%;
+}
+
+/* Windows */
+.car-windshield,
+.car-rear-window {
+  background-color: #1F2937;
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.2);
+}
+
+/* Vertical windows */
+.grid-cell[data-orientation="vertical"] .car-windshield {
+  width: 80%;
+  height: 15%;
+  border-radius: 4px 4px 0 0;
+}
+
+.grid-cell[data-orientation="vertical"] .car-rear-window {
+  width: 80%;
+  height: 10%;
+  border-radius: 0 0 4px 4px;
+}
+
+/* Horizontal windows */
+.grid-cell[data-orientation="horizontal"] .car-windshield {
+  width: 15%;
+  height: 80%;
+  border-radius: 4px 0 0 4px;
+}
+
+.grid-cell[data-orientation="horizontal"] .car-rear-window {
+  width: 10%;
+  height: 80%;
+  border-radius: 0 4px 4px 0;
+}
+
+/* Roof */
+.car-roof-group {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+}
+
+.grid-cell[data-orientation="vertical"] .car-roof-group {
+  width: 90%;
+}
+
+.grid-cell[data-orientation="horizontal"] .car-roof-group {
+  height: 90%;
+}
+
+.car-roof {
+  background-color: rgba(0, 0, 0, 0.15);
+  border-radius: 4px;
+}
+
+.grid-cell[data-orientation="vertical"] .car-roof {
+  width: 100%;
+  height: 80%;
+}
+
+.grid-cell[data-orientation="horizontal"] .car-roof {
+  width: 80%;
+  height: 100%;
+}
+
+.grid-cell[data-orientation="vertical"] .car-roof {
+  width: 100%;
+  height: 80%;
+}
+
+.grid-cell[data-orientation="horizontal"] .car-roof {
+  width: 80%;
+  height: 100%;
+}
+
+/* Dragging styling */
+.cell-dragging {
+  opacity: 0.5;
+}
+
+/* IoT Device indicator dot */
+.device-indicator {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1px solid #fff;
+  z-index: 5;
+  pointer-events: none;
+}
+
+.device-online {
+  background-color: #22C55E;
+  box-shadow: 0 0 4px rgba(34, 197, 94, 0.6);
+  animation: pulse-online 2s infinite;
+}
+
+.device-offline {
+  background-color: #9CA3AF;
+}
+
+@keyframes pulse-online {
+
+  0%,
+  100% {
+    box-shadow: 0 0 4px rgba(34, 197, 94, 0.6);
+  }
+
+  50% {
+    box-shadow: 0 0 8px rgba(34, 197, 94, 0.9);
+  }
+}
+
+/* Make cell-content-wrapper position relative for indicator */
+.cell-content-wrapper {
+  position: relative;
+}

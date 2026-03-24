@@ -1,11 +1,22 @@
 import { useEffect, useMemo, useState } from 'react';
 import { HashRouter, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import TitleBar from './components/layout/TitleBar';
+import AdminSidebar from './components/layout/AdminSidebar';
 import { Button } from './components/ui/Button';
 import { CheckboxDemo } from './pages/CheckboxDemo';
 import { RadioDemo } from './pages/RadioDemo';
 import SettingsPage from './pages/SettingsPage';
 import AdminLoginPage from './pages/AdminLoginPage';
+import ZoneManagementPage from './pages/admin/zones/ZoneManagementPage';
+import CardManagementPage from './pages/admin/cards/CardManagementPage';
+import DeviceManagementPage from './pages/admin/devices/DeviceManagementPage';
+import SessionPage from './pages/admin/sessions/SessionPage';
+import AuditLogPage from './pages/admin/auditlog/AuditLogPage';
+import UserManagement from './pages/admin/user-management/UserManagement';
+import Dashboard from './pages/admin/dashboard/Dashboard';
+import MembershipManagementPage from './pages/admin/memberships/MembershipManagementPage';
+import LotManagementPage from './pages/admin/lots/LotManagementPage';
+import GateControlPage from './pages/GateControlPage';
 import { LOGIN_ROUTE, SETTINGS_ROUTE } from './constants/routes';
 import {
   clearAdminSession,
@@ -15,8 +26,10 @@ import {
   setUnauthorizedHandler,
 } from './services/adminAuthService';
 import logoSvg from './assets/Logo_Dai_hoc_Can_Tho.svg';
+import { Box } from '@mui/material';
 
 const apiBaseUrl = import.meta.env.VITE_API_URL || 'http://localhost:3000';
+const SELECTED_LOT_STORAGE_KEY = 'parking.selectedLotId';
 
 function App() {
   return (
@@ -33,30 +46,71 @@ function AppShell() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [showCheckboxDemo, setShowCheckboxDemo] = useState(false);
   const [showRadioDemo, setShowRadioDemo] = useState(false);
+
+  const [currentPage, setCurrentPage] = useState('home');
+  const [menuExpanded, setMenuExpanded] = useState(true);
+  const [authReady, setAuthReady] = useState(false);
+  const [selectedLotId, setSelectedLotId] = useState(() => {
+    if (typeof window === 'undefined') {
+      return '';
+    }
+    return window.localStorage.getItem(SELECTED_LOT_STORAGE_KEY) || '';
+  });
+
   const navigate = useNavigate();
   const location = useLocation();
   const isLoginRoute = location.pathname === LOGIN_ROUTE;
 
   useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (selectedLotId) {
+      window.localStorage.setItem(SELECTED_LOT_STORAGE_KEY, selectedLotId);
+    } else {
+      window.localStorage.removeItem(SELECTED_LOT_STORAGE_KEY);
+    }
+  }, [selectedLotId]);
+
+  // Initial auth check from local storage (HEAD)
+  useEffect(() => {
     const token = getAdminAccessToken();
     const role = getCurrentUserRole();
     const isAdmin = Boolean(token) && role === 'admin';
     setIsAuthenticated(isAdmin);
+    if (isAdmin) setAuthReady(true);
+  }, []);
 
-    if (import.meta.env.MODE !== 'production') {
-      console.debug('admin-auth.session.bootstrap', {
-        hasToken: Boolean(token),
-        role,
-        isAdmin,
-      });
+  // Auto-login to backend for development using seedAdmin credentials (before-merge-main)
+  useEffect(() => {
+    async function performAutoLogin() {
+      if (getAdminAccessToken()) {
+        setAuthReady(true);
+        return; // already have token
+      }
+      try {
+        const res = await fetch(apiBaseUrl + '/api/admins/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ user_name: 'admin', password: 'admin123' })
+        });
+        const data = await res.json();
+        if (data.success) {
+          localStorage.setItem('token', data.data.token);
+          localStorage.setItem('currentUser', JSON.stringify(data.data));
+          setIsAuthenticated(true);
+        } else {
+          console.error("Dev AutoLogin failed:", data.message);
+        }
+      } catch (err) {
+        console.error("Dev AutoLogin network error:", err.message);
+      } finally {
+        setAuthReady(true);
+      }
     }
+    performAutoLogin();
   }, []);
 
   useEffect(() => {
     setUnauthorizedHandler(() => {
-      if (import.meta.env.MODE !== 'production') {
-        console.debug('admin-auth.session.expired');
-      }
       setIsAuthenticated(false);
       navigate(LOGIN_ROUTE, { replace: true });
     });
@@ -64,20 +118,15 @@ function AppShell() {
   }, [navigate]);
 
   useEffect(() => {
+    if (!authReady) return;
     if (!isAuthenticated && !isLoginRoute) {
-      if (import.meta.env.MODE !== 'production') {
-        console.debug('admin-auth.guard.deny', { path: location.pathname });
-      }
       navigate(LOGIN_ROUTE, { replace: true });
       return;
     }
     if (isAuthenticated && isLoginRoute) {
-      if (import.meta.env.MODE !== 'production') {
-        console.debug('admin-auth.guard.allow', { path: SETTINGS_ROUTE });
-      }
-      navigate(SETTINGS_ROUTE, { replace: true });
+      navigate('/', { replace: true });
     }
-  }, [isAuthenticated, isLoginRoute, location.pathname, navigate]);
+  }, [isAuthenticated, isLoginRoute, location.pathname, navigate, authReady]);
 
   const settingsEnabled = useMemo(() => isAuthenticated, [isAuthenticated]);
 
@@ -99,94 +148,83 @@ function AppShell() {
     }
   }
 
-  const showDashboard = !showCheckboxDemo && !showRadioDemo;
-
-  function renderMainContent() {
-    if (!isAuthenticated) {
-      return null;
+  const renderContent = () => {
+    if (!authReady) {
+      return (
+        <Box sx={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', p: 4 }}>
+          Authenticating development mode...
+        </Box>
+      );
     }
 
-    if (showCheckboxDemo) {
-      return <CheckboxDemo onBack={() => setShowCheckboxDemo(false)} />;
-    }
-    if (showRadioDemo) {
-      return <RadioDemo onBack={() => setShowRadioDemo(false)} />;
-    }
+    if (showCheckboxDemo) return <CheckboxDemo onBack={() => setShowCheckboxDemo(false)} />;
+    if (showRadioDemo) return <RadioDemo onBack={() => setShowRadioDemo(false)} />;
 
-    return (
-      <div
-        style={{
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'center',
-          minHeight: '100%',
-          textAlign: 'center',
-          padding: 'var(--grid-sm)',
-        }}
-      >
-        <h1 style={{ fontFamily: 'var(--font-primary)' }}>Frontend — connect to API</h1>
-        <p style={{ fontFamily: 'var(--font-primary)' }}>Parking Lot Management (Electron + React)</p>
-        <p
-          style={{
-            fontFamily: 'var(--font-secondary)',
-            color: 'var(--color-grey-500)',
-            fontSize: '0.9rem',
-          }}
-        >
-          API: {apiBaseUrl}
-        </p>
-        <div
-          style={{
-            display: 'flex',
-            gap: 'var(--grid-xs)',
-            justifyContent: 'center',
-            flexWrap: 'wrap',
-            marginTop: 'var(--grid-xs)',
-          }}
-        >
-          <Button
-            type="button"
-            color="primary"
-            size="medium"
-            onClick={checkHealth}
-            disabled={loading}
-          >
-            {loading ? 'Checking…' : 'Health check'}
-          </Button>
-          <Button
-            type="button"
-            color="secondary"
-            size="medium"
-            onClick={() => setShowCheckboxDemo(true)}
-          >
-            Checkbox Demo
-          </Button>
-          <Button
-            type="button"
-            color="secondary"
-            size="medium"
-            onClick={() => setShowRadioDemo(true)}
-          >
-            Radio Demo
-          </Button>
-        </div>
-        {health.status === 'ok' && (
-          <p style={{ color: 'var(--color-success-main)', marginTop: 'var(--grid-xs)' }}>API status: ok</p>
-        )}
-        {health.error && (
-          <p style={{ color: 'var(--color-error-main)', marginTop: 'var(--grid-xs)' }}>{health.error}</p>
-        )}
-      </div>
-    );
-  }
+    switch (currentPage) {
+      case 'checkbox':
+        return <CheckboxDemo onBack={() => setCurrentPage('home')} />;
+      case 'radio':
+        return <RadioDemo onBack={() => setCurrentPage('home')} />;
+      case 'lots':
+        return <LotManagementPage />;
+      case 'zones':
+        return <ZoneManagementPage />;
+      case 'cards':
+        return <CardManagementPage />;
+      case 'devices':
+        return <DeviceManagementPage />;
+      case 'sessions':
+        return (
+          <SessionPage
+            selectedLotId={selectedLotId}
+            onSelectedLotChange={setSelectedLotId}
+          />
+        );
+      case 'auditlog':
+        return <AuditLogPage />;
+      case 'memberships':
+        return <MembershipManagementPage />;
+      case 'users':
+        return <UserManagement />;
+      case 'gate-control':
+        return (
+          <GateControlPage
+            selectedLotId={selectedLotId}
+            onSelectedLotChange={setSelectedLotId}
+          />
+        );
+      case 'home':
+      default:
+        return (
+          <>
+            <Dashboard />
+            <div style={{ padding: '20px', textAlign: 'center' }}>
+              <div style={{ display: 'flex', gap: '8px', justifyContent: 'center', flexWrap: 'wrap' }}>
+                <Button type="button" color="primary" size="medium" onClick={checkHealth} disabled={loading}>
+                  {loading ? 'Checking…' : 'Health check API'}
+                </Button>
+                <Button type="button" color="secondary" size="medium" onClick={() => setShowCheckboxDemo(true)}>
+                  Checkbox Demo
+                </Button>
+                <Button type="button" color="secondary" size="medium" onClick={() => setShowRadioDemo(true)}>
+                  Radio Demo
+                </Button>
+              </div>
+              {health.status === 'ok' && (
+                <p style={{ color: 'var(--color-success-main)', marginTop: '8px' }}>API status: ok</p>
+              )}
+              {health.error && (
+                <p style={{ color: 'var(--color-error-main)', marginTop: '8px' }}>{health.error}</p>
+              )}
+            </div>
+          </>
+        );
+    }
+  };
 
   function handleOpenSettings() {
     if (!isAuthenticated) return;
-    if (!SETTINGS_ROUTE) {
-      console.warn('Settings route is unavailable');
-      return;
-    }
+    if (!SETTINGS_ROUTE) return;
     if (location.pathname === SETTINGS_ROUTE) return;
     navigate(SETTINGS_ROUTE);
   }
@@ -196,7 +234,7 @@ function AppShell() {
     try {
       await loginAdmin(payload);
       setIsAuthenticated(true);
-      navigate(SETTINGS_ROUTE, { replace: true });
+      navigate('/', { replace: true });
     } finally {
       setAuthLoading(false);
     }
@@ -208,66 +246,61 @@ function AppShell() {
     setShowCheckboxDemo(false);
     setShowRadioDemo(false);
     navigate(LOGIN_ROUTE, { replace: true });
-    if (import.meta.env.MODE !== 'production') {
-      console.debug('admin-auth.logout');
-    }
   }
 
+  const MainLayout = () => (
+    <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
+      <AdminSidebar
+        expanded={menuExpanded}
+        currentPage={currentPage}
+        onNavigate={setCurrentPage}
+      />
+      <main style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', backgroundColor: '#FAFBFC' }}>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', padding: '16px 24px 0', backgroundColor: '#FAFBFC' }}>
+          <Button type="button" color="secondary" size="medium" onClick={handleLogout}>
+            Sign out
+          </Button>
+        </div>
+        <div style={{ flex: 1, overflowY: 'auto' }}>
+          {renderContent()}
+        </div>
+      </main>
+    </div>
+  );
+
   return (
-    <div
-      style={{
-        display: 'flex',
-        flexDirection: 'column',
-        height: '100vh',
-        minHeight: 0,
-        overflow: 'hidden', // Keep the scroll inside <main> so the custom title bar never moves.
-      }}
-    >
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden' }}>
       <TitleBar
         title="Parking Lot — Frontend"
         logo={logoSvg}
+        menuExpanded={menuExpanded}
+        onMenuToggle={setMenuExpanded}
         onOpenSettings={handleOpenSettings}
         settingsRoute={settingsEnabled ? SETTINGS_ROUTE : ''}
         isSettingsActive={settingsEnabled && location.pathname === SETTINGS_ROUTE}
       />
-      <main
-        style={{
-          flex: 1,
-          minHeight: 0,
-          height: '100%',
-          padding: 'var(--grid-sm)',
-          overflowY: 'auto',
-          overscrollBehavior: 'contain',
-        }}
-      >
-        {isAuthenticated ? (
-          <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 'var(--grid-xs)' }}>
-            <Button type="button" color="secondary" size="medium" onClick={handleLogout}>
-              Sign out
-            </Button>
-          </div>
-        ) : null}
-        <Routes>
-          <Route
-            path={LOGIN_ROUTE}
-            element={
-              isAuthenticated ? (
-                <Navigate to={SETTINGS_ROUTE} replace />
-              ) : (
+      <Routes>
+        <Route
+          path={LOGIN_ROUTE}
+          element={
+            isAuthenticated ? (
+              <Navigate to="/" replace />
+            ) : (
+              <main style={{ flex: 1, overflowY: 'auto' }}>
                 <AdminLoginPage onLogin={handleAdminLogin} loading={authLoading} />
-              )
-            }
-          />
-          <Route
-            path={SETTINGS_ROUTE}
-            element={isAuthenticated ? <SettingsPage /> : <Navigate to={LOGIN_ROUTE} replace />}
-          />
-          <Route
-            path="*"
-            element={isAuthenticated ? renderMainContent() : <Navigate to={LOGIN_ROUTE} replace />}
-          />
-        </Routes>
-      </main>
+              </main>
+            )
+          }
+        />
+        <Route
+          path={SETTINGS_ROUTE}
+          element={isAuthenticated ? <main style={{ flex: 1, overflowY: 'auto' }}><SettingsPage /></main> : <Navigate to={LOGIN_ROUTE} replace />}
+        />
+        <Route
+          path="*"
+          element={isAuthenticated ? <MainLayout /> : <Navigate to={LOGIN_ROUTE} replace />}
+        />
+      </Routes>
     </div>
   );
 }

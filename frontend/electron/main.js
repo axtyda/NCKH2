@@ -1,12 +1,15 @@
-const { app, BrowserWindow, ipcMain } = require('electron');
+const electron = require('electron');
+const app = electron.app;
+const BrowserWindow = electron.BrowserWindow;
+const ipcMain = electron.ipcMain;
 const path = require('path');
 
 const isDev = process.env.NODE_ENV === 'development' || !app.isPackaged;
 
 function createWindow() {
   const mainWindow = new BrowserWindow({
-    width: 900,
-    height: 700,
+    width: 1200,
+    height: 800,
     frame: false,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -14,6 +17,9 @@ function createWindow() {
       contextIsolation: true,
     },
   });
+
+  // Mở toàn màn hình khi khởi động
+  mainWindow.maximize();
 
   ipcMain.handle('window:minimize', () => mainWindow.minimize());
   ipcMain.handle('window:maximize', () => mainWindow.maximize());
@@ -25,27 +31,46 @@ function createWindow() {
   ipcMain.handle('window:close', () => mainWindow.close());
   ipcMain.handle('window:isMaximized', () => mainWindow.isMaximized());
 
-  mainWindow.on('maximize', () => {
-    if (!mainWindow.isDestroyed()) mainWindow.webContents.send('window:maximize-changed', true);
-  });
-  mainWindow.on('unmaximize', () => {
-    if (!mainWindow.isDestroyed()) mainWindow.webContents.send('window:maximize-changed', false);
-  });
-
+  // Load the app
   if (isDev) {
     mainWindow.loadURL('http://localhost:5173');
+    // Open DevTools in development
     mainWindow.webContents.openDevTools();
   } else {
     mainWindow.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
   }
+
+  // Handle media permissions (Camera/Microphone) - Essential for AI Camera
+  const { session } = require('electron');
+  session.defaultSession.setPermissionRequestHandler((webContents, permission, callback) => {
+    const allowedPermissions = ['media'];
+    if (allowedPermissions.includes(permission)) {
+      callback(true); // Grant permission
+    } else {
+      callback(false); // Deny other permissions
+    }
+  });
+
+  return mainWindow;
 }
 
-app.whenReady().then(createWindow);
+if (app && app.whenReady) {
+  app.whenReady().then(createWindow);
+} else {
+  console.error('app.whenReady not available!');
+  if (app && app.on) {
+    app.on('ready', createWindow);
+  }
+}
 
 app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit();
+  if (process.platform !== 'darwin') {
+    app.quit();
+  }
 });
 
 app.on('activate', () => {
-  if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  if (BrowserWindow.getAllWindows().length === 0) {
+    createWindow();
+  }
 });

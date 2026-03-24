@@ -20,6 +20,8 @@ const { errorHandler } = require("./middleware/errorHandler");
 const sessionRateLimiter = require("./middleware/rateLimitSession");
 
 const app = express();
+const sessionPayloadParser = express.json({ limit: "20mb" });
+const sessionFormParser = express.urlencoded({ extended: true, limit: "20mb" });
 
 async function bootstrap() {
   await connectDB();
@@ -54,6 +56,7 @@ app.use(
     allowedHeaders: ["Content-Type", "Authorization", "x-admin-password"],
   })
 );
+app.use("/api/sessions", sessionPayloadParser, sessionFormParser);
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
@@ -196,6 +199,7 @@ const walletRoutes = require("./routes/walletRoutes");
 const configRoutes = require("./routes/configRoutes");
 const authRoutes = require("./routes/authRoutes");
 const settingsRoutes = require("./routes/settingsRoutes");
+const cardRoutes = require("./routes/cardRoutes");
 
 // Public user auth endpoints (mobile app)
 app.use("/api/auth", authRoutes);
@@ -204,6 +208,8 @@ app.use("/SystemLog", authenticate, requireAdmin, SystemLogRoute);
 app.use("/api/memberships", authenticate, membershipRoutes);
 app.use("/api/non-memberships", authenticate, nonMembershipRoutes);
 app.use("/users", authenticate, userRoutes);
+// Alias for desktop admin app (kept for backward compatibility)
+app.use("/api/users", authenticate, userRoutes);
 // POST /api/admins/login is public; all other admin routes require auth
 app.use("/api/admins", authUnlessAdminLogin, adminRoutes);
 app.use("/api/lots/:lot_id/zones", authenticate, zoneRoutes);
@@ -216,7 +222,8 @@ app.use("/api/sessions", sessionRateLimiter, authenticate, memberHistoryGuard, s
 app.use("/api/config", authenticate, requireAdmin, configRoutes);
 app.use("/api/settings", authenticate, settingsRoutes);
 app.use("/api/payments", paymentRoutes);
-app.use("/api/mobile/wallet", authenticate, walletRoutes);
+app.use("/api/mobile/wallet", walletRoutes);
+app.use("/api/cards", cardRoutes);
 
 // Centralized error handler (must be after all routes)
 app.use(errorHandler);
@@ -235,7 +242,7 @@ mqttService.setIo(io);
 bootstrap()
   .then(() => {
     mqttService.connect();
-    const PORT = configService.get('port');
+    const PORT = configService.get('port') || 3000;
     server.listen(PORT, () => {
       console.log(`Server running at http://localhost:${PORT}`);
     });

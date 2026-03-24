@@ -4,6 +4,7 @@
 const User = require("../models/User");
 const Membership = require("../models/Membership");
 const MembershipCard = require("../models/MembershipCard");
+const Transaction = require("../models/Transaction");
 const { checkRfidCardsUniqueness } = require("../lib/rfidUniqueness");
 const auditLog = require("../lib/auditLog");
 
@@ -120,8 +121,17 @@ const deleteUserByUID = async (req, res) => {
   try {
     console.log(`${req.method} ${req.originalUrl}`);
     const { uid } = req.params;
+
+    // 1. Giải phóng các thẻ vật lý đang gán cho user này
+    await MembershipCard.updateMany(
+      { assigned_user_id: uid },
+      { $set: { status: "available", assigned_user_id: "" } }
+    );
+
+    // 2. Xóa user
     const deleted = await User.findOneAndDelete({ user_id: uid });
     if (!deleted) return res.status(404).json({ error: "User not found" });
+
     const deletedPlain = deleted && typeof deleted.toObject === 'function' ? deleted.toObject() : { ...deleted };
     await auditLog.record(req, 'delete', 'user', deletedPlain, null);
     res.json({ success: true });
@@ -201,6 +211,23 @@ const grantMembership = async (req, res) => {
     }
 
     await user.save();
+
+    // Create a transaction record for the membership purchase
+    try {
+      await Transaction.create({
+        type: "membership",
+        amount: membership.stat.price,
+        currency: "VND",
+        user_id: uid,
+        reference_id: membership.membership_id,
+        description: `Bán gói: ${membership.name} cho user ${uid}`,
+        status: "completed"
+      });
+    } catch (txnErr) {
+      console.error("Failed to create membership transaction:", txnErr);
+      // We don't fail the whole request if transaction recording fails
+    }
+
     const newPlain = user && typeof user.toObject === "function" ? user.toObject() : { ...user };
     await auditLog.record(req, "update", "user", oldPlain, newPlain);
     res.json(user);
@@ -239,6 +266,64 @@ const assignRfid = async (req, res) => {
   }
 };
 
+/** Admin only. Revoke a membership plan from a user. */
+const revokeMembership = async (req, res) => {
+  try {
+    const { uid } = req.params;
+    const user = await User.findOne({ user_id: uid });
+    if (!user) return res.status(404).json({ error: "User not found" });
+
+    const oldPlain = user && typeof user.toObject === "function" ? user.toObject() : { ...user };
+    
+    // 1. Tìm tất cả các thẻ vật lý đang gán cho user này (cả MembershipCard)
+    const assignedCards = await MembershipCard.find({ assigned_user_id: uid });
+    const assignedCardIds = assignedCards.map(c => c.card_id);
+    
+    // Giải phóng thẻ trong kho
+    if (assignedCards.length > 0) {
+      await MembershipCard.updateMany(
+        { assigned_user_id: uid },
+        { 
+          $set: { 
+            status: "available", 
+            assigned_user_id: "" // Sử dụng chuỗi rỗng thay vì null cho field String
+          } 
+        }
+      );
+    }
+
+    // 2. Cập nhật mảng rfid_cards của User
+    if (Array.isArray(user.rfid_cards)) {
+      // Loại bỏ các thẻ vật lý vừa thu hồi
+      user.rfid_cards = user.rfid_cards.filter(id => !assignedCardIds.includes(id));
+      
+      // Loại bỏ các thẻ RFID "ảo" đã sinh khi cấp gói
+      user.rfid_cards = user.rfid_cards.filter(id => !id.startsWith(`RFID-${uid}-`));
+      
+      // Đánh dấu mảng đã thay đổi để Mongoose save chính xác
+      user.markModified('rfid_cards');
+    }
+
+    // 3. Reset membership plan
+    user.membership_plan = {
+      status: "no",
+      plan: null,
+      start_date: null,
+      end_date: null,
+    };
+    user.markModified('membership_plan');
+
+    await user.save();
+    
+    const newPlain = user && typeof user.toObject === "function" ? user.toObject() : { ...user };
+    await auditLog.record(req, "revoke_membership", "user", oldPlain, newPlain);
+    
+    res.json(user);
+  } catch (err) {
+    res.status(400).json({ error: "Failed to revoke membership", details: String(err) });
+  }
+};
+
 module.exports = {
   listUsers,
   createUser,
@@ -246,6 +331,7 @@ module.exports = {
   updateUserByUID,
   deleteUserByUID,
   grantMembership,
+  revokeMembership,
   assignRfid,
 };
 
