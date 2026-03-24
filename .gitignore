@@ -37,3 +37,8 @@ blob-report/
 playwright/.cache/
 
 .worktrees/
+# Python
+__pycache__/
+*.py[cod]
+*.class
+
