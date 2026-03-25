@@ -3,9 +3,14 @@ import { Box, Typography, Button, TextField, Stack, Snackbar, Alert, Paper } fro
 import { FloppyDisk, X } from '@phosphor-icons/react';
 import EditorToolbar from './EditorToolbar';
 import LayoutGrid from './LayoutGrid';
-import { updateZone, updateZoneLayout } from '../../../services/api/zoneService';
+import { updateZone, updateZoneLayout, updateSlot } from '../../../services/api/zoneService';
 import { getAllDevices, updateDevice } from '../../../services/api/deviceService';
 import useDeviceStatus from '../../../hooks/useDeviceStatus';
+import {
+  buildDeviceAssignmentUpdate,
+  buildDeviceUnassignUpdate,
+  serializeLayoutForBackend,
+} from './zoneEditorUtils';
 
 export default function ZoneEditorPanel({ lotId, zone, onUpdateEnd }) {
   const [activeTool, setActiveTool] = useState('select');
@@ -46,25 +51,30 @@ export default function ZoneEditorPanel({ lotId, zone, onUpdateEnd }) {
     });
   }
 
-  // Fetch devices for this lot+zone
+  function getSlotIdentity(slotData) {
+    return slotData?.slot_id || slotData?.slotNumber || '';
+  }
+
+  function filterDevicesForZone(devices) {
+    return (devices || []).filter((device) => {
+      const deviceLotId = device?.target?.lot_id;
+      const deviceZoneId = device?.target?.zone_id;
+
+      if (!deviceLotId || deviceLotId !== lotId) return false;
+      if (!deviceZoneId) return true;
+      return deviceZoneId === zone?.zone_id;
+    });
+  }
+
+  // Fetch devices for this lot and keep only lot-scoped or current-zone devices.
   const fetchDevices = useCallback(async () => {
     if (!lotId || !zone?.zone_id) return;
     try {
-      const params = { lot_id: lotId, zone_id: zone.zone_id, limit: 100 };
-      const res = await getAllDevices(params);
-      setZoneDevices(res.data || []);
+      const res = await getAllDevices({ lot_id: lotId, limit: 100 });
+      setZoneDevices(filterDevicesForZone(res.data || []));
     } catch (err) {
       console.error('Failed to fetch devices for zone:', err);
-      // Also fetch devices assigned to this lot without zone filter (they may have zone_id set)
-      try {
-        const res = await getAllDevices({ lot_id: lotId, limit: 100 });
-        const filtered = (res.data || []).filter(d => 
-          !d.target?.zone_id || d.target.zone_id === zone.zone_id
-        );
-        setZoneDevices(filtered);
-      } catch (e2) {
-        console.error('Fallback device fetch also failed:', e2);
-      }
+      setZoneDevices([]);
     }
   }, [lotId, zone?.zone_id]);
 
@@ -76,7 +86,9 @@ export default function ZoneEditorPanel({ lotId, zone, onUpdateEnd }) {
       setLayoutData(deserializeLayoutData(zone.mapLayout?.layoutData));
       setSlots(Array.isArray(zone.mapLayout?.slots) ? [...zone.mapLayout.slots] : []);
       fetchDevices();
+      return;
     }
+    setZoneDevices([]);
   }, [zone, fetchDevices]);
 
   // Compute if there are any active edits
@@ -95,6 +107,38 @@ export default function ZoneEditorPanel({ lotId, zone, onUpdateEnd }) {
     return false;
   }, [zone, zoneName, totalSpace, slots, layoutData]);
 
+  const persistedSlotKeys = useMemo(() => {
+    const keys = new Set(
+      (zone?.mapLayout?.slots || [])
+        .map((slot) => getSlotIdentity(slot))
+        .filter(Boolean)
+    );
+
+    (slots || []).forEach((slot) => {
+      if (!slot?.slot_id) return;
+      const slotKey = getSlotIdentity(slot);
+      if (slotKey) keys.add(slotKey);
+    });
+
+    return keys;
+  }, [zone, slots]);
+
+  const canToggleSlotOccupancy = useCallback(
+    (slotData) => {
+      const slotKey = getSlotIdentity(slotData);
+      return Boolean(slotKey && persistedSlotKeys.has(slotKey));
+    },
+    [persistedSlotKeys]
+  );
+
+  const canAssignDevice = useCallback(
+    (cellType, itemData) => {
+      if (cellType !== 'slot') return true;
+      return canToggleSlotOccupancy(itemData);
+    },
+    [canToggleSlotOccupancy]
+  );
+
   if (!zone) {
     return (
       <Box sx={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', bg: 'grey.100' }}>
@@ -108,11 +152,27 @@ export default function ZoneEditorPanel({ lotId, zone, onUpdateEnd }) {
   };
 
   // Device assign handler: update device in backend with grid_position
-  const handleDeviceAssign = async (cellType, deviceId, position) => {
-    try {
-      await updateDevice(deviceId, {
-        grid_position: { row: position.row, column: position.column },
+  const handleDeviceAssign = async (cellType, deviceId, position, itemData) => {
+    if (!canAssignDevice(cellType, itemData)) {
+      setToast({
+        open: true,
+        message: 'Vui long luu bo cuc truoc khi gan thiet bi',
+        severity: 'warning',
       });
+      return;
+    }
+
+    try {
+      await updateDevice(
+        deviceId,
+        buildDeviceAssignmentUpdate({
+          lotId,
+          zoneId: zone.zone_id,
+          cellType,
+          position,
+          itemData,
+        })
+      );
       setToast({ open: true, message: 'Đã gán thiết bị thành công', severity: 'success' });
       fetchDevices(); // refresh device list
     } catch (err) {
@@ -121,15 +181,60 @@ export default function ZoneEditorPanel({ lotId, zone, onUpdateEnd }) {
   };
 
   // Device unassign handler: remove grid_position from device
-  const handleDeviceUnassign = async (cellType, deviceId, position) => {
+  const handleDeviceUnassign = async (cellType, deviceId) => {
     try {
-      await updateDevice(deviceId, {
-        grid_position: null,
-      });
+      await updateDevice(
+        deviceId,
+        buildDeviceUnassignUpdate({
+          lotId,
+          zoneId: zone.zone_id,
+        })
+      );
       setToast({ open: true, message: 'Đã gỡ thiết bị', severity: 'success' });
       fetchDevices();
     } catch (err) {
       setToast({ open: true, message: `Lỗi gỡ thiết bị: ${err.message}`, severity: 'error' });
+    }
+  };
+
+  const handleToggleSlotOccupancy = async (slotData) => {
+    const slotId = getSlotIdentity(slotData);
+    if (!slotId) return;
+    if (!canToggleSlotOccupancy(slotData)) {
+      setToast({
+        open: true,
+        message: 'Vui long luu bo cuc truoc khi cap nhat trang thai o do',
+        severity: 'warning',
+      });
+      return;
+    }
+
+    const nextOccupied = !slotData.isOccupied;
+    const nextStatus = nextOccupied ? 'unavailable' : 'available';
+
+    try {
+      await updateSlot(lotId, zone.zone_id, slotId, {
+        isOccupied: nextOccupied,
+        status: nextStatus,
+      });
+      setSlots((prevSlots) =>
+        prevSlots.map((slot) => {
+          const currentId = slot.slot_id || slot.slotNumber;
+          if (currentId !== slotId) return slot;
+          return {
+            ...slot,
+            isOccupied: nextOccupied,
+            status: nextStatus,
+          };
+        })
+      );
+      setToast({
+        open: true,
+        message: nextOccupied ? 'Đã cập nhật trạng thái: có xe' : 'Đã cập nhật trạng thái: trống',
+        severity: 'success',
+      });
+    } catch (err) {
+      setToast({ open: true, message: `Lỗi cập nhật trạng thái ô đỗ: ${err.message}`, severity: 'error' });
     }
   };
 
@@ -144,63 +249,25 @@ export default function ZoneEditorPanel({ lotId, zone, onUpdateEnd }) {
         });
       }
 
-      // 2. Serialize layoutData for backend
-      const slotCellSet = new Set();
-      slots.forEach(s => {
-        const sr = s.position.row;
-        const sc = s.position.column;
-        const sRows = s.span?.rows || 1;
-        const sCols = s.span?.cols || 2;
-        for (let i = 0; i < sRows; i++) {
-          for (let j = 0; j < sCols; j++) {
-            slotCellSet.add(`${sr + i},${sc + j}`);
-          }
-        }
-      });
+      const serializedLayout = serializeLayoutForBackend(layoutData, slots);
 
-      const entryExitCellSet = new Set();
-      layoutData.forEach(item => {
-        if (item.type === 'entry' || item.type === 'exit') {
-          const sr = item.position.row;
-          const sc = item.position.column;
-          const sRows = item.span?.rows || 1;
-          const sCols = item.span?.cols || 1;
-          for (let i = 0; i < sRows; i++) {
-            for (let j = 0; j < sCols; j++) {
-              entryExitCellSet.add(`${sr + i},${sc + j}`);
-            }
-          }
-        }
-      });
-
-      const serializedLayout = layoutData
-        .filter(item => {
-          if (item.type === 'road') {
-            const key = `${item.position.row},${item.position.column}`;
-            if (slotCellSet.has(key) || entryExitCellSet.has(key)) return false;
-          }
-          return true;
-        })
-        .map(item => {
-          const backendType = item.type === 'arrow' ? 'road' : item.type;
-          return {
-            row: item.position.row,
-            column: item.position.column,
-            type: backendType,
-            span: item.span,
-            ...(item.direction ? { direction: item.direction } : {}),
-          };
-        });
-
-      await updateZoneLayout(lotId, zone.zone_id, {
+      const layoutResponse = await updateZoneLayout(lotId, zone.zone_id, {
         row: zone.mapLayout?.row || 10,
         column: zone.mapLayout?.column || 20,
         layoutData: serializedLayout,
         slots,
       });
 
+      const savedZone = layoutResponse?.data;
+      if (Array.isArray(savedZone?.mapLayout?.slots)) {
+        setSlots(savedZone.mapLayout.slots);
+      }
+      if (Array.isArray(savedZone?.mapLayout?.layoutData)) {
+        setLayoutData(deserializeLayoutData(savedZone.mapLayout.layoutData));
+      }
+
       setToast({ open: true, message: 'Đã lưu thay đổi thành công', severity: 'success' });
-      onUpdateEnd(); // trigger refresh
+      onUpdateEnd?.(zone.zone_id); // trigger refresh and preserve selection
     } catch (err) {
       setToast({ open: true, message: `Lỗi: ${err.message}`, severity: 'error' });
     } finally {
@@ -287,6 +354,9 @@ export default function ZoneEditorPanel({ lotId, zone, onUpdateEnd }) {
           isDeviceOnline={isDeviceOnline}
           onDeviceAssign={handleDeviceAssign}
           onDeviceUnassign={handleDeviceUnassign}
+          onToggleSlotOccupancy={handleToggleSlotOccupancy}
+          canToggleSlotOccupancy={canToggleSlotOccupancy}
+          canAssignDevice={canAssignDevice}
         />
       </Box>
 

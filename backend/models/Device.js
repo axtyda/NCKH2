@@ -4,6 +4,8 @@ const { Schema } = mongoose;
 
 const OutputSchema = new Schema(
   {
+    command: { type: String, trim: true },
+    params: { type: Schema.Types.Mixed },
     value: { type: Buffer },
     unit: { type: String, trim: true },
     raw: { type: Buffer },

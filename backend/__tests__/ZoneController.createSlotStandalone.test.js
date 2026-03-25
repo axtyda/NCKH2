@@ -92,7 +92,7 @@ describe("ZoneController.createSlotStandalone", () => {
     );
   });
 
-  test("returns 404 when lot is archived", async () => {
+  test("returns 409 when lot is archived", async () => {
     const req = {
       params: { lot_id: "LOT1", zone_id: "Z1" },
       body: { slotNumber: "1", position: { x: 0, y: 0 } },
@@ -107,9 +107,9 @@ describe("ZoneController.createSlotStandalone", () => {
 
     await createSlotStandalone(req, res);
 
-    expect(res.status).toHaveBeenCalledWith(404);
+    expect(res.status).toHaveBeenCalledWith(409);
     expect(res.json).toHaveBeenCalledWith(
-      expect.objectContaining({ message: "Zone not found or lot is archived" })
+      expect.objectContaining({ message: "Lot is archived and cannot be modified" })
     );
     Lot.findOne.mockRestore();
   });

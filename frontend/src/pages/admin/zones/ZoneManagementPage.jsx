@@ -17,6 +17,10 @@ import CreateZoneDialog from './CreateZoneDialog';
 import { getAllLots } from '../../../services/api/lotService';
 import { getZones, createZone, deleteZone } from '../../../services/api/zoneService';
 
+function getZoneIdentifier(zone) {
+  return zone?.zone_id || zone?.zoneID || '';
+}
+
 export default function ZoneManagementPage() {
   const [lots, setLots] = useState([]);
   const [selectedLotId, setSelectedLotId] = useState('');
@@ -53,16 +57,27 @@ export default function ZoneManagementPage() {
   // 2. Fetch Zones when Lot changes
   useEffect(() => {
     if (!selectedLotId) return;
+    setZones([]);
+    setSelectedZone(null);
     fetchZones(selectedLotId);
   }, [selectedLotId]);
 
-  async function fetchZones(lotId) {
+  async function fetchZones(lotId, options = {}) {
+    const { selectedZoneId = '' } = options;
     setLoadingZones(true);
-    setSelectedZone(null); // Clear selection when lot changes or refreshes
     try {
       const res = await getZones(lotId);
-      setZones(res.data || []);
+      const nextZones = res.data || [];
+      setZones(nextZones);
+      if (!selectedZoneId) {
+        setSelectedZone(null);
+        return;
+      }
+      const matchedZone = nextZones.find((zone) => getZoneIdentifier(zone) === selectedZoneId) || null;
+      setSelectedZone(matchedZone);
     } catch (err) {
+      setZones([]);
+      setSelectedZone(null);
       showToast(`Lỗi tảỉ dach sách khu vực: ${err.message}`, 'error');
     } finally {
       setLoadingZones(false);
@@ -77,10 +92,17 @@ export default function ZoneManagementPage() {
     if (!selectedLotId) return;
     setCreating(true);
     try {
-      await createZone(selectedLotId, data);
+      const res = await createZone(selectedLotId, data);
+      const createdZone = res?.data || null;
+      const createdZoneId = getZoneIdentifier(createdZone);
       showToast('Tạo khu vực thành công');
       setIsCreateOpen(false);
-      await fetchZones(selectedLotId);
+      if (createdZoneId) {
+        setSelectedZone(createdZone);
+        await fetchZones(selectedLotId, { selectedZoneId: createdZoneId });
+      } else {
+        await fetchZones(selectedLotId);
+      }
     } catch (err) {
       showToast(`Lỗi tạo khu vực: ${err.message}`, 'error');
     } finally {
@@ -91,12 +113,16 @@ export default function ZoneManagementPage() {
   const handleDeleteZone = async (zoneId) => {
     if (!selectedLotId) return;
     try {
+      const currentSelectedZoneId = getZoneIdentifier(selectedZone);
+      const nextSelectedZoneId = currentSelectedZoneId && currentSelectedZoneId !== zoneId
+        ? currentSelectedZoneId
+        : '';
       await deleteZone(selectedLotId, zoneId);
       showToast('Xóa khu vực thành công');
-      if (selectedZone?.zone_id === zoneId || selectedZone?.zoneID === zoneId) {
-        setSelectedZone(null);
-      }
-      await fetchZones(selectedLotId);
+      await fetchZones(
+        selectedLotId,
+        nextSelectedZoneId ? { selectedZoneId: nextSelectedZoneId } : {}
+      );
     } catch (err) {
       showToast(`Lỗi xóa khu vực: ${err.message}`, 'error');
       throw err; // Re-throw to dialogue so it stops deleting state
@@ -164,7 +190,11 @@ export default function ZoneManagementPage() {
           <ZoneEditorPanel
             lotId={selectedLotId}
             zone={selectedZone}
-            onUpdateEnd={() => fetchZones(selectedLotId)}
+            onUpdateEnd={(zoneId) =>
+              fetchZones(selectedLotId, {
+                selectedZoneId: zoneId || getZoneIdentifier(selectedZone),
+              })
+            }
           />
         ) : (
           <Box sx={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>

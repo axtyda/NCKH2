@@ -93,7 +93,11 @@ const LotSchema = new Schema(
     lot_id: { type: String, unique: true, index: true },
     lotName: { type: String, required: true, trim: true },
     address: { type: String, required: true },
-    capacity: { type: Number, required: true },
+    capacity: {
+      type: Number,
+      required: true,
+      min: [1, "capacity must be at least 1"],
+    },
     /** Atomic counter for concurrent entry; increment on session create, decrement on complete. Reconcile with actual ongoing session count if drift. */
     ongoing_count: { type: Number, default: 0, min: 0 },
     zones: { type: [ZoneSchema], default: [] },

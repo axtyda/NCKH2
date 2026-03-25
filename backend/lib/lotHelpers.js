@@ -2,6 +2,7 @@ const Lot = require("../models/Lot");
 
 /** LayoutData cell types (1-based coordinates). Entry/exit require span 2×2. */
 const LAYOUT_DATA_TYPES = ["road", "wall", "entry", "exit", "walkway", "obstacle", "empty"];
+const LAYOUT_DIRECTIONS = ["up", "down", "left", "right"];
 
 /**
  * Get zone from lot by zone_id (string) or zoneID (ObjectId hex)
@@ -42,12 +43,21 @@ function getGateFromLot(lot, gateId) {
 function getSlotFromZone(zone, slotId) {
   if (!zone || !zone.mapLayout || !Array.isArray(zone.mapLayout.slots))
     return null;
+  const zoneId = effectiveZoneId(zone);
   const slots = zone.mapLayout.slots;
   const s = slots.find(
-    (slot) =>
-      (slot.slot_id && slot.slot_id === slotId) ||
-      (slot.slotNumber && slot.slotNumber === slotId) ||
-      (slot.slotID && slot.slotID.toString() === slotId)
+    (slot) => {
+      const slotNumber = slot.slotNumber != null ? String(slot.slotNumber).trim() : "";
+      const stableSlotId =
+        zoneId && slotNumber ? `SLOT-${zoneId}-${slotNumber}` : "";
+
+      return (
+        (slot.slot_id && slot.slot_id === slotId) ||
+        (slotNumber && slotNumber === slotId) ||
+        (stableSlotId && stableSlotId === slotId) ||
+        (slot.slotID && slot.slotID.toString() === slotId)
+      );
+    }
   );
   return s || null;
 }
@@ -225,6 +235,14 @@ function validateLayoutData(layoutData, rows, cols) {
     if (!item.type || !LAYOUT_DATA_TYPES.includes(item.type)) {
       return { ok: false, reason: `layoutData[${i}] type must be one of: ${LAYOUT_DATA_TYPES.join(", ")}` };
     }
+    if (item.direction !== undefined) {
+      if (item.type !== "road") {
+        return { ok: false, reason: `layoutData[${i}] direction is only allowed for type road` };
+      }
+      if (typeof item.direction !== "string" || !LAYOUT_DIRECTIONS.includes(item.direction)) {
+        return { ok: false, reason: `layoutData[${i}] direction must be one of: ${LAYOUT_DIRECTIONS.join(", ")}` };
+      }
+    }
     if (item.type === "entry" || item.type === "exit") {
       const span = item.span || {};
       if (span.rows !== 2 || span.cols !== 2) {
@@ -239,6 +257,24 @@ function validateLayoutData(layoutData, rows, cols) {
     }
   }
   return { ok: true };
+}
+
+/**
+ * Check if any two layoutData items share at least one grid cell.
+ * @param {Array} layoutData - mapLayout.layoutData
+ * @returns {boolean} true if there is overlap within layoutData itself
+ */
+function layoutDataItemsOverlap(layoutData) {
+  if (!Array.isArray(layoutData)) return false;
+  const occupied = new Set();
+  for (const item of layoutData) {
+    for (const cell of getLayoutDataCells(item)) {
+      const key = `${cell.row},${cell.col}`;
+      if (occupied.has(key)) return true;
+      occupied.add(key);
+    }
+  }
+  return false;
 }
 
 /**
@@ -388,6 +424,7 @@ module.exports = {
   getLayoutDataCells,
   validateLayoutData,
   validateEntryExit,
+  layoutDataItemsOverlap,
   layoutDataConflictsWithSlots,
   slotsOverlap,
 };

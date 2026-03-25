@@ -97,3 +97,19 @@ export async function deleteZone(lotId, zoneId) {
   );
   return handleResponse(res);
 }
+
+/**
+ * PATCH /api/lots/:lot_id/zones/:zone_id/slots/:slot_id â€” update slot metadata/state.
+ */
+export async function updateSlot(lotId, zoneId, slotId, data) {
+  const res = await fetch(
+    `${API_BASE}/api/lots/${encodeURIComponent(lotId)}/zones/${encodeURIComponent(zoneId)}/slots/${encodeURIComponent(slotId)}`,
+    {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify(data),
+    }
+  );
+  return handleResponse(res);
+}

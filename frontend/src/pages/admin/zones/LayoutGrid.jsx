@@ -6,6 +6,7 @@ import {
 } from '@mui/material';
 import { TrashSimple, ArrowUp, WifiHigh, WifiSlash, LinkSimple, LinkBreak } from '@phosphor-icons/react';
 import { controlDevice } from '../../../services/api/deviceService';
+import { getGateStatusCommand } from './zoneEditorUtils';
 import './LayoutGrid.css';
 
 const CELL_SIZE = 40; // Base size in pixels
@@ -24,6 +25,9 @@ export default function LayoutGrid({
   isDeviceOnline = () => false,
   onDeviceAssign,
   onDeviceUnassign,
+  onToggleSlotOccupancy,
+  canToggleSlotOccupancy = () => true,
+  canAssignDevice = () => true,
 }) {
   const [zoom, setZoom] = useState(1);
   const [isPainting, setIsPainting] = useState(false);
@@ -34,6 +38,12 @@ export default function LayoutGrid({
   const [pendingArrow, setPendingArrow] = useState(null);
   const [assigningDevice, setAssigningDevice] = useState(false);
   const [selectedDeviceId, setSelectedDeviceId] = useState('');
+  const selectedSlotCanToggle =
+    selectedItem?.type === 'slot' ? canToggleSlotOccupancy(selectedItem.data) : false;
+  const selectedItemCanAssignDevice =
+    selectedItem && ['slot', 'entry', 'exit'].includes(selectedItem.type)
+      ? canAssignDevice(selectedItem.type, selectedItem.data)
+      : true;
 
   // Drag state for moving components via HTML5 drag
   const [draggingItem, setDraggingItem] = useState(null);
@@ -246,8 +256,9 @@ export default function LayoutGrid({
         const targetPos = { row: targetR + 1, column: targetC + 1 };
         const filteredLayout = layoutData.filter((l, i) => {
           if (i === index) return true;
-          // Clean up strictly overlapping items of the same type
-          if (l.type === movingData.type && l.position.row === targetPos.row && l.position.column === targetPos.column) return false;
+          if (l.position.row !== targetPos.row || l.position.column !== targetPos.column) return true;
+          if (l.type === movingData.type) return false;
+          if (movingData.type === 'arrow' && l.type === 'road') return false;
           return true;
         });
         const newLayout = filteredLayout.map(l => l === movingData ? { ...l, position: targetPos } : l);
@@ -489,19 +500,25 @@ export default function LayoutGrid({
                 size="small"
                 fullWidth
                 sx={{ mb: 1 }}
+                disabled={!selectedSlotCanToggle}
                 onClick={() => {
-                  const newSlots = slots.map(s => {
-                    if (s === selectedItem.data) {
-                      return { ...s, isOccupied: !s.isOccupied };
-                    }
-                    return s;
-                  });
-                  onSlotsChange(newSlots);
-                  setSelectedItem({ ...selectedItem, data: { ...selectedItem.data, isOccupied: !selectedItem.data.isOccupied } });
+                  onToggleSlotOccupancy?.(selectedItem.data);
+                  setAnchorEl(null);
+                  setSelectedItem(null);
                 }}
               >
                 {selectedItem.data.isOccupied ? 'Đánh dấu trống' : 'Đánh dấu có xe'}
               </Button>
+              {!selectedSlotCanToggle && (
+                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
+                  Luu bo cuc truoc khi cap nhat trang thai o do
+                </Typography>
+              )}
+              {false && !selectedSlotCanToggle && (
+                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
+                  LÆ°u bá»‘ cá»¥c trÆ°á»›c khi cáº­p nháº­t tráº¡ng thÃ¡i Ã´ Ä‘á»—
+                </Typography>
+              )}
             </>
           )}
 
@@ -519,7 +536,7 @@ export default function LayoutGrid({
                 }
 
                 // Get latest output from DB to show "assumed" status, although true status requires deeper hardware sync
-                const lastCmd = cellDevice.latest_output?.command || cellDevice.output?.command;
+                const lastCmd = getGateStatusCommand(cellDevice);
                 const gateStatus = lastCmd === 'open' ? 'Đang Mở' : (lastCmd === 'close' ? 'Đang Đóng' : 'Không rõ');
 
                 return (
@@ -587,7 +604,7 @@ export default function LayoutGrid({
                         sx={{ mt: 1, textTransform: 'none' }}
                         onClick={() => {
                           if (onDeviceUnassign) {
-                            onDeviceUnassign(selectedItem.type, cellDevice.device_id, pos);
+                            onDeviceUnassign(selectedItem.type, cellDevice.device_id, pos, selectedItem.data);
                           }
                           setAnchorEl(null);
                           setSelectedItem(null);
@@ -615,6 +632,11 @@ export default function LayoutGrid({
                       <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
                         Chưa có thiết bị nào được gán
                       </Typography>
+                      {!selectedItemCanAssignDevice && (
+                        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
+                          Luu bo cuc truoc khi gan thiet bi
+                        </Typography>
+                      )}
                       <Button
                         variant="outlined"
                         color="primary"
@@ -622,6 +644,7 @@ export default function LayoutGrid({
                         fullWidth
                         startIcon={<LinkSimple size={14} />}
                         sx={{ textTransform: 'none' }}
+                        disabled={!selectedItemCanAssignDevice}
                         onClick={() => { setAssigningDevice(true); setSelectedDeviceId(''); }}
                       >
                         Gán thiết bị
@@ -663,7 +686,7 @@ export default function LayoutGrid({
                             sx={{ textTransform: 'none', flex: 1 }}
                             onClick={() => {
                               if (onDeviceAssign && selectedDeviceId && pos) {
-                                onDeviceAssign(selectedItem.type, selectedDeviceId, pos);
+                                onDeviceAssign(selectedItem.type, selectedDeviceId, pos, selectedItem.data);
                               }
                               setAssigningDevice(false);
                               setSelectedDeviceId('');
@@ -760,7 +783,10 @@ export default function LayoutGrid({
                 const newItem = { type: 'arrow', position: pos, span: { rows: 1, cols: 1 }, direction: dir };
                 
                 onLayoutChange(prevLayout => {
-                  const filtered = prevLayout.filter(l => !(l.position.row === pos.row && l.position.column === pos.column && l.type === 'arrow'));
+                  const filtered = prevLayout.filter((l) => {
+                    if (l.position.row !== pos.row || l.position.column !== pos.column) return true;
+                    return l.type !== 'arrow' && l.type !== 'road';
+                  });
                   return [...filtered, newItem];
                 });
                 

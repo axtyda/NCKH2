@@ -73,9 +73,7 @@ export default function DeviceDetailDialog({ open, device, isOnline, onClose, on
       const target = {};
       if (selectedLot) {
         target.lot_id = selectedLot;
-        if (role === 'gate_controller') target.kind = 'gate';
-        else if (role === 'sensor') target.kind = 'slot';
-        else target.kind = 'zone';
+        target.kind = selectedZone ? 'zone' : 'lot';
       }
       if (selectedZone) target.zone_id = selectedZone;
 

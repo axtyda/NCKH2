@@ -2,6 +2,72 @@ const Device = require("../models/Device");
 const DeviceTelemetry = require("../models/DeviceTelemetry");
 const { resolveLotZoneSlot } = require("../lib/lotHelpers");
 const auditLog = require("../lib/auditLog");
+const mqttService = require("../services/mqttService");
+
+async function validateSlotTarget(target) {
+  if (!target || target.kind !== "slot") return null;
+  const { lot_id, zone_id, slot_id } = target;
+  if (!lot_id || !zone_id || !slot_id) {
+    return {
+      status: 400,
+      body: {
+        message: "Invalid target for slot device",
+        error: "lot_id, zone_id and slot_id are required for target.kind = 'slot'",
+      },
+    };
+  }
+  const { lot, zone, slot } = await resolveLotZoneSlot(lot_id, zone_id, slot_id);
+  if (!lot || !zone || !slot) {
+    return {
+      status: 400,
+      body: {
+        message: "Target slot does not exist",
+        error: "Provided lot_id, zone_id or slot_id does not resolve to an existing slot",
+      },
+    };
+  }
+  return null;
+}
+
+function normalizeGridPosition(gridPosition) {
+  if (gridPosition === undefined) return { ok: true, value: undefined };
+  if (gridPosition === null) return { ok: true, value: null };
+  const row = Number(gridPosition?.row);
+  const column = Number(gridPosition?.column);
+  if (!Number.isInteger(row) || !Number.isInteger(column) || row < 1 || column < 1) {
+    return { ok: false, reason: "grid_position must be null or { row, column } with integers >= 1" };
+  }
+  return { ok: true, value: { row, column } };
+}
+
+function resolveControlRouting(device, command, params) {
+  if (device?.target?.kind === "gate" && device.target.gate_id) {
+    const mqttCommand =
+      command === "open" ? "open_gate" :
+      command === "close" ? "close_gate" :
+      command;
+    return {
+      topic: `gates/${device.target.gate_id}/control`,
+      payload: { command: mqttCommand, params },
+    };
+  }
+
+  if (device?.role === "light" && device?.target?.zone_id) {
+    return {
+      topic: `lights/${device.target.zone_id}/command`,
+      payload: { command, params },
+    };
+  }
+
+  if (device?.role === "ventilation" && device?.target?.zone_id) {
+    return {
+      topic: `ventilation/${device.target.zone_id}/command`,
+      payload: { command, params },
+    };
+  }
+
+  return null;
+}
 
 /**
  * CRUD
@@ -11,21 +77,16 @@ const createDevice = async (req, res) => {
     const data = req.body || {};
 
     // Optional safety: if a target is provided, ensure the referenced lot/zone/slot exists.
-    if (data.target && data.target.kind === "slot") {
-      const { lot_id, zone_id, slot_id } = data.target;
-      if (!lot_id || !zone_id || !slot_id) {
-        return res.status(400).json({
-          message: "Invalid target for slot device",
-          error: "lot_id, zone_id and slot_id are required for target.kind = 'slot'",
-        });
-      }
-      const { lot, zone, slot } = await resolveLotZoneSlot(lot_id, zone_id, slot_id);
-      if (!lot || !zone || !slot) {
-        return res.status(400).json({
-          message: "Target slot does not exist",
-          error: "Provided lot_id, zone_id or slot_id does not resolve to an existing slot",
-        });
-      }
+    const targetValidation = await validateSlotTarget(data.target);
+    if (targetValidation) {
+      return res.status(targetValidation.status).json(targetValidation.body);
+    }
+    const gridPositionCheck = normalizeGridPosition(data.grid_position);
+    if (!gridPositionCheck.ok) {
+      return res.status(400).json({ message: gridPositionCheck.reason });
+    }
+    if (gridPositionCheck.value !== undefined) {
+      data.grid_position = gridPositionCheck.value;
     }
 
     const device = new Device(data);
@@ -102,6 +163,17 @@ const updateDevice = async (req, res) => {
   try {
     const { device_id } = req.params;
     const updateData = req.body || {};
+    const targetValidation = await validateSlotTarget(updateData.target);
+    if (targetValidation) {
+      return res.status(targetValidation.status).json(targetValidation.body);
+    }
+    const gridPositionCheck = normalizeGridPosition(updateData.grid_position);
+    if (!gridPositionCheck.ok) {
+      return res.status(400).json({ message: gridPositionCheck.reason });
+    }
+    if (gridPositionCheck.value !== undefined) {
+      updateData.grid_position = gridPositionCheck.value;
+    }
     const existing = await Device.findOne({ device_id });
     if (!existing)
       return res.status(404).json({ message: "Device not found" });
@@ -155,6 +227,24 @@ const pairDeviceToTarget = async (req, res) => {
     const { device_id } = req.params;
     const body = req.body || {};
     const { kind, lot_id, zone_id, slot_id } = body;
+    const targetValidation = await validateSlotTarget(
+      kind
+        ? {
+            kind,
+            lot_id,
+            zone_id,
+            slot_id,
+            gate_id: body.gate_id,
+          }
+        : null
+    );
+    if (targetValidation) {
+      return res.status(targetValidation.status).json(targetValidation.body);
+    }
+    const gridPositionCheck = normalizeGridPosition(body.grid_position);
+    if (!gridPositionCheck.ok) {
+      return res.status(400).json({ message: gridPositionCheck.reason });
+    }
 
     if (!kind) {
       return res.status(400).json({
@@ -163,30 +253,11 @@ const pairDeviceToTarget = async (req, res) => {
       });
     }
 
-    if (kind === "slot") {
-      if (!lot_id || !zone_id || !slot_id) {
-        return res.status(400).json({
-          message: "Invalid slot pairing request",
-          error: "lot_id, zone_id and slot_id are required for kind = 'slot'",
-        });
-      }
-
-      const { lot, zone, slot } = await resolveLotZoneSlot(lot_id, zone_id, slot_id);
-      if (!lot || !zone || !slot) {
-        return res.status(400).json({
-          message: "Target slot not found",
-          error: "Provided lot_id, zone_id or slot_id does not match an existing slot",
-        });
-      }
-    }
-
     // Upsert device: if it exists, update the target; otherwise create a new one.
     const existing = await Device.findOne({ device_id });
     const oldPlain = existing && typeof existing.toObject === "function" ? existing.toObject() : (existing ? { ...existing } : null);
 
     const update = {
-      name: body.name,
-      status: body.status || { type: "active" },
       target: {
         kind,
         lot_id: lot_id || null,
@@ -194,9 +265,13 @@ const pairDeviceToTarget = async (req, res) => {
         slot_id: slot_id || null,
         gate_id: body.gate_id || null,
       },
-      mqtt: body.mqtt || undefined,
-      config: body.config || undefined,
     };
+    if (body.name !== undefined) update.name = body.name;
+    if (body.status !== undefined) update.status = body.status;
+    if (body.role !== undefined) update.role = body.role;
+    if (body.mqtt !== undefined) update.mqtt = body.mqtt;
+    if (body.config !== undefined) update.config = body.config;
+    if (gridPositionCheck.value !== undefined) update.grid_position = gridPositionCheck.value;
 
     const device = await Device.findOneAndUpdate(
       { device_id },
@@ -233,9 +308,26 @@ const controlDevice = async (req, res) => {
     if (!device)
       return res.status(404).json({ message: "Device not found" });
 
-    // Persist last control command; actual hardware control would go via MQTT
+    if (!command || typeof command !== "string") {
+      return res.status(400).json({ message: "command is required" });
+    }
+
+    const routing = resolveControlRouting(device, command, params);
+    if (!routing) {
+      return res.status(400).json({ message: "Device target is not controllable" });
+    }
+    if (!mqttService.isAvailable()) {
+      return res.status(503).json({ message: "Device control unavailable", error: "MQTT is not connected" });
+    }
+    const published = mqttService.publish(routing.topic, routing.payload);
+    if (!published) {
+      return res.status(503).json({ message: "Device control unavailable", error: "Failed to publish MQTT command" });
+    }
+
     const controlPayload = { command, params, at: new Date() };
     device.output = device.output || {};
+    device.output.command = command;
+    device.output.params = params;
     device.output.at = controlPayload.at;
     device.output.raw = Buffer.from(JSON.stringify(controlPayload));
     await device.save();

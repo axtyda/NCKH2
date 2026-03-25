@@ -5,12 +5,44 @@ const auditLog = require('../lib/auditLog');
 
 /** Allowed sort fields for getAllLots (user-controlled sort_by is validated against this). */
 const ALLOWED_SORT_FIELDS = ['created_at', 'updated_at', 'lotName', 'lot_id', 'address', 'capacity', 'ongoing_count', 'status'];
+const CREATE_LOT_ALLOWED_FIELDS = ['lot_id', 'lotName', 'address', 'capacity'];
+const UPDATE_LOT_ALLOWED_FIELDS = ['lotName', 'address', 'capacity'];
+const CREATE_LOT_DISALLOWED_FIELDS = ['status', 'ongoing_count', 'archived_at', 'zones'];
+
+function pickAllowedFields(source, allowedFields) {
+    const body = source || {};
+    const picked = {};
+    allowedFields.forEach((key) => {
+        if (body[key] !== undefined) picked[key] = body[key];
+    });
+    return picked;
+}
+
+function getPresentDisallowedFields(source, disallowedFields) {
+    const body = source || {};
+    return disallowedFields.filter((key) => body[key] !== undefined);
+}
+
+function isDuplicateLotIdError(error) {
+    return error && error.code === 11000 && error.keyPattern && error.keyPattern.lot_id;
+}
+
+function isValidationLikeError(error) {
+    return error && (error.name === 'ValidationError' || error.name === 'CastError');
+}
 
 // Create Lot
 const createLot = async (req, res) => {
     try {
         console.log(`${req.method} ${req.originalUrl}`);
-        const lotData = req.body;
+        const body = req.body || {};
+        const disallowedFields = getPresentDisallowedFields(body, CREATE_LOT_DISALLOWED_FIELDS);
+        if (disallowedFields.length > 0) {
+            return res.status(400).json({
+                message: `These fields cannot be set when creating a lot: ${disallowedFields.join(', ')}`
+            });
+        }
+        const lotData = pickAllowedFields(body, CREATE_LOT_ALLOWED_FIELDS);
         
         const lot = new Lot(lotData);
         
@@ -29,6 +61,17 @@ const createLot = async (req, res) => {
         });
     } catch (error) {
         console.error('Create lot error:', error);
+        if (isDuplicateLotIdError(error)) {
+            return res.status(409).json({
+                message: 'Lot ID already exists'
+            });
+        }
+        if (isValidationLikeError(error)) {
+            return res.status(400).json({
+                message: 'Invalid lot data',
+                error: error.message
+            });
+        }
         res.status(500).json({
             message: 'Error creating lot',
             error: error.message
@@ -124,25 +167,24 @@ const getLotByLotId = async (req, res) => {
     }
 };
 
-/** Top-level lot fields that PUT /api/lots/:lot_id is allowed to update. Excludes zones (ZoneController), lot_id, ongoing_count (session logic), and timestamps. */
-const UPDATE_LOT_ALLOWED_FIELDS = ['lotName', 'address', 'capacity'];
-
 // Update Lot
 const updateLot = async (req, res) => {
     try {
         console.log(`${req.method} ${req.originalUrl}`);
         const { lot_id } = req.params;
         const body = req.body || {};
-        const updateData = {};
-        UPDATE_LOT_ALLOWED_FIELDS.forEach((key) => {
-            if (body[key] !== undefined) updateData[key] = body[key];
-        });
+        const updateData = pickAllowedFields(body, UPDATE_LOT_ALLOWED_FIELDS);
 
         // Check if lot exists
         const existingLot = await Lot.findOne({ lot_id });
         if (!existingLot) {
             return res.status(404).json({
                 message: 'Lot not found'
+            });
+        }
+        if (existingLot.status === 'archived') {
+            return res.status(409).json({
+                message: 'Lot is archived and cannot be modified'
             });
         }
         const oldPlain = existingLot && typeof existingLot.toObject === 'function' ? existingLot.toObject() : { ...existingLot };
@@ -161,6 +203,12 @@ const updateLot = async (req, res) => {
         });
     } catch (error) {
         console.error('Update lot error:', error);
+        if (isValidationLikeError(error)) {
+            return res.status(400).json({
+                message: 'Invalid lot data',
+                error: error.message
+            });
+        }
         res.status(400).json({
             message: 'Error updating lot',
             error: error.message
