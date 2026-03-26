@@ -5,6 +5,7 @@ import {
   TextField, Divider,
 } from '@mui/material';
 import { Warning, Clock } from '@phosphor-icons/react';
+import { updateSession } from '../../../services/api/sessionService';
 
 function formatMoney(amount) {
   return Number(amount || 0).toLocaleString('vi-VN') + '₫';
@@ -55,23 +56,9 @@ export default function ExpiredMembershipDialog({ open, session, onClose, onSucc
 
     setLoading(true);
     try {
-      const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:3000';
-      const token = localStorage.getItem('admin_token');
-      const headers = { 'Content-Type': 'application/json' };
-      if (token) headers.Authorization = `Bearer ${token}`;
-
-      const res = await fetch(`${API_BASE}/api/sessions/${session.session_id}`, {
-        method: 'PUT',
-        headers,
-        credentials: 'include',
-        body: JSON.stringify({
-          billing_start_override: new Date(billingStart).toISOString(),
-        }),
+      await updateSession(session.session_id, {
+        billing_start_override: new Date(billingStart).toISOString(),
       });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data.message || `HTTP ${res.status}`);
-      }
       onSuccess();
     } catch (err) {
       setError(`Lỗi: ${err.message}`);

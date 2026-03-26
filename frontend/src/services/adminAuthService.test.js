@@ -48,6 +48,8 @@ describe("adminAuthService", () => {
     expect(localStorage.getItem("adminRefreshToken")).toBe("refresh-1");
     // Legacy compatibility key
     expect(localStorage.getItem("accessToken")).toBe("access-1");
+    expect(localStorage.getItem("authToken")).toBe("access-1");
+    expect(localStorage.getItem("token")).toBe("access-1");
   });
 
   it("retries authorized fetch once after successful refresh", async () => {
@@ -89,6 +91,8 @@ describe("adminAuthService", () => {
     expect(result.success).toBe(true);
     expect(localStorage.getItem("adminAccessToken")).toBe("new-access");
     expect(localStorage.getItem("adminRefreshToken")).toBe("r2");
+    expect(vi.mocked(fetch).mock.calls[1][1].headers.Authorization).toBe("Bearer expired-access");
+    expect(vi.mocked(fetch).mock.calls[3][1].headers.Authorization).toBe("Bearer new-access");
   });
 
   it("clears session and calls unauthorized handler when refresh fails", async () => {

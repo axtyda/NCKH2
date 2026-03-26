@@ -46,6 +46,8 @@ function writeTokens(accessToken, refreshToken) {
     storage.setItem(ACCESS_TOKEN_KEY, currentAccessToken);
     // Keep legacy key in sync for existing modules/session continuity.
     storage.setItem("accessToken", currentAccessToken);
+    storage.setItem("authToken", currentAccessToken);
+    storage.setItem("token", currentAccessToken);
   } else {
     storage?.removeItem(ACCESS_TOKEN_KEY);
     storage?.removeItem("accessToken");
@@ -99,6 +101,26 @@ async function parseJson(res) {
   return res.json().catch(() => ({}));
 }
 
+function buildAuthorizedHeaders(baseHeaders = {}, body) {
+  const nextHeaders = { ...baseHeaders };
+
+  if (body && !(body instanceof FormData) && !nextHeaders["Content-Type"]) {
+    nextHeaders["Content-Type"] = "application/json";
+  }
+
+  if (!currentAccessToken) {
+    currentAccessToken = readLegacyAccessToken();
+  }
+
+  if (currentAccessToken) {
+    nextHeaders.Authorization = `Bearer ${currentAccessToken}`;
+  } else {
+    delete nextHeaders.Authorization;
+  }
+
+  return nextHeaders;
+}
+
 export async function loginAdmin(payload) {
   const res = await fetch(`${API_BASE_URL}/api/admins/login`, {
     method: "POST",
@@ -141,18 +163,13 @@ export async function refreshAdminSession() {
 }
 
 export async function authorizedAdminFetch(path, options = {}) {
-  if (!currentAccessToken) {
-    currentAccessToken = readLegacyAccessToken();
-  }
   const url = `${API_BASE_URL}${path}`;
-  const headers = {
-    ...(options.headers || {}),
-    ...(options.body ? { "Content-Type": "application/json" } : {}),
-    ...(currentAccessToken ? { Authorization: `Bearer ${currentAccessToken}` } : {}),
-  };
 
   const doRequest = async () => {
-    const res = await fetch(url, { ...options, headers });
+    const res = await fetch(url, {
+      ...options,
+      headers: buildAuthorizedHeaders(options.headers, options.body),
+    });
     const body = await parseJson(res);
     if (!res.ok) {
       const error = new Error(body?.message || `Request failed (${res.status})`);
