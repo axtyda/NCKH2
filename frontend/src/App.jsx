@@ -76,38 +76,10 @@ function AppShell() {
     const role = getCurrentUserRole();
     const isAdmin = Boolean(token) && role === 'admin';
     setIsAuthenticated(isAdmin);
-    if (isAdmin) setAuthReady(true);
+    setAuthReady(true);
   }, []);
 
-  // Auto-login to backend for development using seedAdmin credentials (before-merge-main)
-  useEffect(() => {
-    async function performAutoLogin() {
-      if (getAdminAccessToken()) {
-        setAuthReady(true);
-        return; // already have token
-      }
-      try {
-        const res = await fetch(apiBaseUrl + '/api/admins/login', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ user_name: 'admin', password: 'admin123' })
-        });
-        const data = await res.json();
-        if (data.success) {
-          localStorage.setItem('token', data.data.token);
-          localStorage.setItem('currentUser', JSON.stringify(data.data));
-          setIsAuthenticated(true);
-        } else {
-          console.error("Dev AutoLogin failed:", data.message);
-        }
-      } catch (err) {
-        console.error("Dev AutoLogin network error:", err.message);
-      } finally {
-        setAuthReady(true);
-      }
-    }
-    performAutoLogin();
-  }, []);
+
 
   useEffect(() => {
     setUnauthorizedHandler(() => {
